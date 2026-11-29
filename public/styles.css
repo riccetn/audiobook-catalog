@@ -1909,6 +1909,13 @@ a.iconbtn2[hidden] {
 .editCheck.cant {
 	opacity: 0.6;
 }
+/* the Other catalogs card's books to send to a catalog, one per line */
+.editPanel #catalogFound .editSend label {
+	display: flex;
+}
+.editSend .hint {
+	margin: 0.6rem 0 0.2rem;
+}
 /* the Other catalogs card's catalogs, side by side */
 .editPanel .editCatalogs .editCheck {
 	flex-basis: auto;

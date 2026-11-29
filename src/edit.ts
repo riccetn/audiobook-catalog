@@ -3,11 +3,12 @@
 // an author's books, or one book), each book with its fields and its editions, edited in place. Editions are
 // merged, split and removed here too (a removed one may be excluded from imports, Exclusions.editionEntries). The
 // other catalogs are asked when the page opens (edit-catalogs.ts, loaded with import()): what they have that
-// differs is shown on each book to pick, with what they would add and the books none of yours are. One book also
+// differs is shown on each book to pick, with what they would add and the books none of yours are, and your books
+// to put on your shelves there (and their reads), sent when the page saves, once ticked. One book also
 // fills in from a catalog's page (Fill in, catalog-lookup.ts, loaded with import()), and is removed here. Nothing
 // is saved until Review & save lists every change and Save is pressed: the books are edited as copies (`DRAFTS`),
 // and Save puts them in the catalog with saveBook(), then adds the new books picked, renames the series and saves
-// its info.
+// its info, and once that is kept sends to the catalogs what was ticked to send.
 import {Text} from './modules/text.js';
 import type {Phrase} from './modules/text.js';
 import {Book} from './modules/book.js';
@@ -45,7 +46,7 @@ import {comboField, newNames, refreshNewNotes} from './combo-box.js';
 import type {NewNote} from './combo-box.js';
 import type {Child, FormField} from './dom.js';
 import type {NamedKind} from './modules/catalog.js';
-import type {CatalogRun, CatalogChoice} from './edit-catalogs.js';
+import type {CatalogRun, CatalogChoice, SendPicks} from './edit-catalogs.js';
 import type {CatalogEntry, FieldChoices} from './modules/book-review.js';
 import type {NotAudio} from './modules/shelf-sync.js';
 import type {Filled} from './modules/catalog-lookup.js';
@@ -89,6 +90,8 @@ export let FRESH_PICKS: Map<number, number> = new Map();
 export let MISSING_PICKS: Map<number, {source: number; book: Book | null}> = new Map();
 /** The catalogs (by place) whose ids found for the series and its people are kept. */
 export let INFO_PICKS: Set<number> = new Set();
+/** What is ticked to send to the catalogs asked (their plans' entries, `<group>-<at>`), by catalog; sent on Save. */
+export let SEND_PICKS: SendPicks = new Map();
 /** The series' books, in series order, as the page has changed them. */
 export let DRAFTS: Draft[] = [];
 /** The entries Save adds to the exclusions list: the removed editions to keep out of imports. */
@@ -1312,6 +1315,52 @@ function drawCatalogFound() {
 				}),
 			),
 		),
+		...sendPicks(run),
+	);
+}
+
+/**
+ * Your books a catalog asked doesn't have on your shelves there (or lacks reads of), each to tick to send it
+ * there when the page saves: unticked at first, as sending changes the other catalog.
+ */
+function sendPicks(run: CatalogRun): HTMLElement[] {
+	return run.sendOffers().map(({source, plan, reads, offers}) =>
+		buildElement(
+			'div',
+			{class: 'editSend', id: `send-${source}`},
+			buildElement(
+				'p',
+				{class: 'hint'},
+				catalogIcon(run.keys[source]),
+				spell(
+					reads
+						? 'Not on your {catalog} {shelf} shelf, or without their reads there: tick a book to send it when you save.'
+						: 'Not on your {catalog} {shelf} shelf: tick a book to put it there when you save.',
+					{catalog: run.labels[source], shelf: plan.name},
+				),
+			),
+			...offers.map(({group, at, line}) => {
+				const key = `${group}-${at}`;
+				return buildElement(
+					'label',
+					{class: 'editCheck'},
+					buildElement('input', {
+						type: 'checkbox',
+						id: `send-${source}-${key}`,
+						checked: Boolean(SEND_PICKS.get(source)?.has(key)),
+						onchange: (e: Event) => {
+							const keys = SEND_PICKS.get(source) || new Set<string>();
+							if ((e.target as HTMLInputElement).checked) keys.add(key);
+							else keys.delete(key);
+							SEND_PICKS.set(source, keys);
+							showChangeCount();
+						},
+					}),
+					' ',
+					line,
+				);
+			}),
+		),
 	);
 }
 
@@ -1601,6 +1650,7 @@ async function askAboutBooks(part: {kind: 'series' | 'author'; name: string}): P
 	const asked = choices.filter(c => !c.cantAsk && !c.skipped);
 	if (!asked.length) {
 		RUN = null;
+		SEND_PICKS = new Map();
 		dropAllNew();
 		render();
 		drawCatalogFound();
@@ -1630,6 +1680,7 @@ async function askAboutBooks(part: {kind: 'series' | 'author'; name: string}): P
 	FRESH_PICKS = new Map();
 	MISSING_PICKS = new Map();
 	INFO_PICKS = new Set();
+	SEND_PICKS = new Map();
 	dropAllNew();
 	drawCatalogFound();
 	render();
@@ -2110,6 +2161,12 @@ export function changes(): [string, string][] {
 				);
 		for (const source of INFO_PICKS)
 			out.push([run.labels[source], spell('Keep the ids it found for the series and people')]);
+		for (const {source, offers} of run.sendOffers()) {
+			const keys = SEND_PICKS.get(source);
+			for (const {group, at, line} of offers)
+				if (keys && keys.has(`${group}-${at}`))
+					out.push([run.labels[source], spell('{send}, once saved', {send: line})]);
+		}
 	}
 	return out;
 }
@@ -2386,6 +2443,8 @@ export async function save() {
 	if (run) for (const source of INFO_PICKS) infoIds += run.keepInfoIds(source);
 	// not saved: the status line says why, and the page stays, so neither that nor the changes are lost
 	if (!(await persist())) return;
+	// sent only once the catalog is kept, so what was saved stays even if a catalog stops answering
+	const sent = run && [...SEND_PICKS.values()].some(keys => keys.size) ? await run.send(SEND_PICKS) : null;
 	parts.push(
 		...[
 			saved
@@ -2401,6 +2460,7 @@ export async function save() {
 						entries: plural(infoIds, 'series or person', 'series and people'),
 					})
 				: '',
+			...(sent ? sent.done : []),
 		].filter(Boolean),
 	);
 	if (newId !== null && newId !== seriesId()) {
@@ -2415,10 +2475,13 @@ export async function save() {
 			: spell('Saved {name}.', {name: series ? series.newName : name}),
 		series ? series.note : '',
 		news.length ? spell('New in the catalog: {names}.', {names: news.join(', ')}) : '',
+		sent && sent.problems.length
+			? spell('Not everything went through: {problems}.', {problems: sent.problems.join('; ')})
+			: '',
 	]
 		.filter(Boolean)
 		.join(' ');
-	showIoStatus(status);
+	showIoStatus(status, Boolean(sent && sent.problems.length));
 	const back = returnHref();
 	if (back) openWithStatus(back, status);
 }
