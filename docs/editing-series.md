@@ -28,7 +28,7 @@ what to save. What they have that the panel lacks is listed below its fields, ea
 it by. What a catalog found by your books is ticked; what it found by the name alone is not, as it may be another
 series of that name. Nothing is changed by asking: **Add the ticked** puts those values in the panel's empty
 fields (nothing you have there is ever replaced), where you can still change them, and **Review & save** lists
-them with your other changes. Nothing is sent to any catalog.
+them with your other changes. Nothing about the series is sent to any catalog.
 
 ## A book
 
@@ -94,7 +94,7 @@ _Other catalogs_ lists every catalog you have set up, and **Ask the catalogs** a
 author's, or book's) books: Hardcover with your token, AudiobookDB through your server's catalog proxy, and Audible
 through it too (a series only). Nothing is asked until you press it, so a small edit doesn't wait on them. Each is
 read as its **Compare** on _Import & export_ would read it, but only for these books, and nothing is sent to any
-catalog. A book's own Edit page asks about that book alone, not the rest of its series or its author's books, so
+catalog unless you tick it (see [Your shelves there](#your-shelves-there)). A book's own Edit page asks about that book alone, not the rest of its series or its author's books, so
 it offers no other books. Untick one to leave it out: it stays left out in this browser until you tick it again. A catalog that can't
 be asked says why (no token, or no server saved), and **Ask again** asks those ticked once more (after you add an id
 to a book, say). On a series' page it also asks about the series itself, listed under its fields (see
@@ -131,10 +131,23 @@ An edition you keep out of imports (an `Edition` entry, as **Remove edition** be
 values aren't shown beside the fields and taking its book leaves it out. A book lists those editions behind
 **excluded editions**, to see what they are; **Show** beside _Excluded_ on _Import & export_ lets them in again.
 
+### Your shelves there
+
+Under _Other catalogs_, each catalog with shelves of yours (Hardcover with your token, AudiobookDB with your API key)
+lists the books shown that it has but that aren't on your shelves there: **Put … on your Read shelf** (on Hardcover
+with your dates read; AudiobookDB's _Listened_ shelf), and on Hardcover **Add the dates read … to …** for a book
+already on your _Read_ shelf there without some of them. Each is unticked: tick the books to send. **Review & save**
+lists them with your other changes, and **Save** sends them once the catalog is saved, with a banner on top while it
+goes; the status line then says what was put there, and names any book that didn't go through. Leaving the page
+while it sends stops it, so the browser asks first; nothing already there is added twice, so ask again and tick
+what is still missing. As on _Import & export_, sending only adds: nothing is taken off a shelf or changed there.
+See [Hardcover](hardcover.md) and [AudiobookDB](audiobookdb.md).
+
 ## Saving
 
 **Review & save** lists every change, book by book: the fields, and each edition added, changed or removed.
 While the list is open the fields can't be changed, so **Save** saves just what it lists; **Back** goes on
 editing. When a field can't be read, Review & save says so and opens its card and scrolls to it instead. **Save** saves the
 books, adds the new books ticked, and keeps the ids picked for the series and people, then returns to the
-series' (or author's, or book's) page, which says what was saved, with any name new to the catalog; **Discard** returns to it without saving anything.
+series' (or author's, or book's) page, which says what was saved, with any name new to the catalog; then sends to the
+other catalogs the books ticked for your shelves there. **Discard** returns to it without saving or sending anything.

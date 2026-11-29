@@ -17,7 +17,9 @@ which reads only that part of your shelves, so it is quicker: the books there of
 Hardcover books your books of it are found to be (so a book Hardcover files under another spelling, or a series
 spelled `Gull Isle Series`, still counts). Hardcover finds a series or author by its number, which comes from the
 Hardcover id in its form, from a series or author there named exactly as yours, or from your books of it that
-Hardcover knows. The comparison on _Import & export_ has more groups for Hardcover:
+Hardcover knows. Its books not on your shelves there (and the reads Hardcover lacks) are offered under _Other
+catalogs_ to tick, and sent when you save ([Your shelves there](editing-series.md#your-shelves-there)). The comparison
+on _Import & export_ has more groups for Hardcover:
 
 - **Not on your Hardcover Read shelf**: your books Hardcover knows (by an id, ASIN, ISBN or Goodreads id) that
   aren't on your shelves there, with their dates read. Unticked: tick a book to put it on your _Read_ shelf.

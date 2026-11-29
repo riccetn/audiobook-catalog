@@ -1,8 +1,11 @@
 // The external catalogs on the Edit series page (edit.ts loads this with import(), as only this needs the
 // catalogs' connectors): which catalogs a series' or an author's books are compared with (every one set up,
-// but those unticked for the next run, remembered in this browser), running their comparisons in turn, and
-// what the page takes from them (BookReview). Comparing only reads the catalogs; nothing is sent to them.
+// but those unticked for the next run, remembered in this browser), running their comparisons in turn, what
+// the page takes from them (BookReview), and the part of their plans ticked to send (your books put on your
+// shelves there, and their reads), sent once Save has kept the catalog. Comparing only reads the catalogs, and
+// sending only adds to them.
 import {Text} from './modules/text.js';
+import {Comparison} from './modules/comparison.js';
 import {Merger} from './modules/merger.js';
 import {BookReview} from './modules/book-review.js';
 import {CatalogConnectors} from './modules/catalog-connectors.js';
@@ -11,7 +14,8 @@ import {spell, plural} from './dom.js';
 import {savedKey, savedServer, catalogClient} from './connections.js';
 import type {Book} from './modules/book.js';
 import type {MergeReport} from './modules/merger.js';
-import type {ShelfSync, ShelfComparison, ShelfPart, EditionFix} from './modules/shelf-sync.js';
+import type {ShelfSync, ShelfComparison, ShelfPart, EditionFix, SyncPlan, PlanGroup} from './modules/shelf-sync.js';
+import type {Phrase} from './modules/text.js';
 import type {CatalogEntry, ReviewResult} from './modules/book-review.js';
 
 type SyncClass = typeof ShelfSync;
@@ -74,6 +78,26 @@ export function catalogChoices(kind: 'series' | 'author'): CatalogChoice[] {
 
 /** A catalog compared: its sync (which takes the ids it found) and its comparison. */
 type Compared = {sync: ShelfSync; result: ShelfComparison};
+
+/** An entry of a catalog's plan the page offers to send: its group, its place there (`at`) and its line. */
+export type SendOffer = {group: PlanGroup; at: number; line: string};
+/** What the page offers to send to one catalog (by its place in `sources`): its plan and each entry's line. */
+export type SendOffers = {source: number; plan: SyncPlan; reads: boolean; offers: SendOffer[]};
+/** The entries ticked to send, by catalog (its place in `sources`): each `<group>-<at>`. */
+export type SendPicks = Map<number, Set<string>>;
+/** What sending did: each catalog's summary, and what didn't go through, spelled. */
+export type SendOutcome = {done: string[]; problems: string[]};
+
+/** Whether the page is sending to a catalog now, so leaving the page is asked about first. */
+let SENDING = false;
+// Leaving the page stops sending: the browser asks first. (Nothing is lost by stopping early: what is already
+// there is not added twice when it is sent again.)
+addEventListener('beforeunload', e => {
+	if (SENDING) {
+		e.preventDefault();
+		e.returnValue = '';
+	}
+});
 
 /** The catalogs compared with a series' or an author's books, and what the page takes from them. */
 export class CatalogRun {
@@ -163,6 +187,103 @@ export class CatalogRun {
 	fixEdition(book: Book, source: number, fix: EditionFix, fill: boolean): Book | null {
 		const copy = book.clone();
 		return this.sources[source].sync.kind.fixEdition([copy], fix, {remove: true, fill}).length ? copy : null;
+	}
+
+	/**
+	 * What each catalog's plan offers to send for these books: those to put on your shelf there (with their dates
+	 * read where it takes them) and the reads to add to books already there. Catalogs with nothing to send (or no
+	 * plan, without a key) are left out.
+	 */
+	sendOffers(): SendOffers[] {
+		const out: SendOffers[] = [];
+		for (const [source, {sync, result}] of this.sources.entries()) {
+			const plan = result.plan;
+			if (!plan || !(plan.add.length || plan.reads.length)) continue;
+			const reads = sync.kind.SENDS_READS;
+			const books = (books: Book[]) => books.map(Comparison.bookLine).join('; ');
+			const offers: SendOffer[] = [
+				...plan.add.map((entry, at) => ({
+					group: 'add' as const,
+					at,
+					line:
+						reads && entry.dates && entry.dates.length
+							? spell('Put {books} on your {shelf} shelf, read {dates}', {
+									books: books(entry.books),
+									shelf: plan.name,
+									dates: entry.dates.join(', '),
+								})
+							: spell('Put {books} on your {shelf} shelf', {books: books(entry.books), shelf: plan.name}),
+				})),
+				...plan.reads.map((entry, at) => ({
+					group: 'reads' as const,
+					at,
+					line: spell('Add the dates read {dates} to {books}', {
+						books: books(entry.books),
+						dates: (entry.dates || []).join(', '),
+					}),
+				})),
+			];
+			out.push({source, plan, reads, offers});
+		}
+		return out;
+	}
+
+	/**
+	 * Send the entries ticked (`picks`) to their catalogs in turn, with the run shown in the banner on top. A
+	 * catalog that stops answering stops only its own part.
+	 */
+	async send(picks: SendPicks): Promise<SendOutcome> {
+		const done: string[] = [],
+			problems: string[] = [];
+		const started = Date.now();
+		SENDING = true;
+		try {
+			for (const [source, {sync, result}] of this.sources.entries()) {
+				const keys = picks.get(source),
+					plan = result.plan;
+				if (!plan || !keys || !keys.size) continue;
+				const picked: SyncPlan = {
+					...plan,
+					add: plan.add.filter((_, at) => keys.has(`add-${at}`)),
+					reads: plan.reads.filter((_, at) => keys.has(`reads-${at}`)),
+					otherShelf: [],
+					unknown: [],
+					inexact: [],
+				};
+				if (!picked.add.length && !picked.reads.length) continue;
+				const job: CatalogJob = {catalog: sync.label, mode: 'send', dryRun: false, running: true, elapsed: 0};
+				showCatalogJob(job);
+				const lines: Phrase[] = [];
+				const failed: Phrase[] = [];
+				try {
+					await sync.push(
+						picked,
+						line => lines.push(line),
+						line => failed.push(line),
+						(text, at, total) => {
+							Object.assign(job, {step: text, done: at, total, elapsed: Date.now() - started});
+							showCatalogJob(job);
+						},
+					);
+				} catch (e) {
+					failed.push(Text.phrase('{error}', {error: Text.errorPhrase(e)}));
+				}
+				// push() says what it did first, then each book that didn't go through ("    ! ...")
+				const [summary, ...rest] = lines;
+				if (summary) done.push(spell(summary));
+				for (const line of [...rest, ...failed])
+					problems.push(
+						spell('{catalog}: {problem}', {
+							catalog: sync.label,
+							problem: spell(line).replace(/^\s*!\s*/, ''),
+						}),
+					);
+			}
+		} finally {
+			SENDING = false;
+			showCatalogJob(null);
+		}
+		return {done, problems};
 	}
 
 	/** Keep the ids a catalog found for the series and people, where they have none; how many gained one. */

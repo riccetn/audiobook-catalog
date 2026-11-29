@@ -942,6 +942,85 @@ test("the Edit series page compares a series' books with Hardcover when asked, a
 	assert.match(again.els.catalogNotes.textContent, /No catalog is ticked/);
 	assert.doesNotMatch(again.els.editBooks.innerHTML, /editOut|not found on/, 'nothing of the last run is shown');
 });
+test('the Edit page puts your books on your Hardcover shelf, and adds their reads, only when ticked, once Save has kept the catalog', async () => {
+	const mine = [
+		{t: 'Lantern Hours', a: ['R. T. Hale'], r: ['2024-05-01'], e: [{ext: {'audible.com': 'B0LANTERN1'}}]},
+		{
+			t: 'Tidewater',
+			a: ['Ann Vale'],
+			s: 'Gull Isle',
+			sn: '1',
+			r: ['2024-03-15', '2025-01-02'],
+			ext: {hardcover: '77'},
+			e: [{ext: {'audible.com': 'B0TIDEWAT1', hardcover: '501'}}],
+		},
+	];
+	const state = hardcoverState();
+	const hc = fakeHardcover(state);
+	const setTimeout = (fn: () => unknown, ms: number) => {
+		if (ms === 1000) Promise.resolve().then(fn);
+		return 0;
+	};
+	const storage = new Map<string, string>([['audiobook-catalog-hardcover-token', 'tok-123']]);
+	const options = {files: {'books.json': JSON.stringify(mine)}, hardcover: hc.fetch, setTimeout, storage};
+	const sent = () => hc.sent.filter(s => s.query.startsWith('mutation'));
+
+	// a book not on your shelf there: offered, unticked, and nothing is sent until it is ticked and saved
+	const book = await bootAsked('#book=Lantern+Hours', options);
+	const {els, get} = book;
+	assert.match(els.catalogFound.textContent, /Not on your Hardcover Read shelf, or without their reads there/);
+	assert.match(
+		els['send-0'].innerHTML,
+		/<input type="checkbox" id="send-0-add-0"> Put Lantern Hours — R\. T\. Hale on your Read shelf, read 2024-05-01<\/label>/,
+	);
+	assert.equal(els.changeCount.textContent, 'No changes yet');
+	assert.equal(sent().length, 0);
+	els['send-0-add-0'].checked = true;
+	els['send-0-add-0'].listeners.change[0]({target: els['send-0-add-0']});
+	assert.equal(els.changeCount.textContent, '1 change');
+	await els.reviewBtn.listeners.click[0]();
+	await idle();
+	assert.match(
+		els.reviewList.textContent,
+		/Hardcover: Put Lantern Hours — R\. T\. Hale on your Read shelf, read 2024-05-01, once saved/,
+	);
+	assert.equal(sent().length, 0, 'not sent by the review');
+	await els.reviewSaveBtn.listeners.click[0]();
+	await idle();
+	assert.deepEqual(state.shelf.at(-1), {
+		id: 102,
+		book_id: 80,
+		edition_id: 801,
+		status_id: 3,
+		user_book_reads: [{finished_at: '2024-05-01', edition_id: 801}],
+	});
+	assert.match(els.ioStatus.textContent, /^Put 1 book\(s\) on your Hardcover Read shelf and added 1 read\(s\)\./);
+	assert.ok(!els.bgTask.classList.contains('show'), 'the banner is gone once it is done');
+	assert.equal(get('CATALOG.books.length'), 2);
+
+	// a book on your shelf there that lacks a read: the read is offered, and sent only for the book ticked
+	const series = await bootAsked('#series=Gull+Isle', {...options, files: null});
+	assert.match(
+		series.els['send-0'].innerHTML,
+		/<input type="checkbox" id="send-0-reads-0"> Add the dates read 2025-01-02 to Tidewater — Ann Vale {2}\[Gull Isle #1\]<\/label>/,
+	);
+	assert.doesNotMatch(series.els['send-0'].innerHTML, /send-0-add-/);
+	const box = series.els['send-0-reads-0'];
+	box.checked = true;
+	box.listeners.change[0]({target: box});
+	await series.els.reviewBtn.listeners.click[0]();
+	await idle();
+	await series.els.reviewSaveBtn.listeners.click[0]();
+	await idle();
+	assert.deepEqual(state.shelf[0].user_book_reads, [
+		{finished_at: '2024-03-15'},
+		{finished_at: '2025-01-02', edition_id: 501},
+	]);
+	assert.match(
+		series.els.ioStatus.textContent,
+		/^Put 0 book\(s\) on your Hardcover Read shelf and added 1 read\(s\)\./,
+	);
+});
 test('the Edit series page opens, once the catalogs are asked, the closed cards of the books they have something for', async () => {
 	const mine = [
 		{t: 'Tidewater', a: ['Ann Vale'], s: 'Gull Isle', sn: '1', e: [{ext: {'audible.com': 'B0TIDEWAT1'}}]},
