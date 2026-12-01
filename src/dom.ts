@@ -109,6 +109,16 @@ if (NAV) {
 	fitNav(NAV);
 	NAV.addEventListener('scroll', () => markNavEnds(NAV), {passive: true});
 	addEventListener('resize', () => fitNav(NAV));
+	// The app's own fonts can come in after the first layout, and the tabs are as wide as their text in them.
+	document.fonts.addEventListener('loadingdone', refitNav);
+}
+
+/**
+ * Fit the page's nav bar again (fitNav), after something made its tabs wider or narrower: the fonts coming in, or
+ * the Duplicates count filled in.
+ */
+export function refitNav() {
+	if (NAV) fitNav(NAV);
 }
 
 /**

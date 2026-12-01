@@ -39,7 +39,8 @@ saving it by hand does.
   the link opens your server's address instead, as it serves the app too.
 - With everything ticked the code is dense (the Hardcover token is long); a phone reads it fine off a monitor.
 
-The service worker (`public/sw.js`) answers the app's files from its cache, without downloading them again.
+The service worker (`public/sw.js`) answers the app's files from its cache (its pages, scripts, stylesheet, fonts
+and icons), without downloading them again.
 At each start the browser checks only whether a new version was published; if one was, it is downloaded whole
 in the background and takes over at the next page you open while no other page of the app is open: following a
 link loads that page again from the new version. With other tabs of the app open it waits until they are closed (an

@@ -2,7 +2,8 @@
 // tsconfig.sw.json for the service worker), each .js with a source map beside it, and writes the pages from the Liquid
 // templates in templates/ (with what the compiled catalog classes say of the external catalogs): each page in templates/pages/ fills in templates/layout.liquid, which holds what every page
 // shares (the <head>, the title and the nav bar). What it writes is not committed (.gitignore), so build before serving
-// or testing. It copies the one library the app loads (the QR code's) into public/vendor/, and then it writes
+// or testing. It copies the one library the app loads (the QR code's) into public/vendor/, joins the stylesheet's
+// partials in src/styles/ into public/styles.css, copies the fonts in fonts/ into public/fonts/, and then it writes
 // public/sw-app.js, the files the service worker caches and the version it names its cache by (sw.js).
 import {spawnSync} from 'node:child_process';
 import crypto from 'node:crypto';
@@ -14,23 +15,46 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const templates = path.join(root, 'templates');
 const pages = path.join(templates, 'pages');
 const site = path.join(root, 'public');
+/** The stylesheet's partials, joined in name order into public/styles.css. */
+const styles = path.join(root, 'src', 'styles');
+const STYLESHEET = 'styles.css';
+/** The fonts the stylesheet's @font-face rules name, copied into public/fonts/. */
+const fonts = path.join(root, 'fonts');
 
 /**
- * Whether a file of public/ is a script (or its source map) an earlier build compiled from src/, which the next
- * build clears. Not the library copied into vendor/, and not the API docs' own scripts in api/, which the
- * workflows write there before the server's deploy builds again.
+ * Whether a file of public/ is one an earlier build wrote from the sources, which the next build clears: a script
+ * (or its source map) compiled from src/, the stylesheet joined from src/styles/, or a font copied from fonts/. Not
+ * the library copied into vendor/, and not the API docs' own scripts in api/, which the workflows write there before
+ * the server's deploy builds again.
  * @param {string} file its path in public/, with `/` between its parts
  * @returns {boolean}
  */
-export function compiledBefore(file) {
+export function builtBefore(file) {
 	const parts = file.split('/');
+	if (file === STYLESHEET || (parts[0] === 'fonts' && parts.length === 2)) return true;
 	return /\.js(\.map)?$/.test(file) && parts[0] !== 'api' && !parts.includes('vendor');
 }
 
+/**
+ * The stylesheet: the partials in src/styles/, in name order (00-layers.css first, which declares the order of the
+ * cascade layers every other partial puts its rules in), each after a comment naming it.
+ * @returns {string}
+ */
+export function stylesheet() {
+	const partials = fs
+		.readdirSync(styles)
+		.filter(f => f.endsWith('.css'))
+		.sort();
+	return [
+		'/* Written by make pages (build.mjs) from the partials in src/styles/, joined in name order: edit those. */',
+		...partials.map(f => `\n/* src/styles/${f} */\n${fs.readFileSync(path.join(styles, f), 'utf8').trimEnd()}\n`),
+	].join('\n');
+}
+
 async function build() {
-	// The scripts compiled before, gone first, so a module taken out of src/ is not still served from public/.
+	// What was built before, gone first, so a module, partial or font taken out is not still served from public/.
 	for (const file of fs.readdirSync(site, {recursive: true, encoding: 'utf8'}))
-		if (compiledBefore(file.split(path.sep).join('/'))) fs.rmSync(path.join(site, file));
+		if (builtBefore(file.split(path.sep).join('/'))) fs.rmSync(path.join(site, file));
 	// The type check is part of the build: a type error stops it, as it would a page that doesn't render.
 	const TSC = path.join(root, 'node_modules', 'typescript', 'bin', 'tsc');
 	if (!fs.existsSync(TSC)) throw new Error('TypeScript is not installed: run npm install first');
@@ -40,7 +64,7 @@ async function build() {
 	}
 
 	// Strict, so a misspelled variable or filter fails the build rather than leaving a hole in a page.
-	// (Loaded here, so the tests, which import this file for compiledBefore(), load no package.)
+	// (Loaded here, so the tests, which import this file for builtBefore() and stylesheet(), load no package.)
 	const {Liquid} = await import('liquidjs');
 	const engine = new Liquid({root: templates, extname: '.liquid', strictVariables: true, strictFilters: true});
 
@@ -80,6 +104,12 @@ async function build() {
 			`// Copied from node_modules/${from} by make pages (build.mjs).\n${text}`,
 		);
 	}
+
+	// The stylesheet, and the fonts it names (served with the app, so they are cached for offline use like the rest).
+	fs.writeFileSync(path.join(site, STYLESHEET), stylesheet());
+	fs.mkdirSync(path.join(site, 'fonts'), {recursive: true});
+	for (const font of fs.readdirSync(fonts).filter(f => f.endsWith('.woff2')))
+		fs.copyFileSync(path.join(fonts, font), path.join(site, 'fonts', font));
 
 	// What the service worker caches: every file served but itself, what this writes, hidden files, the source maps
 	// (DevTools asks for them only while it is open) and the API docs make docs may have put in api/, so a file added

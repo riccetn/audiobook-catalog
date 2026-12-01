@@ -28,11 +28,14 @@ src/                  the app's TypeScript, which make pages compiles into publi
   id-fields.ts        the forms' fields for external ids and links
   connections.ts      your keys for the catalogs and their clients, and your server
   sw.ts               the service worker, which makes the app installable (on a phone) and usable offline
+  styles/             the stylesheet as partials in cascade layers, which make pages joins into public/styles.css (see Styles)
   modules/            the pipeline as classes, one per module: Catalog, Book, Edition, Series, Contributor, the external
                         catalogs (see below), merge, validation (no browser APIs, so the tests run them in Node)
   vendor/qrcode.d.mts the types of the QR code library make pages copies into public/vendor/
-public/               the app, and all that a static server serves (make serve, GitHub Pages): the pages and scripts
-                        make pages writes (not committed), styles.css, manifest.webmanifest and icons/
+public/               the app, and all that a static server serves (make serve, GitHub Pages): the pages, scripts, styles.css
+                        and fonts/ make pages writes (not committed), manifest.webmanifest and icons/ (icons/ui/: the
+                        UI's icons)
+fonts/                the app's fonts (Archivo and Inter, woff2) with their licenses, which make pages copies into public/fonts/
 package.json          "type": "module" (every .js and .mjs file is an ES module), the tests' #app/ imports, Liquid
                         (the pages), TypeScript with Node's types (@types/node, for the tests), ESLint with
                         typescript-eslint, Prettier and TypeDoc
@@ -51,8 +54,9 @@ tests/                node:test suites (*.test.ts), including the browser smoke 
 The pages' HTML is written from Liquid templates (`liquidjs`, a development dependency with one dependency of its
 own), so the `<head>` and the nav bar are written once. `make pages` (`node build.mjs`) first compiles `src/`
 into `public/` (see [Types](#types)), then renders each `templates/pages/<name>.liquid` into `public/<name>.html`;
-`make test` and `make serve` run it first, and so do both workflows. The written pages and scripts are in
-`.gitignore`: edit the template or the TypeScript, never what is in `public/`. Last it writes
+`make test` and `make serve` run it first, and so do both workflows. It also joins the stylesheet's partials into
+`public/styles.css` and copies the fonts into `public/fonts/` (see [Styles](#styles)). The written pages, scripts and
+stylesheet are in `.gitignore`: edit the template, the TypeScript or the partial, never what is in `public/`. Last it writes
 `public/sw-app.js` (git-ignored too): every file in `public/` (but `sw.js`, the source maps and the API docs), which the service worker
 caches, and a hash of them, which it names its cache by. A file added to `public/` or taken out needs nothing more. It
 serves the app from that cache, so a deploy is picked up because this file changes; the hash is put in `sw.js` too
@@ -74,9 +78,49 @@ marked current (a book's page marks Books), and `script` is the page's module. T
 `layout.liquid`; a new page in it is a line there, and a template in `pages/`. The layout puts the title and nav bar
 in a `<header>` and the page's own content in `<main id="main">`, after a _Skip to content_ link for the keyboard
 (`dom.js` moves the focus there without changing the address, whose hash says what a page shows); `dom.js` also
-scrolls a phone's nav bar to the current page's link (`fitNav`).
+scrolls a phone's nav bar to the current page's link (`fitNav`), and again once the tabs' widths change (the fonts
+come in, the Duplicates count is filled in: `refitNav`).
 The build is strict, so a misspelled variable fails it. Nothing is rendered in the browser: Liquid never reaches
 `public/`.
+
+## Styles
+
+The stylesheet is written in partials, `src/styles/*.css`, which `make pages` joins in name order into
+`public/styles.css` (`stylesheet()` in `build.mjs`, each after a comment naming it), clearing the one it wrote before.
+The first, `00-layers.css`, names the cascade layers in their order, and every rule of every partial is inside one of
+them (a smoke test checks both):
+
+```css
+@layer tokens, base, layout, components, pages, utilities;
+```
+
+A rule in a later layer wins over one in an earlier layer whatever its selector, so a page's own rules (`pages`) change
+a component's without longer selectors, and the utilities (`[hidden]`, reduced motion) win over all.
+
+| Partial                                  | Layer      | What it holds                                                                          |
+| ---------------------------------------- | ---------- | -------------------------------------------------------------------------------------- |
+| `10-tokens.css`                          | tokens     | the colors, type, radii and shadows as custom properties                               |
+| `20-fonts.css`                           | tokens     | `@font-face` for Archivo and Inter                                                     |
+| `30-base.css`                            | base       | elements: the page's ground and type, links, headings, form controls, `<button>`       |
+| `35-layout.css`                          | layout     | the column (`.wrap`), the header with the app's mark, the nav bar's tabs (`.pages`)    |
+| `40-components.css`                      | components | buttons, pills, chips, panels, notes, the search box and filters, fields, covers       |
+| `42-lists.css`                           | components | the cards of series, people and places, series headings, books as rows, the place tree |
+| `45-icons.css`                           | components | `.icon` and `.i-<name>`                                                                |
+| `50-book.css` ... `56-people-places.css` | pages      | a page's own: the book page, Edit, Import & export, Duplicates, Stats, people, places  |
+| `90-utilities.css`                       | utilities  | `[hidden]`, `.visuallyHidden`, less motion                                             |
+
+Colors come only from the tokens, each written `light-dark(<light>, <dark>)`, so the dark theme is the same rules: it
+follows the system's setting (`color-scheme: light dark`), and `<html data-theme="light">` or `"dark"` picks one. The
+accent (vermilion) is for the main action and the book you are listening to; everything else is ink on quiet grounds.
+Archivo, narrowed, sets titles; Inter everything read, nothing below 12px. The classes the pages have drawn with keep
+their names and take this look; the design's own (`.btn`, `.pill`, `.chip`, `.seg`, `.icon`) share their rules.
+
+The fonts are served with the app: `fonts/` holds the woff2 files (latin and latin-ext, each a variable font) with
+their OFL licenses and a README naming where they come from, and `make pages` copies the woff2 files into
+`public/fonts/`. The icons are SVG files in `public/icons/ui/` (24×24, a 1.8 stroke with round ends), drawn as a mask
+over the text's color: `<span class="icon i-search" aria-hidden="true"></span>` takes the size and color of the text
+it sits in. Both are app files the service worker caches; the smoke test counts a file the stylesheet names with
+`url()` as used, so one no rule names any more fails it.
 
 ## External catalogs
 
@@ -168,7 +212,7 @@ so it can be dropped whole. The server's proxy routes (`server/proxy.ts`) are it
   as stored, and `!` where a test reads what it expects to be there (an element on the page, a book it saved): if it
   isn't, the test fails.
 - `.github/workflows/ci.yml` runs the same on GitHub Actions. The smoke test also fails when `public/`
-  holds a file no page uses (a page, a module one imports, or what their `<head>` or the manifest names), as the
+  holds a file no page uses (a page, a module one imports, or what their `<head>`, their stylesheet's `url()`s or the manifest names), as the
   service worker caches all of it, so nothing ends up served by accident.
 - `.github/workflows/pages.yml` publishes `public/` to GitHub Pages on pushes to `main`, and `.github/workflows/server.yml`
   deploys the server with `public/` as its static assets (`make deploy-server`), once the repository has its Cloudflare secrets.

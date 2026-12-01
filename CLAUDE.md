@@ -10,8 +10,8 @@ A personal audiobook catalog: static pages (`index.html`, `books.html`, `book.ht
 no server code in the app and no command line: any static server (`make serve`, GitHub Pages) serves the pages, and
 Node is only used to write the pages, run the tests and run `make serve`.
 
-Everything that is served lives in `public/` (pages, modules, `styles.css`, the PWA files, `icons/` and `vendor/`, the QR code library `make pages` copies; the published site adds the API docs at `api/`),
-and nothing else goes there: `src/`, `docs/`, `templates/`, `tests/`, `api-docs/` and `server/` stay outside it, so they are never served.
+Everything that is served lives in `public/` (pages, modules, `styles.css`, the PWA files, `icons/` (with `icons/ui/`, the UI's icons), `fonts/` and `vendor/`, the fonts and the QR code library `make pages` copies; the published site adds the API docs at `api/`),
+and nothing else goes there: `src/`, `docs/`, `templates/`, `tests/`, `api-docs/`, `server/` and the root's `fonts/` stay outside it, so they are never served.
 The one piece that runs elsewhere is the optional server (`server/`, below: the catalog proxy and sync), a Cloudflare Worker the user deploys
 themselves, or `make serve` on their computer; the app never needs it.
 The app is TypeScript in `src/`, compiled into `public/`; the module names below are the names they are served and
@@ -19,10 +19,12 @@ imported under (`store.js` is `src/store.ts`, `modules/book.js` is `src/modules/
 
 `make pages` (`build.mjs`) builds `public/`: it compiles `src/` with `tsc` (`tsconfig.json`, and `tsconfig.sw.json` for `sw.ts`
 with the worker's globals) into `public/*.js` and `public/modules/*.js`, each with a source map (`.js.map`, the TypeScript inside
-it, so DevTools shows `src/`; not in `sw-app.js`, so not cached when the app installs, though `sw.js` keeps a copy of any file of its origin it fetches, a map DevTools asked for too), after clearing out the scripts compiled before (`compiledBefore`: not `vendor/` or the API docs' own in `api/`); a type error stops it.
+it, so DevTools shows `src/`; not in `sw-app.js`, so not cached when the app installs, though `sw.js` keeps a copy of any file of its origin it fetches, a map DevTools asked for too), after clearing out what it built before (`builtBefore`: the scripts, `styles.css` and `fonts/`; not `vendor/` or the API docs' own in `api/`); a type error stops it.
 Then it renders `templates/pages/<name>.liquid` with
 [Liquid](https://liquidjs.com/) into `public/<name>.html`, each filling in `templates/layout.liquid` (the `<head>`, the title and the
-nav bar, whose links are `nav-link.liquid` includes). The written pages and scripts are in `.gitignore`: **edit the templates and `src/`, never `public/*.html` or `public/*.js`**.
+nav bar, whose links are `nav-link.liquid` includes), joins the stylesheet's partials `src/styles/*.css` in name order into `public/styles.css` (`stylesheet()`, below),
+and copies the fonts (`fonts/*.woff2`, with their licenses and a README naming their source and version) into `public/fonts/`.
+The written pages, scripts and stylesheet are in `.gitignore`: **edit the templates, `src/` and `src/styles/`, never `public/*.html`, `public/*.js` or `public/styles.css`**.
 An author's, narrator's and publisher's pages are one include, `templates/credit-page.liquid`, given the kind. A page's template starts with `{% layout 'layout' title: 'Books' nav: 'books.html' script: 'books.js' %}` (`title` left out
 on the Series page; `nav` is the link marked current, `aria-current` only on that page itself). The build is strict (an
 unknown variable or filter fails it). `make test` and `make serve` build first, and so do both workflows.
@@ -51,7 +53,7 @@ unknown variable or filter fails it). `make test` and `make serve` build first, 
 ## Commands
 
 ```sh
-make pages      # node build.mjs: compile src/ into public/ with tsc, write public/*.html from templates/ (needs `npm install` once)
+make pages      # node build.mjs: compile src/ into public/ with tsc, write public/*.html from templates/ and public/styles.css from src/styles/, copy fonts/ (needs `npm install` once)
 make test       # make pages, then node --experimental-vm-modules --enable-source-maps --test tests/*.test.ts  (all suites, incl. the browser smoke test)
 make typecheck  # tsc --noEmit -p tsconfig.json and -p tsconfig.sw.json, and tsc -p tsconfig.server.json and -p tsconfig.tests.json; needs `npm install` once
 make lint       # eslint . with the recommended rules and typescript-eslint's (eslint.config.js; public/ is ignored); needs `npm install` once
@@ -59,7 +61,7 @@ make format     # prettier --write . (.prettierrc.json, .prettierignore); needs 
 make format-check  # prettier --check ., what make check runs
 make check      # test, typecheck, lint and format-check, what CI runs; run it before a PR
 make docs       # TypeDoc: the API documentation from the doc comments, into api-docs/out/ (git-ignored; API_DOCS=<folder> for another)
-make clean      # delete what make pages and make docs wrote (the git-ignored pages, scripts, public/vendor/, public/api/ and api-docs/out/)
+make clean      # delete what make pages and make docs wrote (the git-ignored pages, scripts, styles.css, public/vendor/, public/fonts/, public/api/ and api-docs/out/)
 make deploy-server  # node server/deploy.mjs: deploy the server (proxy and sync) with its sync D1 database, found by name the first time; the id only in the git-ignored server/wrangler.deploy.toml, which later deploys read it from
 make serve      # make pages, then node server/serve.mjs: public/ and the server on http://127.0.0.1:8000/ (PORT=, HOST=; key in server/.dev.vars, sync in server/.local/sync.sqlite)
 node --test tests/catalog.test.ts             # one suite (it runs the compiled public/, so make pages after editing src/ or a template) (the smoke test needs --experimental-vm-modules too)
@@ -70,7 +72,7 @@ On Windows, where make is usually missing, `.\make.ps1 test` (`check`, `pages`, 
 keep `make.ps1` in step with the `Makefile` when a command changes.
 
 ESLint looks for mistakes, not formatting, with its recommended rules as they are: a catch that doesn't use the error is
-`catch{`, an empty one holds a comment saying why failing is fine, and an unused parameter starts with `_`; `any` is allowed (`no-explicit-any` off) where the code means whatever a stored record or a catalog's answer holds; where a rule is wrong for one line, `// eslint-disable-next-line <rule> -- <why>`. Prettier formats (`.prettierrc.json`: tabs, single quotes, 120 columns, no spaces inside braces; Markdown and YAML
+`catch{`, an empty one holds a comment saying why failing is fine, and an unused parameter starts with `_`; `any` is allowed (`no-explicit-any` off) where the code means whatever a stored record or a catalog's answer holds; where a rule is wrong for one line, `// eslint-disable-next-line <rule> -- <why>`. Prettier formats (`.prettierrc.json`: tabs, single quotes, 120 columns, no spaces inside braces, the CSS partials included; Markdown and YAML
 with two spaces, as `.editorconfig` says; `sample/` and `package-lock.json` are left alone, `.prettierignore`). `npm install` points git at
 `.githooks/` (the `prepare` script), whose `pre-commit` formats and restages the staged files, then runs ESLint on the staged code and, when there is any, the type check, and stops the commit on an error; `make format-check` fails on anything unformatted.
 CI (`.github/workflows/ci.yml`) runs `npm ci`, `make check` and `make docs` on pull requests and on pushes to `main`; `.github/workflows/pages.yml`
@@ -209,17 +211,28 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   addresses (`index.html#series=<id>`, `book.html#book=<id>`, `#a=<id>`, `#merge=<id>,<id>`); an address with a name or title still opens it.
   Pairs marked "Not duplicates" (and editions marked "Keep separate") are `CATALOG.marks` by book (and edition) ids, so they
   survive a retitle; backups carry them as text (`markTexts`/`addMarkTexts`), and a text that matches no book stays a text mark.
-- `dom.js`: what every page draws with: `spell(template, values)` (and respelling the page's own HTML as it loads), `spellParts` (a template whose values may be elements), `plural`/`firstThree` (`Text`'s, spelled), the status line (`showIoStatus`, with an optional Undo for `STATUS_TIME`), `byId`/`fieldById` (the page's elements; they throw on a missing id), `buildElement`/`fillElement`/`joined` (building elements, below), and on load the layout's _Skip to content_ (focuses `<main id="main">` without touching the hash) and `fitNav` (a phone's sideways-scrolling nav bar centered on the current page's link, its ends with more links marked `moreBefore`/`moreAfter`, which CSS fades).
+- `dom.js`: what every page draws with: `spell(template, values)` (and respelling the page's own HTML as it loads), `spellParts` (a template whose values may be elements), `plural`/`firstThree` (`Text`'s, spelled), the status line (`showIoStatus`, with an optional Undo for `STATUS_TIME`), `byId`/`fieldById` (the page's elements; they throw on a missing id), `buildElement`/`fillElement`/`joined` (building elements, below), and on load the layout's _Skip to content_ (focuses `<main id="main">` without touching the hash) and `fitNav` (a phone's sideways-scrolling nav bar centered on the current page's link, its ends with more links marked `moreBefore`/`moreAfter`, which CSS fades; `refitNav` again once the tabs' widths change: `document.fonts`' `loadingdone`, and the Duplicates count, `store.js`'s `showDuplicateCount`).
 - `id-fields.js`: the external id fields of the book, series and info forms (`externalFields`/`fillExternalFields`/`readExternalFields`, one per
   `ExternalCatalog` group; `externalFieldToId` turns a pasted address into its id, or moves it to its catalog's field, on focusout) and `externalLinks`, the links fields (`linksField`, a textarea, one per line; on focusout `moveCatalogLinks` moves a catalog's page to its empty id field) and `webLinks` (shown by site).
 - `connections.js`: what reaches beyond the browser: your key for each catalog (Hardcover's token, localStorage `audiobook-catalog-hardcover-token`, only ever sent to
   Hardcover; AudiobookDB's API key, `audiobook-catalog-audiobookdb-key`, sent only through the proxy, with the requests that need it): `savedKey(Client)`,
   `saveKey(Client, key)`, `catalogClient(Client, key)` (asking directly, or through the proxy for `VIA_PROXY`), `keyedClients(Clients)`, your server (localStorage `audiobook-catalog-proxy`, its name from when it was only the proxy, `{url, key}`: `savedServer`, `saveServer` (writes what `savedServer` reads, the address tidied; null removes it),
   `serverAddress` (https, or http on this computer), `fetchFromServer(path, server, {key, body})` with the `X-Server-Key` header (and `X-Catalog-Key` for a catalog key, a POST for a body), and `fetchViaProxy(route, ...)`, the same under `proxy/`; set on Import & export's _Your server_, `showServer`/`saveServerTyped`/`checkServer`, which asks `ping` and says a server from before `/proxy/` is out of date), `lookupBookId(group, text)` and `lookupIdField`/`lookupIdFields` (for a catalog that `ExternalCatalog.looksUp`, Hardcover: a book's id from its page's address, a series' or person's id from the name in its address, asked through `CatalogConnectors.client(group)`'s `lookupId`, loaded with `import()`; the name is kept when the catalog can't be asked).
+- `src/styles/`: the stylesheet, as partials that `make pages` joins in name order into `public/styles.css` (`build.mjs`'s `stylesheet()`, each after a comment naming it).
+  `00-layers.css` declares the cascade layers `@layer tokens, base, layout, components, pages, utilities;` and **every rule sits in one of them**
+  (a later layer wins whatever the selectors, so a page's rule needs no extra specificity; the smoke test checks it): `10-tokens.css` (the custom properties below),
+  `20-fonts.css` (`@font-face` for Archivo and Inter, `public/fonts/`), `30-base.css` (elements: the ground, type, links, form controls and the default `<button>`),
+  `35-layout.css` (`.wrap`, the header and its mark, the nav bar `.pages` as tabs), `40-components.css` (`.btn` and its `primary`/`accent`/`ghost`/`small`, which `.iconbtn2`,
+  `.addbtn`, `button.save`, `.removeBook`, `.readToday`... share; `.pill` with a hue per series listening status, which `.status`/`.status.mine-<reading>`, `.tag` and `.editPill` share; `.chip`, `.seg`,
+  `.panel` (and the forms), notes, the search box and filters, fields, the combo box, covers, `.catIcon`), `42-lists.css` (`.srow` cards in a grid, series headings, `.book` rows as a tracklist,
+  `.author-books`, the place tree), `45-icons.css` (`.icon` and `.i-<name>`), a partial per page (`50-book.css`, `52-edit.css`, `53-import.css`, `54-duplicates.css`, `55-stats.css`,
+  `56-people-places.css`) and `90-utilities.css` (`[hidden]`, `.visuallyHidden`, reduced motion).
+- `public/icons/ui/<name>.svg`: the UI's icons, 24×24 strokes (`stroke-width` 1.8, round caps): `home library people place insights tidy sync search plus more back next check edit down x grid list gear sun moon monitor external trash`.
+  A page shows one as a CSS mask over the text's color, `<span class="icon i-home" aria-hidden="true">`, never an SVG element.
 - `manifest.webmanifest`, `sw.js` (`src/sw.ts`, a classic worker script), `icons/`: the installable app. `sw.js` is cache-first (network-first on localhost) and caches
-  the app's own files: `sw-app.js`, written by `build.mjs` (git-ignored), lists them (`APP_FILES`, every file in `public/` but `sw.js`, the `.map` files and `api/`)
+  the app's own files: `sw-app.js`, written by `build.mjs` (git-ignored), lists them (`APP_FILES`, every file in `public/` but `sw.js`, the `.map` files and `api/`: the fonts and icons too)
   and names the cache (`APP_VERSION`, their hash), so a deploy installs a whole new cache in the background and no list is kept by hand (the smoke
-  test checks that every page and module a page imports is listed, and fails on a file in `public/` no page uses).
+  test checks that every page and module a page imports is listed, and fails on a file in `public/` no page uses: one its `<head>` links, a module it imports, or one the stylesheet names with `url()`).
 - `book-list.js`: what the series, books and book pages share: a book's card (`bookCard`, only its title, number, authors,
   narrators and dates listened) and cover (`coverImage`, an `<img>` that tries each of `Cover.addresses` in turn, unless _Covers_ is off,
   `coversShown`/`watchCoversBox`, localStorage `audiobook-catalog-covers`), `BookList` (the ids listed, `PAGE_SIZE` = 50 loaded at a
@@ -322,7 +335,7 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   - `app.smoke.*.test.ts` (`pages`, `storage`, `catalogs`, `people`: files of their own so `node --test` runs them side by side; put a new test in the one its topic is in, and keep them about even), with what they share in `smoke.ts`
     (`boot`, the fake DOM and the helpers, exported; it keeps each module's text and V8 code cache across boots, and `idle()` waits only on the current test's pages): runs a page's real HTML and its modules (`boot({page})`) as `vm.SourceTextModule`s
     (hence `--experimental-vm-modules`) with a hand-rolled fake DOM (the page's `<body>` parsed into elements; tests read
-    what the page drew as `innerHTML`, written as a browser writes it, and setting `innerHTML` throws), a fake localStorage (`boot`'s `files`
+    what the page drew as `innerHTML`, written as a browser writes it, and setting `innerHTML` throws; `document.fonts`, whose `loadingdone` a test fires with `dispatch`, as no font loads in Node), a fake localStorage (`boot`'s `files`
     seed the old localStorage catalog, by default from `sample/`, which the page moves to IndexedDB; `files: null` for none) and a fake
     IndexedDB (`tests/fake-indexeddb.ts`; pages booted with the same `storage` Map share it, like tabs, and their ids are `id-1`, ...;
     `await kept(storage)` is what is stored, once the saves are done; a page draws what it reads after its saves, so `await idle()`
@@ -402,6 +415,16 @@ The repo is public; the user's library is not.
 - Prettier's layout (above): tabs, also in JSON, semicolons, single quotes; leave the layout to it. Comments explain _why_ in plain sentences; a doc comment (`/** ... */`) on
   non-obvious functions, `@param name what it is` and `@returns` only to describe, never to type.
 - Status messages and errors are short, plain English; anything that changes many books shows a preview first.
+- Styles (`src/styles/`, above): every rule in a cascade layer, a page's own rules in `pages`; restyle through classes, so markup keeps its ids.
+  Colors only by the tokens of `10-tokens.css`, each `light-dark(<light>, <dark>)`, so dark mode is the same rules (it follows the system's
+  `color-scheme`; `:root[data-theme='light'|'dark']` picks one): `--bg`, `--surface`, `--surface-2`, `--card` (grounds), `--ink`, `--ink-2` (the faintest
+  for text that is read), `--ink-3` (placeholders, decoration and large numerals only), `--line`, `--accent` (vermilion: the main action, the book
+  listened to now; `--on-accent`, `--accent-text`), `--amber`, `--blue`, `--green`, `--slate`, `--error`. Colored text on a tint mixes its hue with ink,
+  `color-mix(in oklab, var(--hue) 62%, var(--ink))` on `color-mix(in oklab, var(--hue) 15%, transparent)`. Never a class named `dark` or `light`.
+  Type: `--font-display` (Archivo, 800 weight and `font-stretch` 84–92% for titles) and `--font-text` (Inter, everything read: 15px body, 14px
+  UI, 13px meta, nothing below 12px; `tabular-nums` in columns of numbers); labels in sentence case, never tracked capitals. Shapes: `--radius-*`,
+  `--shadow-1`/`--shadow-2`. Quiet surfaces and fine lines rather than boxes; 44px controls on a touch screen, 16px text in fields on a phone; motion
+  off under `prefers-reduced-motion`. A file the stylesheet names with `url()` is in `public/` (relative to it).
 - Pages draw with the DOM API, never HTML strings: `buildElement(tag, attrs, ...children)` from `store.js` makes an element
   (children are elements or text, always put in as text; an `on...` function in `attrs` is a listener), `fillElement(el, ...children)`
   replaces what an element holds, and `joined(items, ', ')` puts a separator between children. No `innerHTML`.

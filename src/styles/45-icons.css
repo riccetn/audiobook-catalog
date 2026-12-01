@@ -1,0 +1,86 @@
+/* The icons: 24×24 stroke drawings in public/icons/ui/, shown as masks over the text's color, so they take the color
+   and size of what they sit in and need no SVG in the page: <span class="icon i-home" aria-hidden="true"></span>. */
+@layer components {
+	.icon {
+		display: inline-block;
+		flex: none;
+		width: 1.25em;
+		height: 1.25em;
+		vertical-align: -0.25em;
+		background: currentColor;
+		-webkit-mask: var(--icon) center / contain no-repeat;
+		mask: var(--icon) center / contain no-repeat;
+	}
+	.i-home {
+		--icon: url('icons/ui/home.svg');
+	}
+	.i-library {
+		--icon: url('icons/ui/library.svg');
+	}
+	.i-people {
+		--icon: url('icons/ui/people.svg');
+	}
+	.i-place {
+		--icon: url('icons/ui/place.svg');
+	}
+	.i-insights {
+		--icon: url('icons/ui/insights.svg');
+	}
+	.i-tidy {
+		--icon: url('icons/ui/tidy.svg');
+	}
+	.i-sync {
+		--icon: url('icons/ui/sync.svg');
+	}
+	.i-search {
+		--icon: url('icons/ui/search.svg');
+	}
+	.i-plus {
+		--icon: url('icons/ui/plus.svg');
+	}
+	.i-more {
+		--icon: url('icons/ui/more.svg');
+	}
+	.i-back {
+		--icon: url('icons/ui/back.svg');
+	}
+	.i-next {
+		--icon: url('icons/ui/next.svg');
+	}
+	.i-check {
+		--icon: url('icons/ui/check.svg');
+	}
+	.i-edit {
+		--icon: url('icons/ui/edit.svg');
+	}
+	.i-down {
+		--icon: url('icons/ui/down.svg');
+	}
+	.i-x {
+		--icon: url('icons/ui/x.svg');
+	}
+	.i-grid {
+		--icon: url('icons/ui/grid.svg');
+	}
+	.i-list {
+		--icon: url('icons/ui/list.svg');
+	}
+	.i-gear {
+		--icon: url('icons/ui/gear.svg');
+	}
+	.i-sun {
+		--icon: url('icons/ui/sun.svg');
+	}
+	.i-moon {
+		--icon: url('icons/ui/moon.svg');
+	}
+	.i-monitor {
+		--icon: url('icons/ui/monitor.svg');
+	}
+	.i-external {
+		--icon: url('icons/ui/external.svg');
+	}
+	.i-trash {
+		--icon: url('icons/ui/trash.svg');
+	}
+}

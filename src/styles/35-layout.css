@@ -1,0 +1,156 @@
+/* What every page's frame is (layout.liquid): the column, the header with the app's name, the nav bar of the pages
+   as tabs, and the Skip to content link. */
+@layer layout {
+	:root {
+		padding-top: env(safe-area-inset-top, 0px);
+		padding-bottom: env(safe-area-inset-bottom, 0px);
+		scroll-padding-top: env(safe-area-inset-top, 0px);
+	}
+	.wrap {
+		max-width: var(--content);
+		margin: 0 auto;
+		padding: 28px max(var(--gutter), env(safe-area-inset-right, 0px)) 72px
+			max(var(--gutter), env(safe-area-inset-left, 0px));
+	}
+	.wrap > header {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		margin-bottom: 26px;
+	}
+	/* The app's name, after its mark: an ink square holding the accent's circle. */
+	.wrap > header h1 {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		margin: 0;
+		font-family: var(--font-display);
+		font-size: 30px;
+		font-weight: 800;
+		font-stretch: 86%;
+		letter-spacing: -0.02em;
+		line-height: 1.05;
+	}
+	.wrap > header h1::before {
+		content: '';
+		flex: none;
+		width: 28px;
+		height: 28px;
+		border-radius: 7px;
+		background: radial-gradient(circle, var(--accent) 0 29%, transparent 30%) var(--ink);
+	}
+
+	/* The pages as tabs on a quiet band; the current one raised on a card, in ink. */
+	.pages {
+		display: flex;
+		gap: 2px;
+		padding: 4px;
+		border-radius: var(--radius-md);
+		background: var(--surface);
+		font-size: var(--text-ui);
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.pages::-webkit-scrollbar {
+		display: none;
+	}
+	/* (a block, not a flex box, so the space before the Duplicates count stays) */
+	.pages a {
+		flex: none;
+		display: block;
+		min-height: 34px;
+		padding: 6px 12px;
+		line-height: 22px;
+		border-radius: var(--radius);
+		color: var(--ink-2);
+		font-weight: 500;
+		text-decoration: none;
+		white-space: nowrap;
+		transition:
+			background-color 0.15s,
+			color 0.15s;
+	}
+	.pages a:hover {
+		color: var(--ink);
+		background: color-mix(in oklab, var(--card) 55%, transparent);
+	}
+	.pages a.current {
+		background: var(--card);
+		color: var(--ink);
+		font-weight: 600;
+		box-shadow: var(--shadow-1);
+	}
+	.pages a:focus-visible {
+		outline-offset: -2px;
+	}
+	/* a nav bar that scrolls sideways (a phone's) fades at the ends with more tabs past them (dom.js marks them) */
+	.pages.moreAfter {
+		-webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+		mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+	}
+	.pages.moreBefore {
+		-webkit-mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent);
+		mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent);
+	}
+	.pages.moreBefore.moreAfter {
+		-webkit-mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+		mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+	}
+
+	/* the content takes the focus from Skip to content; it is no control, so it shows no ring */
+	main:focus {
+		outline: none;
+	}
+	/* Skip to content: out of sight until the keyboard reaches it, the first thing on the page */
+	.skipLink {
+		position: absolute;
+		left: -9999px;
+		top: 12px;
+	}
+	.skipLink:focus {
+		left: 12px;
+		z-index: 10;
+		padding: 8px 14px;
+		border-radius: var(--radius);
+		background: var(--card);
+		color: var(--ink);
+		font-weight: 600;
+		text-decoration: none;
+		box-shadow: var(--shadow-2);
+	}
+
+	/* the line under the nav bar that says what the page holds */
+	.sub {
+		margin: 0 0 20px;
+		color: var(--ink-2);
+		font-size: var(--text-body);
+	}
+
+	@media (max-width: 600px) {
+		.wrap {
+			padding-top: 16px;
+			padding-bottom: 56px;
+		}
+		.wrap > header {
+			gap: 12px;
+			margin-bottom: 18px;
+		}
+		.wrap > header h1 {
+			font-size: 24px;
+			gap: 10px;
+		}
+		.wrap > header h1::before {
+			width: 24px;
+			height: 24px;
+			border-radius: 6px;
+		}
+		.sub {
+			margin-bottom: 14px;
+		}
+	}
+	@media (pointer: coarse) {
+		.pages a {
+			padding-block: 11px;
+		}
+	}
+}

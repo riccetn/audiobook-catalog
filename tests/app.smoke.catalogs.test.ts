@@ -42,7 +42,8 @@ test("the app can be installed: the manifest's icons exist, and the service work
 	// make pages writes the list sw.js caches (sw-app.js) from what public/ holds.
 	const cached = JSON.parse(read('sw-app.js').match(/self\.APP_FILES = (\[.*\]);/)![1]);
 	for (const file of cached.filter((f: any) => f !== './')) assert.ok(fs.existsSync(path.join(site, file)), file);
-	/** What the pages use: themselves, the modules they import, and what their <head> and the manifest name. */
+	/** What the pages use: themselves, the modules they import, what their <head> and the manifest name, and what
+	 * their stylesheet names with url() (the fonts, and the icons it draws as masks). */
 	const used = new Set(['manifest.webmanifest', ...manifest.icons.map((i: any) => i.src)]);
 	for (const page of ALL_PAGES) {
 		const html = read(page);
@@ -51,6 +52,15 @@ test("the app can be installed: the manifest's icons exist, and the service work
 		for (const [, href] of html.matchAll(/<link [^>]*href="([^":]+)"/g)) used.add(href);
 		for (const file of modulesOf(entryOf(page)[0], {lazy: true})) used.add(file);
 	}
+	const named: string[] = [];
+	for (const sheet of [...used].filter(f => f.endsWith('.css')))
+		for (const [, href] of read(sheet).matchAll(/url\(\s*['"]?([^'")]+?)['"]?\s*\)/g))
+			if (!/^(data:|[a-z]+:|#)/i.test(href)) named.push(path.posix.join(path.posix.dirname(sheet), href));
+	assert.ok(
+		named.some(f => f.startsWith('fonts/')) && named.some(f => f.startsWith('icons/ui/')),
+		'styles.css names its fonts and icons',
+	);
+	for (const file of named) used.add(file);
 	for (const file of used) assert.ok(cached.includes(file), `sw.js caches ${file}`);
 	// public/ is what gets served, so it holds the app and nothing else (no catalog files, no notes).
 	for (const file of cached.filter((f: any) => f !== './'))

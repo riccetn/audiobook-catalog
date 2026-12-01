@@ -22,7 +22,7 @@ import type {Book} from './modules/book.js';
 import type {NamedKind} from './modules/catalog.js';
 import type {ContributorKind} from './modules/contributor.js';
 import type {Unchecked, Phrase} from './modules/text.js';
-import {spell, plural, firstThree, buildElement, fillElement, byId, showIoStatus} from './dom.js';
+import {spell, plural, firstThree, buildElement, fillElement, byId, showIoStatus, refitNav} from './dom.js';
 
 /**
  * Comparing with Hardcover or AudiobookDB, or sending to it, going on (or just ended) in a page, as showCatalogJob() shows it.
@@ -290,6 +290,7 @@ function duplicateCount(catalog: Catalog): number {
 /** @param n how many, or null while that isn't known */
 function showDuplicateCount(n: number | null) {
 	byId('dupCount').textContent = n ? ` (${n})` : '';
+	refitNav();
 }
 
 // The page links: the duplicates link says how many duplicates and books with split editions there are.

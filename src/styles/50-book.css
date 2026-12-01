@@ -1,0 +1,215 @@
+/* A book's page (book.html, bookDetails): its number and title large, the cover beside them, its details and each
+   edition's as label and value rows like a record's liner notes, the book you are listening to on a tinted band, and
+   Edit and Merge last. */
+@layer pages {
+	.book.book-details {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-rows: auto 1fr;
+		grid-template-areas: 'num head cover' 'num info cover';
+		column-gap: 18px;
+		padding: 0;
+		border: 0;
+	}
+	.book-details > .num {
+		grid-area: num;
+		width: auto;
+		min-width: 1ch;
+		color: var(--ink-3);
+		font-size: 44px;
+		font-weight: 800;
+		font-stretch: 84%;
+		line-height: 1;
+		letter-spacing: -0.02em;
+	}
+	.book-details > .head {
+		grid-area: head;
+		min-width: 0;
+	}
+	.book-details > .cover {
+		grid-area: cover;
+	}
+	.book-details > .info {
+		grid-area: info;
+		min-width: 0;
+	}
+	.book-details h2.title {
+		margin: 0 0 8px;
+		font-size: clamp(32px, 4.4vw, 46px);
+		font-weight: 800;
+		font-stretch: 84%;
+		letter-spacing: -0.025em;
+		line-height: 1;
+	}
+	.book-details > .head > .meta {
+		margin: 0;
+		color: var(--ink);
+		font-size: 16px;
+	}
+	.book-details > .head > .meta a {
+		text-decoration: underline;
+		text-decoration-color: color-mix(in oklab, currentColor 30%, transparent);
+	}
+	.book-details .alsoTitled {
+		margin-bottom: 6px;
+		font-size: var(--text-ui);
+	}
+
+	/* the details: a label and its value a row, quiet labels */
+	.book-details .details {
+		display: grid;
+		grid-template-columns: max-content minmax(0, 1fr);
+		align-items: baseline;
+		gap: 8px 20px;
+		margin: 22px 0 0;
+		font-size: var(--text-ui);
+	}
+	.book-details .details dt {
+		color: var(--ink-2);
+	}
+	.book-details .details dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+	.book-details .details dd button {
+		vertical-align: baseline;
+		margin-block: -4px;
+	}
+	.book-details .genres {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		vertical-align: top;
+	}
+	.book-details .edition {
+		margin-top: 22px;
+		padding-top: 18px;
+		border-top: 1px solid var(--line);
+	}
+	.book-details .edition h3 {
+		margin: 0;
+		font-size: 16px;
+	}
+	.book-details .edition .details {
+		margin-top: 10px;
+	}
+
+	/* the book you are listening to: where you are, and what to do next, on the accent's tint */
+	.book-details .readingNow {
+		margin-top: 22px;
+		padding: 16px 18px;
+		border-radius: var(--radius-lg);
+		background: color-mix(in oklab, var(--accent) 8%, var(--surface));
+		font-size: var(--text-ui);
+	}
+	.book-details .readingText {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		margin: 0 0 12px;
+		color: var(--accent-text);
+		font-weight: 600;
+	}
+	.book-details .readingText::before {
+		content: '';
+		flex: none;
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+		background: var(--accent);
+		translate: 0 -1px;
+		animation: on-air 1.8s ease-out infinite;
+	}
+	.book-details .readingControls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+	.book-details .readingControls label {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		margin-right: 4px;
+		color: var(--ink-2);
+	}
+	.book-details .readingControls input {
+		width: 7.5em;
+		min-height: 32px;
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* Edit and Merge come last, as viewing comes before changing; Merge opens a search for the other book. */
+	.book-details .book-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-top: 24px;
+		padding-top: 18px;
+		border-top: 1px solid var(--line);
+	}
+	.book-details .book-actions button[aria-expanded='true'] {
+		background: var(--surface-2);
+	}
+	.mergeSearch {
+		margin-top: 14px;
+		font-size: var(--text-ui);
+	}
+	.mergeSearch label {
+		display: block;
+		margin-bottom: 6px;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		font-weight: 500;
+	}
+	.mergeSearch input {
+		width: 100%;
+		max-width: 28rem;
+	}
+	.mergeFound {
+		margin: 8px 0 0;
+		padding: 0;
+		list-style: none;
+		max-width: 40rem;
+	}
+	.mergeFound li {
+		padding: 8px 2px;
+		border-bottom: 1px solid var(--line);
+		color: var(--ink-2);
+		overflow-wrap: anywhere;
+	}
+	.mergeFound li:last-child {
+		border-bottom: 0;
+	}
+	.mergeFound a {
+		color: var(--ink);
+		font-weight: 600;
+		text-decoration: none;
+	}
+	.mergeFound a:hover {
+		text-decoration: underline;
+	}
+	.mergeFound .none {
+		font-style: italic;
+	}
+
+	/* a phone: the number and title on top, then the cover across the page, then the rest */
+	@media (max-width: 600px) {
+		.book.book-details {
+			grid-template-columns: auto minmax(0, 1fr);
+			grid-template-rows: auto;
+			grid-template-areas: 'num head' 'cover cover' 'info info';
+			column-gap: 12px;
+		}
+		.book-details > .num {
+			font-size: 34px;
+		}
+		.book-details > .cover.large {
+			width: 100%;
+			margin: 18px 0 0;
+		}
+		.book-details .details {
+			gap: 6px 14px;
+		}
+	}
+}

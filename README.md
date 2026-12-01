@@ -1,11 +1,13 @@
 # Audiobook catalog
 
 A personal audiobook library, merged from Audible, Goodreads and Hardcover exports, grouped by series
-and searchable by title, author, series and genre. The app is four plain pages (the catalog, _Authors_,
-_Import & export_ and _Duplicates_) with a stylesheet and a script each, served from `public/`. Everything runs in the browser,
+and searchable by title, author, series and genre. The app is plain pages (the series and books, the people and
+places, _Import & export_, _Duplicates_ and _Stats_) with a script each and one stylesheet, served from `public/` with its
+fonts and icons. Everything runs in the browser,
 and the catalog is kept in the browser's IndexedDB. The app needs no server (an optional one of your own, `server/`, asks the
 catalogs that don't answer web pages and syncs your devices). The build (`make pages`) compiles the TypeScript in `src/`
-into `public/` and writes the pages' HTML from [Liquid](https://liquidjs.com/) templates, so they share their head and nav bar.
+into `public/`, writes the pages' HTML from [Liquid](https://liquidjs.com/) templates, so they share their head and nav bar,
+and joins the stylesheet from its partials in `src/styles/`.
 
 - TypeScript compiled with `tsc`, with source maps: no framework, no bundler, nothing the app loads from npm but the
   QR code library (Liquid only writes the pages)

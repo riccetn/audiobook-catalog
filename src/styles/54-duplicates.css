@@ -1,0 +1,72 @@
+/* Duplicates (duplicates.html): a group per pair of books that look like one, the books side by side to pick from. */
+@layer pages {
+	.dup-heading {
+		margin: 32px 0 12px;
+		font-size: 21px;
+		font-weight: 800;
+		font-stretch: 88%;
+	}
+	.dup-group {
+		margin-bottom: 16px;
+		padding: 18px 20px;
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+		font-size: var(--text-ui);
+	}
+	.dup-note {
+		margin: 0 0 10px;
+		color: var(--ink);
+		font-size: var(--text-meta);
+		font-weight: 600;
+	}
+	.dup-shared {
+		margin: 0 0 10px;
+		color: var(--ink-2);
+		overflow-wrap: anywhere;
+	}
+	.dup-books {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+	}
+	.dup-book {
+		flex: 1 1 240px;
+		min-width: 0;
+		padding: 12px 14px;
+		border-radius: var(--radius-md);
+		background: var(--card);
+		box-shadow: var(--shadow-1);
+		overflow-wrap: anywhere;
+	}
+	.dup-field {
+		display: block;
+		margin: 3px 0;
+	}
+	.dup-choice {
+		cursor: pointer;
+	}
+	.dup-choice input {
+		margin-right: 6px;
+	}
+	.dup-label {
+		color: var(--ink-2);
+		font-size: var(--text-small);
+	}
+	.dup-extra {
+		margin-top: 4px;
+		color: var(--ink-2);
+		font-size: var(--text-small);
+	}
+	.dup-result {
+		margin: 12px 0 0;
+		font-weight: 600;
+	}
+	.dup-join {
+		display: block;
+		margin: 8px 0 0;
+		cursor: pointer;
+	}
+	.dup-join input {
+		margin-right: 6px;
+	}
+}

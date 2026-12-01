@@ -1,0 +1,282 @@
+/* The lists the pages show: series, authors, narrators, publishers and places as cards (.srow), and books grouped
+   under their series' headings as a tracklist: a row per book, its number in the margin, fine lines between. */
+@layer components {
+	/* ---------------------------------------------------------------- cards of series, people and places */
+	/* A list of cards fills the column in as many as fit side by side. */
+	#results:has(> .srow),
+	#creditBody:has(> .srow),
+	#placeBody:has(> .srow) {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+		gap: 12px;
+	}
+	:is(#results, #creditBody, #placeBody):has(> .srow) > :not(.srow) {
+		grid-column: 1 / -1;
+	}
+	.srow {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		padding: 16px 18px;
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+	}
+	.srow-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 4px 12px;
+	}
+	.srow-title {
+		color: var(--ink);
+		font-family: var(--font-display);
+		font-size: 18px;
+		font-weight: 700;
+		font-stretch: 92%;
+		letter-spacing: -0.01em;
+		line-height: 1.2;
+		text-decoration: none;
+	}
+	.srow-title:hover {
+		text-decoration: underline;
+		text-decoration-thickness: 1.5px;
+		text-underline-offset: 0.18em;
+	}
+	.srow-owned {
+		margin-left: auto;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.srow-foot {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 8px;
+		margin-top: 12px;
+	}
+	/* the numbers a series lacks, in amber like everything that wants a look */
+	.srow-foot .missing {
+		color: color-mix(in oklab, var(--amber) 62%, var(--ink));
+		font-size: var(--text-meta);
+		font-weight: 600;
+	}
+	.srow-note {
+		margin: 8px 0 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		line-height: 1.45;
+	}
+
+	/* ---------------------------------------------------------------- a series' heading over its books */
+	.series-group {
+		margin-bottom: 32px;
+	}
+	.series-title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 6px 10px;
+		margin: 0 0 10px;
+		color: var(--ink);
+		font-family: var(--font-display);
+		font-size: 21px;
+		font-weight: 800;
+		font-stretch: 88%;
+		letter-spacing: -0.015em;
+		line-height: 1.15;
+	}
+	.series-title a:not(.authorlink) {
+		color: inherit;
+		text-decoration: none;
+	}
+	.series-title a:not(.authorlink):hover {
+		text-decoration: underline;
+		text-decoration-thickness: 1.5px;
+		text-underline-offset: 0.18em;
+	}
+	/* the count and pills beside it are read, not titles */
+	.series-title .n {
+		color: var(--ink-2);
+		font: 400 var(--text-meta) / 1.4 var(--font-text);
+		letter-spacing: 0;
+	}
+	.series-title .status,
+	.series-title .authorlink {
+		align-self: center;
+	}
+	.series-note {
+		margin: -4px 0 12px;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+
+	/* ---------------------------------------------------------------- books, a row each */
+	.book {
+		display: flex;
+		align-items: flex-start;
+		gap: 14px;
+		padding: 12px 4px;
+		border-top: 1px solid var(--line);
+	}
+	.book:last-child {
+		border-bottom: 1px solid var(--line);
+	}
+	/* the book's number in the series, in the margin like a track's (large enough for the faint ink to read) */
+	.book .num {
+		flex: none;
+		width: 30px;
+		color: var(--ink-3);
+		font: 800 20px/1.15 var(--font-display);
+		font-stretch: 90%;
+		font-variant-numeric: tabular-nums;
+		text-align: center;
+	}
+	.book .info {
+		flex: 1;
+		min-width: 0;
+	}
+	.book .title {
+		font-size: var(--text-body);
+		font-weight: 600;
+		line-height: 1.4;
+	}
+	.book .title a {
+		color: inherit;
+		text-decoration: none;
+	}
+	.book .title a:hover {
+		text-decoration: underline;
+	}
+	.book .meta {
+		margin-top: 2px;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.book .meta a {
+		color: inherit;
+		text-decoration: none;
+	}
+	.book .meta a:hover {
+		color: var(--ink);
+		text-decoration: underline;
+	}
+	.book .read {
+		margin-top: 2px;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	/* the book you are listening to: the accent's words after its on-air dot */
+	.book .reading {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		margin-top: 3px;
+		color: var(--accent-text);
+		font-size: var(--text-meta);
+		font-weight: 600;
+	}
+	.book .reading::before {
+		content: '';
+		flex: none;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--accent);
+		translate: 0 -1px;
+		animation: on-air 1.8s ease-out infinite;
+	}
+	/* the titles a book's editions were released under besides its own */
+	.alsoTitled {
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+
+	/* ---------------------------------------------------------------- an author's or a place's books */
+	.author-books {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.author-books li {
+		padding: 10px 4px;
+		border-top: 1px solid var(--line);
+		font-size: var(--text-ui);
+		overflow-wrap: anywhere;
+	}
+	.author-books li:last-child {
+		border-bottom: 1px solid var(--line);
+	}
+	.author-books .num {
+		display: inline-block;
+		min-width: 2.4rem;
+		color: var(--ink-2);
+		font: 800 15px/1 var(--font-display);
+		font-stretch: 90%;
+		font-variant-numeric: tabular-nums;
+	}
+	.author-books a {
+		color: inherit;
+		font-weight: 500;
+		text-decoration: none;
+	}
+	.author-books a:hover {
+		text-decoration: underline;
+	}
+	.author-books .with {
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.author-books .with a {
+		font-weight: 400;
+	}
+
+	/* ---------------------------------------------------------------- places as a tree */
+	.place-tree {
+		margin: 0;
+		padding-left: 22px;
+		list-style: none;
+		border-left: 1px solid var(--line);
+	}
+	.place-tree.top {
+		padding-left: 0;
+		border-left: 0;
+	}
+	.place-tree li {
+		margin: 0;
+	}
+	.place-tree.top > li {
+		margin-bottom: 10px;
+		padding: 14px 18px;
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+	}
+	.place-tree .place-tree {
+		margin: 6px 0 2px 4px;
+	}
+	.place-tree .place-tree li {
+		padding: 5px 0;
+	}
+	.place-tree .place-tree .srow-title {
+		font-size: 16px;
+	}
+	.place-name {
+		min-width: 0;
+	}
+	/* a place's note goes below its line, so every count stays at the end of its line */
+	.place-row .srow-note {
+		margin-top: 2px;
+	}
+	.within {
+		color: var(--ink-2);
+		font-family: var(--font-text);
+		font-size: var(--text-meta);
+		font-weight: 400;
+		letter-spacing: 0;
+	}
+	.within a {
+		color: inherit;
+	}
+}

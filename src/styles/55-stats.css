@@ -1,0 +1,120 @@
+/* Stats (stats.html): per kind, how many lack each value, each line opening to the ones that do; and how many have an
+   id in each external catalog. */
+@layer pages {
+	.statSection {
+		margin: 0 0 32px;
+	}
+	.statSection h2 {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 4px 10px;
+		margin: 0 0 8px;
+		font-size: 21px;
+		font-weight: 800;
+		font-stretch: 88%;
+	}
+	.statTotal {
+		color: var(--ink-2);
+		font: 400 var(--text-ui) / 1.4 var(--font-text);
+		letter-spacing: 0;
+	}
+	.statRow {
+		border-top: 1px solid var(--line);
+		font-size: var(--text-ui);
+	}
+	.statRow:last-child {
+		border-bottom: 1px solid var(--line);
+	}
+	.statRow summary,
+	.statDone {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 12px;
+		padding: 10px 4px;
+	}
+	.statRow summary {
+		list-style: none;
+		border-radius: var(--radius-sm);
+	}
+	.statRow summary::-webkit-details-marker {
+		display: none;
+	}
+	.statRow summary:hover {
+		background: var(--surface);
+	}
+	/* a chevron before the line, turned down when it is open */
+	.statRow summary .statLabel {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.statRow summary .statLabel::before {
+		content: '';
+		flex: none;
+		width: 16px;
+		height: 16px;
+		background: var(--ink-2);
+		-webkit-mask: url('icons/ui/next.svg') center / contain no-repeat;
+		mask: url('icons/ui/next.svg') center / contain no-repeat;
+		transition: rotate 0.15s;
+	}
+	.statRow[open] summary .statLabel::before {
+		rotate: 90deg;
+	}
+	.statDone .statLabel {
+		padding-left: 22px;
+	}
+	.statCount {
+		color: var(--ink-2);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.statDone .statCount {
+		color: color-mix(in oklab, var(--green) 75%, var(--ink));
+		font-weight: 600;
+	}
+	.statList {
+		margin: 0 0 12px;
+		padding-left: 46px;
+		columns: 16rem;
+		column-gap: 32px;
+		font-size: var(--text-meta);
+	}
+	.statList li {
+		break-inside: avoid;
+		padding: 1px 0;
+	}
+	.statMore {
+		color: var(--ink-2);
+		list-style: none;
+	}
+	.statTableWrap {
+		overflow-x: auto;
+	}
+	.statTable {
+		min-width: 100%;
+		font-size: var(--text-ui);
+		font-variant-numeric: tabular-nums;
+	}
+	.statTable th,
+	.statTable td {
+		padding: 8px 10px;
+		border-bottom: 1px solid var(--line);
+		text-align: right;
+		white-space: nowrap;
+	}
+	.statTable th:first-child {
+		padding-left: 4px;
+		text-align: left;
+	}
+	.statTable thead th {
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		font-weight: 600;
+	}
+	.statTable tbody th {
+		font-weight: 500;
+	}
+}

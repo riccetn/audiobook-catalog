@@ -1,0 +1,54 @@
+/* An author's, narrator's or publisher's page (author.html, narrator.html, publisher.html: credit.js), and a place's
+   (place.html): the name large, the bio or note, links, their books under their series, and the form behind Edit. */
+@layer pages {
+	.author-head {
+		display: flex;
+		align-items: baseline;
+		gap: 10px;
+		margin-bottom: 10px;
+	}
+	.author-name {
+		margin: 0;
+		font-size: clamp(30px, 4.4vw, 42px);
+		font-weight: 800;
+		font-stretch: 84%;
+		letter-spacing: -0.025em;
+		line-height: 1.02;
+	}
+	.author-bio {
+		max-width: 68ch;
+		margin-bottom: 20px;
+		font-size: var(--text-body);
+	}
+	.author-bio:has(+ .author-links) {
+		margin-bottom: 10px;
+	}
+	.author-bio p {
+		margin: 0 0 10px;
+	}
+	.author-bio p:last-child {
+		margin-bottom: 0;
+	}
+	.author-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 16px;
+		margin: 0 0 28px;
+	}
+	.place-fact {
+		margin: 0 0 6px;
+		font-size: var(--text-ui);
+	}
+	.page-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin: 24px 0 0;
+	}
+	.creditForm {
+		margin-bottom: 24px;
+	}
+	.creditForm textarea {
+		min-height: 88px;
+	}
+}

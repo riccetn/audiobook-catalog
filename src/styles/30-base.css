@@ -1,0 +1,209 @@
+/* What elements look like before any class: the page's ground and type, links, headings, and the form controls and
+   buttons every page shares (a page's own buttons only say how they differ, in the components and pages layers). */
+@layer base {
+	*,
+	*::before,
+	*::after {
+		box-sizing: border-box;
+	}
+	html {
+		-webkit-text-size-adjust: 100%;
+		text-size-adjust: 100%;
+	}
+	body {
+		margin: 0;
+		background: var(--bg);
+		color: var(--ink);
+		font: 400 var(--text-body) / 1.55 var(--font-text);
+		font-optical-sizing: auto;
+		-webkit-font-smoothing: antialiased;
+		-moz-osx-font-smoothing: grayscale;
+		overflow-wrap: break-word;
+	}
+	::selection {
+		background: color-mix(in oklab, var(--accent) 24%, transparent);
+	}
+
+	/* Links in ink with a faint underline, never the browser's blue and purple: the accent is kept for the main action
+	   and the book you are listening to. :where() keeps them at no specificity, so the links drawn as titles, tabs and
+	   buttons keep their own look. */
+	:where(a:link, a:visited) {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-thickness: 1px;
+		text-decoration-color: color-mix(in oklab, currentColor 30%, transparent);
+		text-underline-offset: 0.2em;
+	}
+	:where(a:hover) {
+		text-decoration-color: currentColor;
+	}
+	:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+
+	h1,
+	h2,
+	h3,
+	h4 {
+		font-family: var(--font-display);
+		font-weight: 700;
+		font-stretch: 92%;
+		letter-spacing: -0.01em;
+		line-height: 1.15;
+		color: var(--ink);
+	}
+	p {
+		margin: 0 0 0.75em;
+	}
+	code {
+		font: 0.88em/1.4 var(--font-mono);
+		background: var(--surface-2);
+		border-radius: 4px;
+		padding: 0.05em 0.3em;
+		overflow-wrap: anywhere;
+	}
+	cite {
+		font-style: italic;
+	}
+	img {
+		max-width: 100%;
+	}
+	summary {
+		cursor: pointer;
+	}
+	table {
+		border-collapse: collapse;
+	}
+	progress {
+		accent-color: var(--accent);
+	}
+
+	/* Form controls: 36px tall on the card ground, a fine line round them, and the accent ring when focused. */
+	button,
+	input,
+	select,
+	textarea {
+		font: inherit;
+		color: inherit;
+		letter-spacing: inherit;
+	}
+	:where(
+		input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color']),
+		select,
+		textarea
+	) {
+		min-height: 36px;
+		padding: 6px 10px;
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background: var(--card);
+		color: var(--ink);
+		font-size: var(--text-ui);
+		line-height: 1.4;
+		transition:
+			border-color 0.15s,
+			box-shadow 0.15s;
+	}
+	:where(input, select, textarea):hover {
+		border-color: color-mix(in oklab, var(--ink) 22%, var(--line));
+	}
+	:where(input, select, textarea):focus-visible {
+		outline: none;
+		border-color: var(--accent);
+		box-shadow: 0 0 0 1px var(--accent);
+	}
+	::placeholder {
+		color: var(--ink-3);
+		opacity: 1;
+	}
+	textarea {
+		resize: vertical;
+	}
+	/* a select's own arrow, drawn in ink so it follows the theme */
+	select {
+		appearance: none;
+		padding-right: 30px;
+		background-image:
+			linear-gradient(45deg, transparent 50%, var(--ink-2) 50%),
+			linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+		background-position:
+			calc(100% - 15px) 52%,
+			calc(100% - 10px) 52%;
+		background-size: 5px 5px;
+		background-repeat: no-repeat;
+		text-overflow: ellipsis;
+	}
+	select[multiple] {
+		background-image: none;
+		padding-right: 10px;
+	}
+	/* ticks in ink: the accent would read as a warning on every ticked box */
+	input[type='checkbox'],
+	input[type='radio'] {
+		accent-color: var(--ink);
+		width: 16px;
+		height: 16px;
+		margin: 0;
+		vertical-align: -0.15em;
+	}
+	label:has(> input[type='checkbox'], > input[type='radio']) {
+		cursor: pointer;
+	}
+	:disabled {
+		cursor: default;
+	}
+
+	/* A button: a card with a fine line, 600 weight, ink. The main ones (Save, + Add a book) are ink, the
+	   destructive ones red text (components). */
+	button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		min-height: 34px;
+		padding: 5px 14px;
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		background: var(--card);
+		color: var(--ink);
+		font-size: var(--text-ui);
+		font-weight: 600;
+		line-height: 1.25;
+		text-align: center;
+		cursor: pointer;
+		transition:
+			background-color 0.15s,
+			border-color 0.15s,
+			color 0.15s;
+	}
+	button:hover {
+		background: var(--surface);
+		border-color: color-mix(in oklab, var(--ink) 20%, var(--line));
+	}
+	button:active {
+		background: var(--surface-2);
+	}
+	button:disabled {
+		opacity: 0.5;
+		background: var(--card);
+		border-color: var(--line);
+	}
+
+	/* Phones: 16px text in fields, so iOS doesn't zoom in on one, and controls big enough for a finger. */
+	@media (max-width: 720px), (pointer: coarse) {
+		:where(
+			input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color']),
+			select,
+			textarea
+		) {
+			font-size: 16px;
+		}
+	}
+	@media (pointer: coarse) {
+		:where(input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color']), select),
+		button {
+			min-height: 44px;
+		}
+	}
+}

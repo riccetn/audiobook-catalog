@@ -14,7 +14,7 @@ help:            ## list the available commands
 
 check: test typecheck lint format-check   ## run everything CI runs: the tests, the type check, lint and the format check
 
-pages:           ## build public/: compile src/ with TypeScript, and write the pages from the Liquid templates in templates/ (run `npm install` once first)
+pages:           ## build public/: compile src/ with TypeScript, write the pages from the Liquid templates in templates/ and the stylesheet from src/styles/ (run `npm install` once first)
 	@test -d node_modules/liquidjs || { echo 'Liquid is not installed: run npm install first'; exit 1; }
 	$(NODE) build.mjs
 
@@ -44,8 +44,8 @@ docs:            ## write the API documentation from the code's doc comments int
 	@test -x $(TYPEDOC) || { echo 'TypeDoc is not installed: run npm install first'; exit 1; }
 	$(TYPEDOC) --options api-docs/typedoc.json --out $(API_DOCS)
 
-clean:           ## delete what make pages and make docs write: the pages, the compiled scripts, public/vendor/ and the API docs (api-docs/out/, and public/api/ from the Pages workflow)
-	rm -rf public/*.html public/*.js public/*.js.map public/modules public/vendor public/api api-docs/out
+clean:           ## delete what make pages and make docs write: the pages, the compiled scripts, the stylesheet, public/vendor/, public/fonts/ and the API docs (api-docs/out/, and public/api/ from the Pages workflow)
+	rm -rf public/*.html public/*.js public/*.js.map public/styles.css public/modules public/vendor public/fonts public/api api-docs/out
 
 serve: pages     ## open the app at http://localhost:8000/ with its server: the catalog proxy and sync, kept in SQLite (server/serve.mjs; HOST=0.0.0.0 for your network)
 	PORT=$(PORT) HOST=$(HOST) $(NODE) --disable-warning=ExperimentalWarning server/serve.mjs

@@ -1,0 +1,496 @@
+/* The Edit page (edit.html): the series' panel, a card per book holding its fields and editions, what the other
+   catalogs have beside the fields, and a save bar that floats at the bottom of the window. */
+@layer pages {
+	.editEyebrow {
+		margin: 0 0 2px;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		font-weight: 600;
+	}
+	.editTitle {
+		margin: 0 0 22px;
+		font-size: clamp(28px, 4vw, 34px);
+		font-weight: 800;
+		font-stretch: 86%;
+		letter-spacing: -0.02em;
+		line-height: 1.05;
+	}
+	.editBooksTitle {
+		margin: 0;
+		font-size: 21px;
+		font-weight: 800;
+		font-stretch: 88%;
+	}
+	/* + Listened today, under a book's dates */
+	.editField .editReadToday {
+		margin-top: 6px;
+	}
+	/* Another id: the catalog of a bare id above the id */
+	.editAnotherId select {
+		width: 100%;
+		margin-bottom: 6px;
+	}
+
+	/* the Books heading, with Expand all and Collapse all beside it when the cards start closed */
+	.editBooksBar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin: 28px 0 12px;
+	}
+	.editBooksBtns {
+		display: flex;
+		gap: 8px;
+	}
+	.editCount {
+		color: var(--ink-2);
+		font: 400 var(--text-ui) / 1 var(--font-text);
+		letter-spacing: 0;
+	}
+
+	/* ---------------------------------------------------------------- a book's card */
+	.editBook {
+		margin: 0 0 12px;
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+	}
+	.editBook > summary {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		padding: 14px 18px;
+		list-style: none;
+		border-radius: var(--radius-lg);
+	}
+	.editBook > summary::-webkit-details-marker {
+		display: none;
+	}
+	/* a chevron at the end of the line, turned down when the card is open */
+	.editBook > summary::after {
+		content: '';
+		flex: none;
+		width: 18px;
+		height: 18px;
+		background: var(--ink-2);
+		-webkit-mask: url('icons/ui/next.svg') center / contain no-repeat;
+		mask: url('icons/ui/next.svg') center / contain no-repeat;
+		transition: rotate 0.15s;
+	}
+	.editBook[open] > summary::after {
+		rotate: 90deg;
+	}
+	.editBook[open] > summary {
+		border-bottom: 1px solid var(--line);
+		border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+	}
+	.editBook > summary .cover {
+		width: 44px;
+	}
+	.editBook > summary .cover img {
+		object-fit: cover;
+	}
+	.editBookHead {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-width: 0;
+	}
+	.editBookTitle {
+		font-family: var(--font-display);
+		font-size: 18px;
+		font-weight: 700;
+		font-stretch: 92%;
+		line-height: 1.25;
+	}
+	.editBookMeta,
+	.editEdMeta,
+	.editEdShared {
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	/* changed, to review, maybe not an audiobook */
+	.editPill {
+		--c: var(--accent);
+	}
+	.editPill.review {
+		gap: 4px;
+	}
+	.editPill.notAudio {
+		--c: var(--amber);
+	}
+	.editBookBody {
+		padding: 14px 18px 20px;
+	}
+	.editBookLinks {
+		margin: 0 0 6px;
+		font-size: var(--text-ui);
+	}
+	.editFields,
+	.editBook .extFields {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+		gap: 0 14px;
+	}
+	.editBook .extFields label,
+	.editBook .linksField label,
+	.editField label {
+		display: block;
+		margin: 12px 0 5px;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		font-weight: 500;
+	}
+	.editBook .extFields input,
+	.editBook .linksField textarea,
+	.editField input:not([type='checkbox'], [type='radio']),
+	.editField textarea,
+	.editField select {
+		width: 100%;
+	}
+	/* a field changed from what is saved: on the accent's tint */
+	.editField.changed input,
+	.editField.changed textarea,
+	.linksField.changed textarea {
+		background: color-mix(in oklab, var(--accent) 6%, var(--card));
+		border-color: color-mix(in oklab, var(--accent) 50%, var(--line));
+	}
+	.editEditionsTitle {
+		margin: 24px 0 10px;
+		font-size: 16px;
+	}
+
+	/* an edition's card, on the card ground within the book's */
+	.editEdition {
+		margin: 0 0 10px;
+		padding: 12px 14px;
+		border-radius: var(--radius-md);
+		background: var(--card);
+		box-shadow: var(--shadow-1);
+	}
+	.editEdition.changed {
+		box-shadow:
+			0 0 0 1px color-mix(in oklab, var(--accent) 55%, var(--line)),
+			0 1px 2px rgb(0 0 0 / 0.06);
+	}
+	.editEdition > summary {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+	.editEdition[open] > summary {
+		margin-bottom: 4px;
+	}
+	.editEdName {
+		font-size: var(--text-body);
+		font-weight: 600;
+	}
+	/* an edition named by its description, not its narrators */
+	.editEdDesc {
+		font-style: italic;
+		font-weight: 500;
+	}
+	.editEdition > summary .editPill {
+		align-self: flex-start;
+		margin-top: 4px;
+	}
+	.editInline {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		margin-top: 10px;
+		padding: 12px 14px;
+		border-radius: var(--radius-md);
+		background: var(--surface);
+	}
+	.editInline p {
+		flex-basis: 100%;
+		margin: 0;
+		font-size: var(--text-ui);
+	}
+	.editSplitRow {
+		display: flex;
+		flex-basis: 100%;
+		justify-content: space-between;
+		gap: 10px;
+		font-size: var(--text-ui);
+	}
+	.editCheck {
+		flex-basis: 100%;
+		font-size: var(--text-ui);
+	}
+	.editCheck.cant {
+		opacity: 0.6;
+	}
+
+	/* ---------------------------------------------------------------- the review and the save bar */
+	.editReview {
+		display: none;
+		margin: 16px 0;
+		padding: 20px 22px;
+		border-radius: var(--radius-lg);
+		background: var(--card);
+		box-shadow: var(--shadow-2);
+	}
+	.editReview.open {
+		display: block;
+	}
+	.editReview h2 {
+		margin: 0 0 12px;
+		font-size: 20px;
+		font-weight: 800;
+		font-stretch: 88%;
+	}
+	/* while the review is open the fields can't change (inert), so Save saves what it lists */
+	.editPanel[inert],
+	.editBooks[inert],
+	.saveBar[inert] {
+		opacity: 0.5;
+	}
+	.reviewList {
+		margin: 0 0 8px;
+		padding-left: 20px;
+		font-size: var(--text-ui);
+	}
+	.reviewList li + li {
+		margin-top: 4px;
+	}
+	.saveBar {
+		position: sticky;
+		bottom: max(12px, env(safe-area-inset-bottom, 0px));
+		z-index: 4;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		margin-top: 20px;
+		padding: 10px 10px 10px 18px;
+		border-radius: var(--radius-lg);
+		background: color-mix(in oklab, var(--card) 90%, transparent);
+		-webkit-backdrop-filter: blur(14px) saturate(1.4);
+		backdrop-filter: blur(14px) saturate(1.4);
+		box-shadow: var(--shadow-2);
+		font-size: var(--text-ui);
+		font-weight: 600;
+	}
+	.saveBarBtns {
+		display: flex;
+		gap: 8px;
+	}
+
+	/* ---------------------------------------------------------------- the other catalogs */
+	.editCatalogs {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 18px;
+	}
+	.editPanel .editCatalogs label,
+	.editPanel #catalogFound label {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		width: auto;
+		margin: 4px 0;
+		color: var(--ink);
+		font-size: var(--text-ui);
+	}
+	.editPanel .editCatalogs input,
+	.editPanel #catalogFound input,
+	.editTake input,
+	.editNew input {
+		width: auto;
+	}
+	/* the Other catalogs card's catalogs, side by side */
+	.editPanel .editCatalogs .editCheck {
+		flex-basis: auto;
+	}
+	/* the Other catalogs card's books to send to a catalog, one per line */
+	.editPanel #catalogFound .editSend label {
+		display: flex;
+	}
+	.editSend .hint {
+		margin: 12px 0 4px;
+	}
+	.editChipFrom .catIcon {
+		margin-right: 3px;
+	}
+	.editWhy {
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.editNotes {
+		margin: 10px 0 0;
+		padding-left: 20px;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.editNotes:empty {
+		display: none;
+	}
+
+	/* a catalog's value beside a field: a chip that puts it in the field, its catalog's mark first */
+	.editChips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-top: 6px;
+	}
+	.editChip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		max-width: 100%;
+		min-height: 28px;
+		padding: 3px 10px 3px 4px;
+		border: 0;
+		border-radius: var(--radius);
+		background: var(--surface-2);
+		color: var(--ink);
+		font-size: var(--text-meta);
+		font-weight: 500;
+		text-align: left;
+		overflow-wrap: anywhere;
+	}
+	.editChip:hover {
+		background: color-mix(in oklab, var(--ink) 10%, var(--surface-2));
+	}
+	.editChip.picked {
+		background: color-mix(in oklab, var(--accent) 10%, var(--card));
+		box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 50%, transparent);
+	}
+	.editChipFrom {
+		display: inline-flex;
+		align-items: center;
+		color: var(--ink-2);
+		font-size: var(--text-small);
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.editOut {
+		white-space: nowrap;
+	}
+	.editNotFound {
+		color: var(--ink-2);
+	}
+	/* what a catalog would add to a book, to take; and what may not be an audiobook, in amber */
+	.editTake,
+	.editNotAudio {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 12px;
+		margin: 10px 0;
+		padding: 10px 14px;
+		border-radius: var(--radius-md);
+		background: color-mix(in oklab, var(--accent) 7%, var(--card));
+		box-shadow: inset 3px 0 0 color-mix(in oklab, var(--accent) 70%, transparent);
+		font-size: var(--text-ui);
+	}
+	.editNotAudio {
+		background: color-mix(in oklab, var(--amber) 10%, var(--card));
+		box-shadow: inset 3px 0 0 var(--amber);
+	}
+	.editEdition > .editTake {
+		background: color-mix(in oklab, var(--accent) 7%, var(--surface));
+	}
+	.editEdition > .editNotAudio {
+		background: color-mix(in oklab, var(--amber) 10%, var(--surface));
+	}
+	.editCovers {
+		display: inline-flex;
+		gap: 6px;
+	}
+	.editExcluded {
+		margin: 10px 0;
+		color: var(--ink-2);
+		font-size: var(--text-ui);
+	}
+	.editExcluded summary {
+		text-decoration: underline;
+		text-decoration-color: color-mix(in oklab, currentColor 30%, transparent);
+		text-underline-offset: 0.2em;
+	}
+	/* a book a catalog has that none of yours is: a dashed card to tick; ticked, solid in the accent */
+	.editNew {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 12px;
+		margin: 0 0 12px;
+		padding: 12px 16px;
+		border: 1.5px dashed color-mix(in oklab, var(--ink-3) 60%, transparent);
+		border-radius: var(--radius-lg);
+		background: none;
+	}
+	.editNew.picked {
+		border-style: solid;
+		border-color: color-mix(in oklab, var(--accent) 60%, transparent);
+		background: color-mix(in oklab, var(--accent) 5%, transparent);
+	}
+	.editNewTag {
+		flex-basis: 100%;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+
+	/* Fill in from other catalogs (entry-fill.ts): what each catalog has that the form lacks, to tick */
+	.entryFill {
+		margin: 12px 0;
+	}
+	.entryFill:empty {
+		display: none;
+	}
+	.entryAnswer {
+		margin: 10px 0;
+		padding: 12px 14px;
+		border-radius: var(--radius-md);
+		background: var(--card);
+		box-shadow: inset 3px 0 0 color-mix(in oklab, var(--accent) 70%, transparent);
+		font-size: var(--text-ui);
+	}
+	/* found by name alone: it may be another of that name */
+	.entryAnswer.unsure {
+		box-shadow: inset 3px 0 0 var(--amber);
+	}
+	.entryFrom {
+		margin: 0 0 4px;
+		font-weight: 600;
+	}
+	.entryAnswer .hint {
+		margin: 0 0 6px;
+	}
+	.creditForm .entryFill label.entryOffer,
+	.editPanel .entryFill label.entryOffer {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		margin: 6px 0;
+		color: var(--ink);
+		font-size: var(--text-ui);
+	}
+	.creditForm .entryFill input,
+	.editPanel .entryFill input {
+		flex: none;
+		width: auto;
+		translate: 0 2px;
+	}
+	.entryOffer span {
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+
+	@media (max-width: 600px) {
+		.editBook > summary {
+			padding: 12px 14px;
+		}
+		.editBookBody {
+			padding: 12px 14px 16px;
+		}
+		.saveBar {
+			padding-left: 14px;
+		}
+	}
+}

@@ -3,6 +3,9 @@
 // Run with:  make test
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {stylesheet} from '../build.mjs';
 import {fakeHardcover, hardcoverState} from './fake-hardcover.ts';
 import {fakeCatalogs, fakeProxyCatalogs} from './fake-catalogs.ts';
 import {
@@ -25,6 +28,7 @@ import {
 	kept,
 	modulesOf,
 	read,
+	root,
 	saveEdit,
 	seriesIdOf,
 	settle,
@@ -74,6 +78,41 @@ for (const page of ALL_PAGES) {
 		);
 	}
 }
+test('the stylesheet is written from the partials in src/styles/, in name order, with every rule in a cascade layer', () => {
+	const styles = path.join(root, 'src', 'styles');
+	const partials = fs
+		.readdirSync(styles)
+		.filter(f => f.endsWith('.css'))
+		.sort();
+	assert.equal(partials[0], '00-layers.css');
+	const css = read('styles.css');
+	assert.equal(css, stylesheet(), 'public/styles.css is what make pages writes from the partials now');
+	let at = 0;
+	for (const partial of partials) {
+		const text = fs.readFileSync(path.join(styles, partial), 'utf8').trim();
+		const found = css.indexOf(text, at);
+		assert.ok(found >= at, `styles.css holds ${partial}, after the partials before it`);
+		at = found + text.length;
+	}
+	// Without its comments, it starts by naming the layers in their order, and every rule is inside one of them.
+	const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+	const LAYERS = ['tokens', 'base', 'layout', 'components', 'pages', 'utilities'];
+	assert.match(bare, new RegExp(`^\\s*@layer ${LAYERS.join(', ')};`));
+	const outermost: string[] = [];
+	let depth = 0,
+		start = 0;
+	for (let i = 0; i < bare.length; i++) {
+		if (bare[i] === '{' && depth++ === 0) outermost.push(bare.slice(start, i).trim());
+		else if (bare[i] === '}' && --depth === 0) start = i + 1;
+		else if (bare[i] === ';' && depth === 0) start = i + 1;
+	}
+	assert.equal(depth, 0, 'every { has its }');
+	assert.ok(outermost.length >= partials.length - 1);
+	for (const prelude of outermost) {
+		const layer = /^@layer ([\w-]+)$/.exec(prelude)?.[1];
+		assert.ok(layer && LAYERS.includes(layer), `"${prelude}" is in one of the layers`);
+	}
+});
 test("a form's Cancel sits next to its Save, and a Remove button comes after both, apart from them", () => {
 	let forms = 0;
 	for (const page of ALL_PAGES) {
@@ -103,7 +142,7 @@ test("Skip to content focuses the page's content and leaves the address alone", 
 	assert.equal(ctx.location.hash, '#q=salt');
 });
 test("on a nav bar too narrow for its tabs, the page's tab is put in the middle, and the ends with more tabs fade", async () => {
-	const {ctx} = await boot();
+	const {ctx, run} = await boot();
 	// a phone's bar: 360 wide, its tabs 900 wide, this page's tab 600 to 640 from its start
 	const classes = new Set<string>();
 	const nav = {
@@ -125,6 +164,23 @@ test("on a nav bar too narrow for its tabs, the page's tab is put in the middle,
 	ctx.fitNav(wide);
 	assert.equal(wide.scrollLeft, 0);
 	assert.equal(classes.size, 0);
+	// the app's fonts come in after the first layout and make the tabs wider: the page's own bar is fitted again
+	const bar = run(`document.querySelector('nav.pages')`);
+	Object.assign(bar, {
+		scrollWidth: 900,
+		clientWidth: 360,
+		scrollLeft: 0,
+		getBoundingClientRect: nav.getBoundingClientRect,
+		querySelector: () => ({getBoundingClientRect: () => ({left: 15 + 600 - bar.scrollLeft, width: 40})}),
+	});
+	run('document.fonts').dispatch('loadingdone');
+	assert.equal(bar.scrollLeft, 600 - (360 - 40) / 2);
+	assert.ok(bar.classList.contains('moreBefore') && bar.classList.contains('moreAfter'));
+	// and so it is once the Duplicates count is filled in
+	bar.scrollLeft = 0;
+	await run('updateNav()');
+	await idle();
+	assert.equal(bar.scrollLeft, 600 - (360 - 40) / 2);
 });
 test('opens on the series overview, with a row per series', async () => {
 	const {els, get} = await boot();

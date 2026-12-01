@@ -578,11 +578,18 @@ export async function boot({
 		{},
 		{get: (_, id) => (typeof id === 'string' ? byId(id) || undefined : undefined)},
 	);
+	// the page's fonts (a FontFaceSet): none load in Node, so a test says when they are done (dispatch('loadingdone'))
+	const fontListeners: Record<string, Listener[]> = {};
+	const fonts = {
+		addEventListener: (type: string, fn: Listener) => (fontListeners[type] ||= []).push(fn),
+		dispatch: (type: string) => (fontListeners[type] || []).forEach(fn => fn({type, target: fonts})),
+	};
 	const document = {
 		getElementById: byId,
 		querySelectorAll: (selector: string) => body.querySelectorAll(selector),
 		querySelector: (selector: string) => body.querySelector(selector),
 		createElement: (tag: string) => new FakeElement(tag),
+		fonts,
 		body,
 		title: decode((html.match(/<title>([^<]*)<\/title>/) as RegExpMatchArray)[1]),
 	};
