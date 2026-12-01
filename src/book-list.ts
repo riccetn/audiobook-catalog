@@ -1,6 +1,6 @@
 // What the series page (index.html, series.ts), the books page (books.html, books.ts) and a book's page
-// (book.html, book.ts) share: the book cards and covers, the lists of books grouped by series, the links
-// on them, and the reminder of the last backup.
+// (book.html, book.ts) share: the book cards and covers, the lists of books grouped by series, and the links
+// on them.
 import {Text} from './modules/text.js';
 import {Book} from './modules/book.js';
 import type {Edition} from './modules/edition.js';
@@ -12,8 +12,6 @@ import type {CoverSize} from './modules/cover.js';
 import type {CatalogReader} from './modules/catalog-database.js';
 import {
 	CATALOG,
-	backupAge,
-	needsBackup,
 	loadRecords,
 	afterSaving,
 	authorPageHref,
@@ -543,25 +541,6 @@ export function showEmptyCatalog() {
 				},
 			),
 		),
-	);
-}
-
-// The catalog lives only in this browser, so the series and books pages say when its last backup is getting old (needsBackup).
-export async function showBackupNudge() {
-	const age = await backupAge();
-	fillElement(
-		byId('backupNudge'),
-		needsBackup(age) &&
-			spellParts(
-				age.days === null
-					? 'No backup of this catalog yet, and {changes} saved: {download}.'
-					: 'Last backup {days} days ago, and {changes} saved since: {download}.',
-				{
-					days: age.days,
-					changes: plural(age.changes, 'change'),
-					download: buildElement('a', {href: 'import.html'}, spell('download one on Import & export')),
-				},
-			),
 	);
 }
 

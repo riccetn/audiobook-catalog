@@ -22,8 +22,10 @@ reload it and make the change again, rather than overwriting the other.
 
 Since the catalog is only in this browser, keep a backup: **Export** on the _Import & export_ page (its
 **Backups** panel comes first there) downloads one. The panel says when this browser last downloaded or
-restored a backup and how many changes were saved since, and the _Series_ and _Books_ pages show a reminder when changes
-were saved and the last backup is two weeks old, or 50 changes old (10 when there is none yet). This browser
+restored a backup and how many changes were saved since, and the foot of the sidebar on every page (in the **More**
+sheet on a phone) says how old it is (_Backed up 12 days ago_, _No backup yet_) and links to the panel. It turns amber,
+with _Export a new one_, when changes were saved and the last backup is two weeks old, or 50 changes old (10 when there
+is none yet). This browser
 keeps that date in localStorage (`audiobook-catalog-last-backup`).
 
 ## What each page loads

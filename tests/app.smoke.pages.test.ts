@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import {stylesheet} from '../build.mjs';
+import vm from 'node:vm';
+import {stylesheet, NAV, TABS} from '../build.mjs';
 import {fakeHardcover, hardcoverState} from './fake-hardcover.ts';
 import {fakeCatalogs, fakeProxyCatalogs} from './fake-catalogs.ts';
 import {
@@ -15,6 +16,8 @@ import {
 	addEditionOn,
 	bookIdOf,
 	boot,
+	FakeElement,
+	parseBody,
 	bootAdd,
 	bootBook,
 	bootEdit,
@@ -54,7 +57,13 @@ const IMPORT_PAGE_ONLY = [
 for (const page of ALL_PAGES) {
 	const html = read(page);
 	assert.equal(entryOf(page).length, 1, `${page} loads one module`);
-	assert.ok(!/<script(?! type="module")/.test(html), `${page} loads no plain scripts`);
+	// and one script of its own: the theme picked, put on the page in its <head>, before it is drawn
+	assert.deepEqual(
+		[...html.matchAll(/<script\b[^>]*>/g)].map(([tag]) => tag),
+		['<script>', `<script type="module" src="${entryOf(page)[0]}">`],
+		`${page} loads no other scripts`,
+	);
+	assert.ok(html.indexOf('<script>') < html.indexOf('</head>'), page);
 	for (const shared of ['store.js', 'modules/catalog.js'])
 		assert.ok(modulesOf(entryOf(page)[0]).includes(shared), `${page} imports ${shared}`);
 	// what only Import & export needs (the catalogs' connectors, backups, imports and comparisons) no other page
@@ -64,10 +73,14 @@ for (const page of ALL_PAGES) {
 			assert.ok(!modulesOf(entryOf(page)[0]).includes(only), `${page} doesn't load ${only}`);
 	assert.ok(html.includes('<link rel="stylesheet" href="styles.css">'), page);
 	for (const other of PAGES) assert.ok(html.includes(`href="${other}"`), `${page} links to ${other}`);
-	assert.doesNotMatch(html, /Catalog<\/a>/, `${page}: Series and Books in the nav bar instead`);
-	// a keyboard can skip the nav bar, and the page's own content is its <main>
-	assert.match(html, /<div class="wrap">\s*<a class="skipLink" href="#main">Skip to content<\/a>/, page);
-	assert.match(html, /<\/nav>\s*<\/header>\s*<main id="main" tabindex="-1">[\s\S]*<\/main>\s*<\/div>/, page);
+	assert.doesNotMatch(html, /Catalog<\/a>/, `${page}: Series and Books in the nav instead`);
+	// a keyboard can skip the sidebar, and the page's own content is its <main>, beside it
+	assert.match(html, /<body>\s*<a class="skipLink" href="#main">Skip to content<\/a>\s*<div class="shell">/, page);
+	assert.match(html, /<\/aside>\s*<main id="main" tabindex="-1">[\s\S]*<\/main>\s*<\/div>/, page);
+	// the page's own heading is in its content: its name, or (a book's page) the book's title, drawn there
+	const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
+	assert.equal((main.match(/<h1\b/g) || []).length, page === 'book.html' ? 0 : 1, `${page} has its heading`);
+	assert.doesNotMatch(html.slice(0, html.indexOf('<main')), /<h1\b/, page);
 	// every <select> has a name a screen reader can say: a label, an aria-label or a title
 	for (const [select] of html.matchAll(/<select\b[^>]*>/g)) {
 		const id = /id="([^"]*)"/.exec(select)?.[1];
@@ -141,46 +154,187 @@ test("Skip to content focuses the page's content and leaves the address alone", 
 	assert.ok(focused && prevented);
 	assert.equal(ctx.location.hash, '#q=salt');
 });
-test("on a nav bar too narrow for its tabs, the page's tab is put in the middle, and the ends with more tabs fade", async () => {
-	const {ctx, run} = await boot();
-	// a phone's bar: 360 wide, its tabs 900 wide, this page's tab 600 to 640 from its start
-	const classes = new Set<string>();
-	const nav = {
-		scrollWidth: 900,
-		clientWidth: 360,
-		scrollLeft: 0,
-		classList: {toggle: (c: string, on: boolean) => (on ? classes.add(c) : classes.delete(c))},
-		getBoundingClientRect: () => ({left: 15, width: 360}),
-		querySelector: () => ({getBoundingClientRect: () => ({left: 15 + 600 - nav.scrollLeft, width: 40})}),
+test('the sidebar lists the pages in their groups, each with its icon, and marks where the page is; the tab bar too', () => {
+	const groups = NAV as {label: string; links: {href: string; label: string; icon: string; badge?: string}[]}[];
+	const links = groups.flatMap(group => group.links);
+	assert.deepEqual(links.map(link => link.href).sort(), [...PAGES].sort(), 'the pages a page links to are the nav');
+	// each page's nav as written, by the list in build.mjs; a book's page marks Books, an author's Authors, ...
+	const UNDER: Record<string, string> = {
+		'book.html': 'books.html',
+		'edit.html': 'index.html',
+		'author.html': 'authors.html',
+		'narrator.html': 'narrators.html',
+		'publisher.html': 'publishers.html',
+		'place.html': 'places.html',
 	};
-	ctx.fitNav(nav);
-	assert.equal(nav.scrollLeft, 600 - (360 - 40) / 2);
-	assert.deepEqual([...classes].sort(), ['moreAfter', 'moreBefore']);
-	nav.scrollLeft = 900 - 360;
-	ctx.fitNav({...nav, querySelector: () => null, classList: nav.classList});
-	assert.deepEqual([...classes], ['moreBefore'], 'at the end of the bar');
-	// a bar wide enough for every tab (a computer's) is left as it is
-	const wide = {...nav, scrollWidth: 700, clientWidth: 700, scrollLeft: 0};
-	ctx.fitNav(wide);
-	assert.equal(wide.scrollLeft, 0);
-	assert.equal(classes.size, 0);
-	// the app's fonts come in after the first layout and make the tabs wider: the page's own bar is fitted again
-	const bar = run(`document.querySelector('nav.pages')`);
-	Object.assign(bar, {
-		scrollWidth: 900,
-		clientWidth: 360,
-		scrollLeft: 0,
-		getBoundingClientRect: nav.getBoundingClientRect,
-		querySelector: () => ({getBoundingClientRect: () => ({left: 15 + 600 - bar.scrollLeft, width: 40})}),
-	});
-	run('document.fonts').dispatch('loadingdone');
-	assert.equal(bar.scrollLeft, 600 - (360 - 40) / 2);
-	assert.ok(bar.classList.contains('moreBefore') && bar.classList.contains('moreAfter'));
-	// and so it is once the Duplicates count is filled in
-	bar.scrollLeft = 0;
-	await run('updateNav()');
-	await idle();
-	assert.equal(bar.scrollLeft, 600 - (360 - 40) / 2);
+	for (const page of ALL_PAGES) {
+		const body = parseBody(read(page));
+		const nav = body.querySelector('nav.pages')!;
+		assert.ok(body.querySelector('aside.side')!.querySelector('nav.pages'), 'the nav is in the sidebar');
+		// the groups: what you browse, then Manage, under its heading
+		const lists = nav.querySelectorAll('ul');
+		assert.deepEqual(
+			lists.map(ul => ul.querySelectorAll('a').map(a => a.getAttribute('href'))),
+			groups.map(group => group.links.map(link => link.href)),
+		);
+		assert.deepEqual(
+			nav.querySelectorAll('p.navHead').map(p => p.textContent),
+			groups.filter(group => group.label).map(group => group.label),
+		);
+		assert.equal(lists[1].getAttribute('aria-labelledby'), nav.querySelector('p.navHead')!.id);
+		for (const [i, a] of nav.querySelectorAll('a').entries()) {
+			assert.equal(a.querySelector('.navLabel')!.textContent, links[i].label);
+			assert.equal(a.getAttribute('title'), links[i].label, 'its tooltip on the icon rail');
+			assert.ok(a.querySelector(`span.icon.i-${links[i].icon}`), `${links[i].href} has its icon`);
+			assert.ok(fs.existsSync(path.join(root, 'public', 'icons', 'ui', `${links[i].icon}.svg`)));
+		}
+		const here = UNDER[page] || page;
+		const current = nav.querySelectorAll('a.current');
+		assert.deepEqual(
+			current.map(a => a.getAttribute('href')),
+			[here],
+			`${page} marks ${here}`,
+		);
+		// aria-current only on that page itself, not on a book's page under Books
+		assert.equal(current[0].getAttribute('aria-current'), PAGES.includes(page) ? 'page' : null, page);
+		assert.equal(nav.querySelectorAll('[aria-current]').length, PAGES.includes(page) ? 1 : 0);
+		// the Duplicates link's count is a badge, empty until it is counted
+		assert.equal(nav.querySelector('a[href="duplicates.html"]')!.querySelector('.badge')!.id, 'dupCount');
+
+		// a phone's tab bar: Series, Books, Search, Authors, then More, which stands for every other page
+		const bar = body.querySelector('nav.tabBar')!;
+		assert.deepEqual(
+			bar.children.map(tab => tab.getAttribute('href') || (tab.id === 'moreBtn' ? 'more' : 'search')),
+			[...TABS, 'more'],
+		);
+		assert.ok(bar.children[2].classList.contains('openSearch'));
+		assert.deepEqual(
+			bar.children.map(tab => tab.querySelector('.tabLabel')!.textContent),
+			['Series', 'Books', 'Search', 'Authors', 'More'],
+		);
+		const marked = bar.children.filter(tab => tab.classList.contains('current'));
+		assert.deepEqual(
+			marked.map(tab => tab.getAttribute('href') || tab.id),
+			[TABS.includes(here) ? here : 'moreBtn'],
+			`${page}'s tab`,
+		);
+		assert.equal(bar.querySelectorAll('[aria-current]').length, TABS.includes(page) ? 1 : 0);
+		// the links in the tab bar are left out of More's sheet
+		assert.deepEqual(
+			nav.querySelectorAll('li.inTabs').map(li => li.querySelector('a')!.getAttribute('href')),
+			TABS.filter(t => t !== 'search'),
+		);
+	}
+});
+test('on a phone, More opens the sidebar as a sheet over the page, and Esc, the shade or a link there closes it', async () => {
+	const {els, run, fire} = await boot({page: 'import.html'});
+	const more = els.moreBtn;
+	assert.equal(more.getAttribute('aria-controls'), 'side');
+	assert.ok(more.classList.contains('current'), 'Import & export has no tab: More stands for it');
+	assert.equal(more.getAttribute('aria-expanded'), 'false');
+	assert.ok(els.sheetShade.hasAttribute('hidden'));
+	let focused = '';
+	run(`document.querySelector('a[href="narrators.html"]')`).focus = () => (focused = 'narrators.html');
+	run(`document.getElementById('moreBtn')`).focus = () => (focused = 'more');
+	more.dispatch('click');
+	assert.ok(els.side.classList.contains('open'));
+	assert.equal(more.getAttribute('aria-expanded'), 'true');
+	assert.ok(!els.sheetShade.hasAttribute('hidden'));
+	assert.ok(els.main.hasAttribute('inert'), 'the page behind it is out of reach');
+	assert.equal(focused, 'narrators.html', 'the first link the tab bar has no tab for');
+	assert.equal(run('sheetOpen()'), true);
+	// Esc closes it, and the focus goes back to More
+	fire('keydown', {key: 'Escape', target: els.side, preventDefault() {}});
+	assert.ok(!els.side.classList.contains('open'));
+	assert.equal(more.getAttribute('aria-expanded'), 'false');
+	assert.ok(els.sheetShade.hasAttribute('hidden'));
+	assert.ok(!els.main.hasAttribute('inert'));
+	assert.equal(focused, 'more');
+	// so do a tap on the page behind it, More again, and a link to a place on this page (the backups)
+	more.dispatch('click');
+	els.sheetShade.dispatch('click');
+	assert.equal(run('sheetOpen()'), false);
+	more.dispatch('click');
+	more.dispatch('click');
+	assert.equal(run('sheetOpen()'), false);
+	more.dispatch('click');
+	els.backupAge.dispatch('click');
+	assert.equal(run('sheetOpen()'), false);
+	// a page with a tab of its own marks it, not More
+	const books = await boot({page: 'books.html'});
+	assert.ok(!books.els.moreBtn.classList.contains('current'));
+	assert.ok(books.run(`document.querySelector('nav.tabBar a[href="books.html"]')`).classList.contains('current'));
+});
+test("the theme switch shows the app in the system's theme, light or dark, kept in this browser and put on a page before it is drawn", async () => {
+	const storage = new Map<string, string>();
+	const {els, run, ctx} = await boot({storage});
+	const root = ctx.document.documentElement;
+	const metas = () =>
+		run(`document.querySelectorAll('meta[name="theme-color"]')`).map((m: any) => m.getAttribute('content'));
+	const pressed = () =>
+		run(`document.querySelectorAll('.themeSwitch button')`)
+			.filter((b: any) => b.getAttribute('aria-pressed') === 'true')
+			.map((b: any) => b.dataset.pick);
+	const button = (pick: string) => run(`document.querySelector('.themeSwitch button[data-pick="${pick}"]')`);
+	assert.equal(root.getAttribute('data-theme'), null);
+	assert.deepEqual(pressed(), ['system']);
+	assert.deepEqual(metas(), ['#ffffff', '#0f0f11'], "the browser's bar follows the system's");
+	assert.equal(els.themeLabel.textContent, 'Theme');
+
+	button('dark').dispatch('click');
+	assert.equal(root.getAttribute('data-theme'), 'dark');
+	assert.equal(storage.get('audiobook-catalog-theme'), 'dark');
+	assert.deepEqual(pressed(), ['dark']);
+	assert.deepEqual(metas(), ['#0f0f11', '#0f0f11']);
+
+	// the next page opens in it: the <head>'s script sets it before anything is drawn, and dom.ts presses its button
+	const next = await boot({page: 'stats.html', storage});
+	assert.equal(next.ctx.document.documentElement.getAttribute('data-theme'), 'dark');
+	assert.deepEqual(
+		next
+			.run(`document.querySelectorAll('.themeSwitch button[aria-pressed="true"]')`)
+			.map((b: any) => b.dataset.pick),
+		['dark'],
+	);
+	const head = parseBody(read('stats.html'), 'head');
+	const script = head.querySelector('script')!.textContent;
+	const page = (theme: string | null) => {
+		const html = new FakeElement('html');
+		const meta = (media: string, color: string) => {
+			const el = new FakeElement('meta');
+			el.setAttribute('name', 'theme-color');
+			el.setAttribute('content', color);
+			el.setAttribute('media', media);
+			return el;
+		};
+		const both = [
+			meta('(prefers-color-scheme: light)', '#ffffff'),
+			meta('(prefers-color-scheme: dark)', '#0f0f11'),
+		];
+		html.append(...both);
+		const context = vm.createContext({
+			document: {documentElement: html, querySelectorAll: (selector: string) => html.querySelectorAll(selector)},
+			localStorage: {getItem: () => theme},
+		});
+		vm.runInContext(script, context);
+		return [html.getAttribute('data-theme'), ...both.map(m => m.getAttribute('content'))];
+	};
+	assert.deepEqual(page('light'), ['light', '#ffffff', '#ffffff']);
+	assert.deepEqual(page('dark'), ['dark', '#0f0f11', '#0f0f11']);
+	assert.deepEqual(page(null), [null, '#ffffff', '#0f0f11'], "the system's: nothing changed");
+	assert.deepEqual(page('purple'), [null, '#ffffff', '#0f0f11']);
+
+	// back to the system's: nothing kept, and the bar's colors as the metas say for each
+	button('system').dispatch('click');
+	assert.equal(root.getAttribute('data-theme'), null);
+	assert.equal(storage.has('audiobook-catalog-theme'), false);
+	assert.deepEqual(metas(), ['#ffffff', '#0f0f11']);
+	button('light').dispatch('click');
+	assert.deepEqual(metas(), ['#ffffff', '#ffffff']);
+	// a theme picked in another tab is this one's too
+	storage.set('audiobook-catalog-theme', 'dark');
+	next.fire('storage', {key: 'audiobook-catalog-theme'});
+	assert.equal(next.ctx.document.documentElement.getAttribute('data-theme'), 'dark');
 });
 test('opens on the series overview, with a row per series', async () => {
 	const {els, get} = await boot();
@@ -195,6 +349,7 @@ test('opens on the series overview, with a row per series', async () => {
 	);
 	assert.doesNotMatch(els.subtitle.textContent, /tap/, 'no touch words on a page a mouse reads too');
 	assert.ok(!els.crumb.classList.contains('show'));
+	assert.equal(els.pageTitle.textContent, 'Series');
 	assert.equal(els.toggleAdd.style.display, 'none', "books are added on a series' page or the books page");
 	assert.equal(els.seriesEdit.hidden, true, 'a series is edited from its page');
 });
@@ -207,7 +362,7 @@ test('opening a series shows exactly that series, and its books can be added to'
 	await idle();
 	assert.equal(cards(els.results.innerHTML), counts[series]);
 	assert.ok(els.crumb.classList.contains('show'));
-	assert.equal(els.crumbLabel.textContent, series);
+	assert.equal(els.pageTitle.textContent, series, "the series' name is the page's heading");
 	assert.equal(els.controls.style.display, 'none', 'nothing to search');
 	assert.equal(els.resultCount.textContent, '', 'its books are not counted again');
 	assert.equal(els.toggleAdd.style.display, '');
@@ -451,14 +606,14 @@ test('the address names what is shown, so a series, a book or a search can be li
 		assert.equal(series.get('SERIES_FILTER'), halloway, 'by its id, or by its name (an address from before)');
 		assert.equal(series.ctx.location.hash, `#series=${halloway}`);
 		assert.equal(cards(series.els.results.innerHTML), 2);
-		assert.equal(series.els.crumbLabel.textContent, 'Halloway & Finch');
+		assert.equal(series.els.pageTitle.textContent, 'Halloway & Finch');
 	}
 	for (const hash of [`#book=${saltRoad}`, '#book=The+Salt+Road']) {
 		const book = await boot({page: 'book.html', hash, storage});
 		assert.equal(book.get('BOOK_FILTER'), saltRoad);
 		assert.equal(book.ctx.location.hash, `#book=${saltRoad}`);
 		assert.equal((book.els.results.innerHTML.match(/class="book book-details"/g) || []).length, 1);
-		assert.match(book.els.results.innerHTML, /<h2 class="title">The Salt Road<\/h2>/);
+		assert.match(book.els.results.innerHTML, /<h1 class="title">The Salt Road<\/h1>/);
 		assert.equal(book.ctx.document.title, 'The Salt Road — Audiobook Catalog');
 		// with a way back to its series, and no count of the one book shown
 		assert.equal(book.els.crumbLabel.textContent, 'The Lantern Coast › The Salt Road');
@@ -470,7 +625,7 @@ test('the address names what is shown, so a series, a book or a search can be li
 	assert.equal(gone.els.crumbLabel.textContent, 'No such book');
 	assert.match(gone.els.results.innerHTML, /This book is not in the catalog/);
 	const standalone = await boot({hash: '#standalone'});
-	assert.equal(standalone.els.crumbLabel.textContent, 'Standalone books');
+	assert.equal(standalone.els.pageTitle.textContent, 'Standalone books');
 	assert.equal(cards(standalone.els.results.innerHTML), 3);
 
 	// a search and the filters
@@ -606,11 +761,11 @@ test('back and forward step through series, searches and filters, and books', as
 	book.follow(`#book=${beacons}`);
 	await idle();
 	assert.equal(book.get('BOOK_FILTER'), beacons);
-	assert.match(book.els.results.innerHTML, /<h2 class="title">Beacons at Low Tide<\/h2>/);
+	assert.match(book.els.results.innerHTML, /<h1 class="title">Beacons at Low Tide<\/h1>/);
 	book.ctx.history.back();
 	await idle();
 	assert.equal(book.get('BOOK_FILTER'), saltRoad);
-	assert.match(book.els.results.innerHTML, /<h2 class="title">The Salt Road<\/h2>/);
+	assert.match(book.els.results.innerHTML, /<h1 class="title">The Salt Road<\/h1>/);
 });
 test('saving a book keeps a publisher whose name has a comma, and still parts new names at commas', async () => {
 	const files = {
@@ -697,7 +852,7 @@ test('editing a book keeps its editions, and their covers', async () => {
 		},
 	);
 	const shown = await bootBook('Renamed In The App', {storage});
-	assert.match(shown.els.results.innerHTML, /<h2 class="title">Renamed In The App<\/h2>/);
+	assert.match(shown.els.results.innerHTML, /<h1 class="title">Renamed In The App<\/h1>/);
 	// AudiobookDB's cover comes first, at the details' size
 	assert.match(
 		shown.els.results.innerHTML,
@@ -936,7 +1091,7 @@ test('a book card shows its title, authors, narrators and dates listened; its pa
 	const details = book.readable(book.els.results.innerHTML);
 	assert.match(
 		details,
-		/^<div class="book book-details" data-id="[^"]+"><div class="num">1<\/div><div class="head"><h2 class="title">The Salt Road<\/h2><div class="meta"><a href="author\.html#a=Marisol\+Quenby">Marisol Quenby<\/a> — narr\. /,
+		/^<div class="book book-details" data-id="[^"]+"><div class="num">1<\/div><div class="head"><h1 class="title">The Salt Road<\/h1><div class="meta"><a href="author\.html#a=Marisol\+Quenby">Marisol Quenby<\/a> — narr\. /,
 	);
 	assert.match(
 		details,
@@ -1086,8 +1241,15 @@ test('adding a book: the Edit page for a new book, which then opens its page', a
 	assert.deepEqual(
 		current.map(a => a.getAttribute('href')),
 		['books.html'],
-		'the nav bar marks Books',
+		'the nav marks Books',
 	);
+	const tabs = [...ctx.document.querySelectorAll('nav.tabBar a')].filter(a => a.classList.contains('current'));
+	assert.deepEqual(
+		tabs.map(a => a.getAttribute('href')),
+		['books.html'],
+		'and so does the tab bar',
+	);
+	assert.ok(!els.moreBtn.classList.contains('current'));
 	const before = database.records('books').length;
 	typeIn(els, 'b0_t', 'Brand New');
 	assert.equal(els['book-0-error'].textContent, 'A book needs an author.');
@@ -1494,7 +1656,7 @@ test("an edition's own title: shown on the book page, found by the search, and k
 	const {els, readable, storage} = await bootBook('The Lantern Keeper', {files: {'books.json': mine}});
 	assert.match(
 		readable(els.results.innerHTML),
-		/<h2 class="title">The Lantern Keeper<\/h2><div class="alsoTitled">Also published as <cite>The Keeper of Lanterns<\/cite><\/div>/,
+		/<h1 class="title">The Lantern Keeper<\/h1><div class="alsoTitled">Also published as <cite>The Keeper of Lanterns<\/cite><\/div>/,
 	);
 	assert.match(readable(els.results.innerHTML), /<dt>Title<\/dt><dd>The Keeper of Lanterns<\/dd>/);
 

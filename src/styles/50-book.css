@@ -33,7 +33,7 @@
 		grid-area: info;
 		min-width: 0;
 	}
-	.book-details h2.title {
+	.book-details .title {
 		margin: 0 0 8px;
 		font-size: clamp(32px, 4.4vw, 46px);
 		font-weight: 800;

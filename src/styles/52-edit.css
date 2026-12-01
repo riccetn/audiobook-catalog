@@ -257,9 +257,10 @@
 	.reviewList li + li {
 		margin-top: 4px;
 	}
+	/* (above the phone's tab bar, when there is one) */
 	.saveBar {
 		position: sticky;
-		bottom: max(12px, env(safe-area-inset-bottom, 0px));
+		bottom: max(12px, calc(var(--tabbar) + 10px), env(safe-area-inset-bottom, 0px));
 		z-index: 4;
 		display: flex;
 		flex-wrap: wrap;

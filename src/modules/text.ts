@@ -156,6 +156,38 @@ export class Text {
 	}
 
 	/**
+	 * How well `name` matches what was typed, both as norm() has them: 0 when it starts with it, 1 when a word of it
+	 * does, 2 when it holds it elsewhere, -1 when it doesn't (Search lists the best first).
+	 */
+	static matchRank(name: string, typed: string): number {
+		if (!typed) return -1;
+		if (name.startsWith(typed)) return 0;
+		if (name.includes(' ' + typed)) return 1;
+		return name.includes(typed) ? 2 : -1;
+	}
+
+	/**
+	 * `text` in parts, each with whether it is `typed` (in any case), as Search marks what matched:
+	 * matchParts('The Salt Road', 'salt') -> [['The ', false], ['Salt', true], [' Road', false]]. One part, not
+	 * matched, when it is nowhere in it.
+	 */
+	static matchParts(text: string, typed: string): [string, boolean][] {
+		const lower = text.toLowerCase(),
+			find = typed.trim().toLowerCase();
+		const out: [string, boolean][] = [];
+		let at = 0;
+		// toLowerCase() keeps the length of the latin, greek and cyrillic letters, which a name is written in here
+		if (find && lower.length === text.length)
+			for (let i = lower.indexOf(find); i >= 0; i = lower.indexOf(find, at)) {
+				if (i > at) out.push([text.slice(at, i), false]);
+				out.push([text.slice(i, i + find.length), true]);
+				at = i + find.length;
+			}
+		if (at < text.length) out.push([text.slice(at), false]);
+		return out;
+	}
+
+	/**
 	 * norm() as it was before it knew other scripts: everything but a-z and 0-9 dropped. Only for reading
 	 * "Not duplicates" marks written then (see Duplicates.pairKey).
 	 */

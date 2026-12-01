@@ -83,4 +83,10 @@
 	.i-trash {
 		--icon: url('icons/ui/trash.svg');
 	}
+	.i-mic {
+		--icon: url('icons/ui/mic.svg');
+	}
+	.i-building {
+		--icon: url('icons/ui/building.svg');
+	}
 }

@@ -219,8 +219,8 @@ function renderCreditPage(id: string) {
 		...externalLinks(info.external, KIND.one),
 		...webLinks(info.links),
 	].filter(x => !!x);
+	byId('pageTitle').textContent = name;
 	const out: Child[] = [
-		buildElement('div', {class: 'author-head'}, buildElement('h2', {class: 'author-name'}, name)),
 		info.bio && buildElement('div', {class: 'author-bio'}, bioParagraphs(info.bio)),
 		links.length > 0 && buildElement('p', {class: 'author-links'}, joined(links, ' ')),
 		!info.bio &&

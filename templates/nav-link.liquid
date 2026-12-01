@@ -1,2 +1,7 @@
-{%- comment -%} A link in the nav bar. The page's nav link is marked current, and aria-current only when it is that page itself (not a book's or an author's page under it). {%- endcomment -%}
-<a href="{{ href }}"{% if href == nav %} class="current"{% if href == page %} aria-current="page"{% endif %}{% endif %}>{{ label }}</a>
+<a href="{{ link.href }}"{% if link.href == nav %} class="current"{% if link.href == page %} aria-current="page"{% endif %}{% endif %} title="{{ link.label | escape }}"><span class="icon i-{{ link.icon }}" aria-hidden="true"></span><span class="navLabel">{{ link.label | escape }}</span>{% if link.badge != '' %} <span class="badge" id="{{ link.badge }}"></span>{% endif %}</a>
+{%- comment -%}
+	A link of the nav (build.mjs's NAV): its icon, its label, and on Duplicates the badge of its count. The page's own
+	link is marked current, and aria-current only when it is that page itself (not a book's or an author's page under
+	it). Its title is the label, which the icon rail shows only as that tooltip. (This comment comes last, so the link
+	ends without a line break.)
+{%- endcomment -%}

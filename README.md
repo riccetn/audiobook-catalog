@@ -6,7 +6,7 @@ places, _Import & export_, _Duplicates_ and _Stats_) with a script each and one 
 fonts and icons. Everything runs in the browser,
 and the catalog is kept in the browser's IndexedDB. The app needs no server (an optional one of your own, `server/`, asks the
 catalogs that don't answer web pages and syncs your devices). The build (`make pages`) compiles the TypeScript in `src/`
-into `public/`, writes the pages' HTML from [Liquid](https://liquidjs.com/) templates, so they share their head and nav bar,
+into `public/`, writes the pages' HTML from [Liquid](https://liquidjs.com/) templates, so they share their head and sidebar,
 and joins the stylesheet from its partials in `src/styles/`.
 
 - TypeScript compiled with `tsc`, with source maps: no framework, no bundler, nothing the app loads from npm but the
@@ -38,6 +38,10 @@ page on Open Library, Wikidata or Hardcover, or its ISBN.
 
 ## Using it
 
+- The sidebar lists the pages (on a narrower window it is a column of icons; on a phone a tab bar at the bottom whose
+  **More** holds the rest). **Search** (`/` or Ctrl K) finds a book, series, person or place from any page; the
+  sidebar's foot says how old your last backup is and switches between the system's theme, light and dark
+  ([Everyday workflows](docs/workflows.md)).
 - _Series_ lists every series and opens each one's books (and edits or removes it, and says where you are with it: listening now,
   waiting for the next book, paused, ...); _Books_ lists every book, searched,
   filtered and sorted; a book's title opens its own page, with everything about it and its **Edit** and **Merge**.

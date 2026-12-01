@@ -38,7 +38,7 @@ import {
 	hashParts,
 	hashText,
 } from './store.js';
-import {spell, plural, byId, fieldById, buildElement, fillElement, showIoStatus} from './dom.js';
+import {spell, plural, byId, fieldById, buildElement, fillElement, showIoStatus, markNav} from './dom.js';
 import {externalFields, linksField, fillExternalFields, readExternalFields} from './id-fields.js';
 import {lookupIdFields, lookupBookId, keyedClients, savedServer, fetchViaProxy} from './connections.js';
 import {coverImage, editionText, totalText, readingOptions, READING_CHOICES} from './book-list.js';
@@ -2719,12 +2719,6 @@ export async function fillFromCatalog() {
 }
 
 // ------------------------------------------------------------------ loading
-/** Mark the nav bar's link to the list the page edits from as current: Books for a book, Authors for an author's. */
-function markNav(href: string) {
-	for (const link of document.querySelectorAll('nav.pages a'))
-		link.classList.toggle('current', link.getAttribute('href') === href);
-}
-
 /** Load the series' or the author's books, and draw them as stored. */
 export async function loadShown() {
 	if (EDITING.kind === 'author') await loadAuthor();

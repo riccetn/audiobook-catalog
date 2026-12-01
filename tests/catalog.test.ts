@@ -453,6 +453,34 @@ test('filling in an edition leaves ids that were kept aside as they are, for the
 	assert.deepEqual(json(fine), {ext: {'audible.com': 'B0BBBBBBBB', goodreads: '5'}});
 });
 
+test("Search's matching: a name that starts with what was typed first, then a word that does, then anywhere; the parts marked", () => {
+	assert.equal(Text.matchRank('salt road', 'salt'), 0);
+	assert.equal(Text.matchRank('murder at the marmalade fair', 'mar'), 1);
+	assert.equal(Text.matchRank('hollis marr', 'arr'), 2);
+	assert.equal(Text.matchRank('hollis marr', 'quenby'), -1);
+	assert.equal(Text.matchRank('hollis marr', ''), -1, 'nothing typed matches nothing');
+	assert.deepEqual(Text.matchParts('The Salt Road', 'salt'), [
+		['The ', false],
+		['Salt', true],
+		[' Road', false],
+	]);
+	// every place it is, in the name's own case
+	assert.deepEqual(Text.matchParts('Marisol Mar', ' mar '), [
+		['Mar', true],
+		['isol ', false],
+		['Mar', true],
+	]);
+	assert.deepEqual(Text.matchParts('Тихая гавань', 'ГАВ'), [
+		['Тихая ', false],
+		['гав', true],
+		['ань', false],
+	]);
+	assert.deepEqual(Text.matchParts('The Salt Road', 'pepper'), [['The Salt Road', false]]);
+	assert.deepEqual(Text.matchParts('The Salt Road', ''), [['The Salt Road', false]]);
+	// a letter whose lower case is longer (İ) would put the marks in the wrong place: none, then
+	assert.deepEqual(Text.matchParts('İlvara Tides', 'tides'), [['İlvara Tides', false]]);
+});
+
 test('titles, authors and series in other scripts are told apart, and accents are forgiven', () => {
 	assert.notEqual(Text.norm('Серый маяк'), Text.norm('Тихая гавань'));
 	assert.equal(Text.norm('Тихая  Гавань!'), 'тихая гавань');

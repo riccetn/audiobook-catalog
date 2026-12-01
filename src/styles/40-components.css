@@ -336,33 +336,6 @@
 		color: var(--ink);
 		font-weight: 600;
 	}
-	/* the reminder that the last backup is getting old: amber, like everything that wants a look */
-	/* (its text and link flow as one line, so the dot is placed beside it rather than laid out with it) */
-	.backupNudge {
-		position: relative;
-		margin: -6px 0 18px;
-		padding: 10px 14px 10px 32px;
-		border-radius: var(--radius-md);
-		background: color-mix(in oklab, var(--amber) 14%, transparent);
-		color: var(--ink);
-		font-size: var(--text-ui);
-	}
-	.backupNudge::before {
-		content: '';
-		position: absolute;
-		left: 14px;
-		top: calc(10px + 0.775em - 4px);
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		background: var(--amber);
-	}
-	.backupNudge:empty {
-		display: none;
-	}
-	.backupNudge a {
-		font-weight: 600;
-	}
 	/* the status line: what just happened, with Undo or Dismiss when there is one */
 	.ioStatus {
 		margin: -8px 0 16px;

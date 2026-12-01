@@ -22,7 +22,7 @@ import type {Book} from './modules/book.js';
 import type {NamedKind} from './modules/catalog.js';
 import type {ContributorKind} from './modules/contributor.js';
 import type {Unchecked, Phrase} from './modules/text.js';
-import {spell, plural, firstThree, buildElement, fillElement, byId, showIoStatus, refitNav} from './dom.js';
+import {spell, plural, firstThree, buildElement, fillElement, byId, showIoStatus} from './dom.js';
 
 /**
  * Comparing with Hardcover or AudiobookDB, or sending to it, going on (or just ended) in a page, as showCatalogJob() shows it.
@@ -234,6 +234,7 @@ export async function noteBackup() {
 	} catch {
 		/* the backup just goes unnoted */
 	}
+	await showBackupAge();
 }
 
 /**
@@ -260,11 +261,40 @@ export function backupAgeText({days, changes}: {days: number | null; changes: nu
 }
 
 /**
- * Whether the catalog page should remind you to download a backup: something changed since the last one, and
+ * Whether a new backup is due (the sidebar's foot says it in amber): something changed since the last one, and
  * that was two weeks ago or more, or many changes ago (or there is none, and some changes were made).
  */
 export const needsBackup = ({days, changes}: {days: number | null; changes: number}): boolean =>
 	changes > 0 && (days === null ? changes >= 10 : days >= 14 || changes >= 50);
+
+/**
+ * The backup's age as the sidebar's foot says it: "Backed up 12 days ago", or "No backup yet".
+ */
+export function backupFootText({days}: {days: number | null}): string {
+	if (days === null) return spell('No backup yet');
+	if (days === 0) return spell('Backed up today');
+	if (days === 1) return spell('Backed up yesterday');
+	return spell('Backed up {days} days ago', {days});
+}
+
+/**
+ * Say in the sidebar's foot how old the last backup is, marked due (amber, saying to export one) when needsBackup()
+ * says so; it links to the Backups panel. The catalog lives only in this browser, so every page says it.
+ */
+async function showBackupAge() {
+	const link = document.getElementById('backupAge');
+	if (!link) return;
+	const age = await backupAge();
+	const due = needsBackup(age);
+	link.classList.toggle('due', due);
+	link.classList.toggle('done', age.days !== null && !due);
+	fillElement(
+		byId('backupAgeText'),
+		backupFootText(age),
+		due && buildElement('small', {class: 'backupDue'}, spell('Export a new one')),
+	);
+	link.setAttribute('title', backupAgeText(age));
+}
 
 /** @returns when the saves asked for so far are done, and the Duplicates link counted after them */
 export function whenSaved(): Promise<void> {
@@ -287,23 +317,26 @@ function duplicateCount(catalog: Catalog): number {
 	return duplicates.groups().length + duplicates.splitEditions().length;
 }
 
-/** @param n how many, or null while that isn't known */
+/**
+ * The Duplicates link's badge.
+ * @param n how many, or null while that isn't known
+ */
 function showDuplicateCount(n: number | null) {
-	byId('dupCount').textContent = n ? ` (${n})` : '';
-	refitNav();
+	byId('dupCount').textContent = n ? String(n) : '';
 }
 
-// The page links: the duplicates link says how many duplicates and books with split editions there are.
+// The sidebar: the Duplicates link's badge says how many duplicates and books with split editions there are.
 // That takes every book, so a page that holds only some shows the count kept with the revision it was
 // counted at; when the catalog changed since, it counts again after the page is drawn, reading every
-// book but keeping none, and keeps the count for the next page.
+// book but keeping none, and keeps the count for the next page. Its foot says how old the last backup is,
+// after the saves asked for, which it counts.
 export function updateNav() {
-	if (WHOLE) {
-		showDuplicateCount(duplicateCount(CATALOG));
-		return;
-	}
+	if (WHOLE) showDuplicateCount(duplicateCount(CATALOG));
 	COUNTING = COUNTING.then(() => SAVING)
-		.then(countDuplicates)
+		.then(async () => {
+			if (!WHOLE) await countDuplicates();
+			await showBackupAge();
+		})
 		.catch(() => {});
 }
 

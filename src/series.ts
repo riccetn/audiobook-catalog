@@ -36,7 +36,6 @@ import {
 	totalText,
 	watchCoversBox,
 	showEmptyCatalog,
-	showBackupNudge,
 	watchSearchAndFilters,
 	showFilterCount,
 } from './book-list.js';
@@ -156,7 +155,7 @@ export function render() {
 				? spell('Standalone books')
 				: name || spell('No such series');
 	byId('crumb').classList.toggle('show', label !== null);
-	byId('crumbLabel').textContent = label || '';
+	byId('pageTitle').textContent = label || spell('Series');
 	document.title = label ? spell('{page} — Audiobook Catalog', {page: label}) : spell('Audiobook Catalog');
 	// books are added to a series shown, starting in it
 	byId('toggleAdd').style.display = SERIES_FILTER === null ? 'none' : '';
@@ -511,7 +510,6 @@ export const READY = MOVED
 				const drawn = showView();
 				setAddress('replace', addressNow());
 				await drawn;
-				await showBackupNudge();
 			},
 			{refresh: redraw},
 		);

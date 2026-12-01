@@ -10,7 +10,6 @@ import {
 	readOrdered,
 	watchCoversBox,
 	showEmptyCatalog,
-	showBackupNudge,
 	watchSearchAndFilters,
 	showFilterCount,
 } from './book-list.js';
@@ -259,7 +258,6 @@ export const READY = startPage(
 		FILTER_CHOICES = await queryCatalog(readFilterChoices);
 		populateFilters();
 		await showAddress();
-		await showBackupNudge();
 	},
 	{refresh: () => refreshView()},
 );

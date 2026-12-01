@@ -48,7 +48,7 @@
 		--shadow-2: 0 0 0 1px var(--line), 0 16px 36px -26px rgb(0 0 0 / 0.45);
 
 		/* the page's column */
-		--content: 1040px;
+		--content: 1120px;
 		--gutter: clamp(16px, 3vw, 36px);
 	}
 	:root[data-theme='light'] {

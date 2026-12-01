@@ -16,11 +16,14 @@ import {
 	databaseOf,
 	demoBooks,
 	draftEditions,
+	entryOf,
 	idle,
 	kept,
+	modulesOf,
 	removeBook,
 	saveEdit,
 	seriesIdOf,
+	settle,
 	typeIn,
 } from './smoke.ts';
 
@@ -83,7 +86,8 @@ test("an author's page shows their bio, their links, and their series and titles
 	const html = readable(els.creditBody.innerHTML);
 	assert.equal(ctx.document.title, 'Marisol Quenby · Audiobook Catalog');
 	assert.match(els.crumb.innerHTML, /<a href="authors\.html">← All authors<\/a>/);
-	assert.match(html, /<h2 class="author-name">Marisol Quenby<\/h2>/);
+	assert.equal(els.pageTitle.textContent, 'Marisol Quenby', "their name is the page's heading");
+	assert.equal(els.pageTitle.localName, 'h1');
 	assert.match(
 		html,
 		/<div class="author-bio"><p>Marisol Quenby writes seafaring fantasy[^<]*<\/p><p>The Lantern Coast began/,
@@ -142,7 +146,7 @@ test("an author's page shows their bio, their links, and their series and titles
 	await idle();
 	assert.equal(els.subtitle.textContent, 'No books by this author in the catalog.');
 	assert.equal(ctx.document.title, 'Nobody Here · Audiobook Catalog', 'named, though no book has them');
-	assert.match(els.creditBody.innerHTML, /<h2 class="author-name">Nobody Here<\/h2>/);
+	assert.equal(els.pageTitle.textContent, 'Nobody Here');
 	// an address naming no one goes to the list
 	ctx.location.hash = '';
 	fire('hashchange');
@@ -193,7 +197,7 @@ test("a narrator's page shows the series and titles they read, with their author
 	assert.equal(ctx.document.title, 'Cy Hale · Audiobook Catalog');
 	assert.match(els.crumb.innerHTML, /<a href="narrators\.html">← All narrators<\/a>/);
 	assert.equal(els.subtitle.textContent, '3 audiobooks in 1 series and 1 outside a series');
-	assert.match(html, /<h2 class="author-name">Cy Hale<\/h2>/);
+	assert.equal(els.pageTitle.textContent, 'Cy Hale');
 	assert.match(html, /<a href="index\.html#series=Tide\+Saga">Tide Saga<\/a> <span class="n">2 books<\/span>/);
 	// who else reads the editions Cy Hale reads, not the other editions
 	assert.match(
@@ -291,11 +295,9 @@ test("author info can be added, edited and removed on the author's page, and lin
 	const {els, get, storage} = await boot({page: 'author.html', hash: '#a=Wendell+Ashcombe'});
 	const editClick = () => els.creditBody.querySelector('.aedit')!.listeners.click[0]();
 	const submit = () => els.creditForm.listeners.submit[0]({preventDefault() {}});
-	// Edit comes after their books, not by their name
-	assert.match(
-		els.creditBody.innerHTML,
-		/^<div class="author-head"><h2 class="author-name">Wendell Ashcombe<\/h2><\/div>/,
-	);
+	// Edit comes after their books, not by their name, the heading above them
+	assert.equal(els.pageTitle.textContent, 'Wendell Ashcombe');
+	assert.match(els.creditBody.innerHTML, /^<p class="hint">No bio or links yet/);
 	assert.match(
 		els.creditBody.innerHTML,
 		/<\/ul><\/div><div class="page-actions"><button type="button" class="aedit">Edit<\/button><a class="sedit" href="edit\.html#author=id-\d+">Edit their books<\/a><\/div>$/,
@@ -490,7 +492,7 @@ test('an author can be renamed from their form, on every book, keeping their id;
 	assert.ok(!els.creditForm.classList.contains('open'));
 	assert.equal(els.ioStatus.textContent, `Renamed Wendell Ashcombe to Wendell P. Ashcombe on ${count} books.`);
 	assert.equal(ctx.location.hash, `#a=${authorId}`, 'the address names them by id, not by the old name');
-	assert.match(els.creditBody.innerHTML, /<h2 class="author-name">Wendell P\. Ashcombe<\/h2>/);
+	assert.equal(els.pageTitle.textContent, 'Wendell P. Ashcombe');
 	const saved = await kept(storage);
 	assert.equal(saved.books.filter((b: any) => b.a.includes('Wendell P. Ashcombe')).length, count);
 	assert.ok(!saved.books.some((b: any) => b.a.includes('Wendell Ashcombe')));
@@ -684,7 +686,7 @@ test('a browser that prefers British English sees "catalogue"; any other sees "c
 			!/(?<!:)\b[Cc]atalog\b/.test(ctx.document.body.innerHTML.replace(/The Catalog of Stars/g, '')),
 			`${page} has no American spelling left`,
 		);
-		assert.match(ctx.document.body.innerHTML, /<h1>Audiobook Catalogue<\/h1>/, page);
+		assert.match(ctx.document.body.innerHTML, /<span class="brandName">Audiobook Catalogue<\/span>/, page);
 	}
 	const uk = await boot({page: 'import.html', languages: ['en-AU'], files: {'books.json': titled}});
 	await idle();
@@ -705,7 +707,7 @@ test('a browser that prefers British English sees "catalogue"; any other sees "c
 	await idle();
 	assert.equal(us.els.subtitle.textContent, '1 audiobooks in the catalog');
 	assert.match(us.ctx.document.title, /Audiobook Catalog$/);
-	assert.match(us.ctx.document.body.innerHTML, /<h1>Audiobook Catalog<\/h1>/);
+	assert.match(us.ctx.document.body.innerHTML, /<span class="brandName">Audiobook Catalog<\/span>/);
 });
 test('the Edit and credit pages respell their notes and confirmations, but never the names in them', async () => {
 	const books = JSON.stringify([
@@ -903,7 +905,7 @@ test('the Duplicates count is kept with the revision it was counted at, and coun
 	]);
 	const {els, run, storage, database} = await movedIn({'books.json': books});
 	await idle();
-	assert.equal(els.dupCount.textContent, ' (1)');
+	assert.equal(els.dupCount.textContent, '1');
 	assert.equal(database.reads('books'), 0, 'the count kept is shown without reading the books');
 	const revision = () => database.records('meta').find(m => m.key === 'revision').value;
 	assert.equal(database.records('meta').find(m => m.key === 'duplicates').revision, revision());
@@ -917,7 +919,7 @@ test('the Duplicates count is kept with the revision it was counted at, and coun
 	);
 	await run('updateNav()');
 	await idle();
-	assert.equal(els.dupCount.textContent, ' (2)');
+	assert.equal(els.dupCount.textContent, '2');
 	// a page that holds some books counts again after its save, reading every book, and keeps the count
 	const home = await boot({page: 'books.html', storage});
 	database.resetReads();
@@ -925,7 +927,7 @@ test('the Duplicates count is kept with the revision it was counted at, and coun
 		"CATALOG.books.push(new Book({ title: 'Ledger', authors: ['Ann Vale'] }), new Book({ title: 'Ledger', authors: ['Ann Vale'] })); persist();",
 	);
 	await idle();
-	assert.equal(home.els.dupCount.textContent, ' (3)');
+	assert.equal(home.els.dupCount.textContent, '3');
 	assert.ok(database.reads('books') >= 6, 'every book was read to count them');
 	assert.deepEqual(
 		database.records('meta').find(m => m.key === 'duplicates'),
@@ -934,7 +936,7 @@ test('the Duplicates count is kept with the revision it was counted at, and coun
 	database.resetReads();
 	const next = await boot({storage});
 	await idle();
-	assert.equal(next.els.dupCount.textContent, ' (3)');
+	assert.equal(next.els.dupCount.textContent, '3');
 	assert.equal(database.reads('books'), 0);
 });
 test("the authors list reads no book, and an author's page only their books", async () => {
@@ -1630,7 +1632,7 @@ test("a place's page shows what it is within, who made it, the places within it 
 	assert.equal(ctx.document.title, 'Emberlands · Audiobook Catalog');
 	assert.equal(els.subtitle.textContent, '2 audiobooks set here or in a place within it');
 	const html = readable(els.placeBody.innerHTML);
-	assert.match(html, /<h2 class="author-name">Emberlands<\/h2>/);
+	assert.equal(els.pageTitle.textContent, 'Emberlands');
 	assert.match(html, /Created by <a href="author\.html#a=Ann\+Vale">Ann Vale<\/a>/);
 	assert.match(html, /Rights held by Gullwing Games/);
 	// the tree of the places within it, with it at the top
@@ -1734,7 +1736,7 @@ test('a new place is named in its form; one added from a place is within it', as
 		.records('places')
 		.find(x => x.name === 'Tide Isles');
 	assert.equal(ctx.location.hash, '#place=' + tide.id);
-	assert.match(form.placeBody.innerHTML, /<h2 class="author-name">Tide Isles<\/h2>/);
+	assert.equal(form.pageTitle.textContent, 'Tide Isles');
 	// its creator is an author of their own, though no book of theirs is in the catalog
 	assert.ok(
 		databaseOf(storage)
@@ -1760,4 +1762,195 @@ test("a book's page lists its places with what each is within, and the Edit page
 	edit.els.b0_pl.dispatch('input');
 	assert.deepEqual(edit.get('DRAFTS[0].book.places'), ['Port Wren', 'Saltmarsh']);
 	assert.match(edit.els.b0_plNew.textContent, /New place: Saltmarsh/);
+});
+
+// ------------------------------------------------------------------ Search
+/** Search's results as the page lists them: each group's heading, then each option's name and the line under it. */
+const searchList = (els: Record<string, any>): string[] =>
+	els.searchResults
+		.querySelectorAll('.pgroup')
+		.flatMap((group: any) => [
+			`# ${group.querySelector('.pg').textContent}`,
+			...group
+				.querySelectorAll('.pr')
+				.map(
+					(el: any) =>
+						`${el.querySelector('.prName').textContent} | ${el.querySelector('small').textContent}`,
+				),
+		]);
+test('Search finds books, series, people and places by part of their name, and actions, reading only what it lists', async () => {
+	for (const page of ALL_PAGES) {
+		assert.ok(!modulesOf(entryOf(page)[0]).includes('search.js'), `${page} loads Search only when it is opened`);
+		assert.ok(modulesOf(entryOf(page)[0], {lazy: true}).includes('search.js'), page);
+	}
+	const {els, run, database, readable} = await boot({page: 'books.html'});
+	await idle();
+	assert.equal(run(`document.getElementById('searchDialog')`), null, 'made the first time it opens');
+	database.resetReads();
+	const search = await run('openSearch()');
+	await search.SEARCHING;
+	assert.equal(els.searchDialog.localName, 'dialog');
+	assert.equal(els.searchDialog.open, true);
+	assert.equal(els.searchDialog.getAttribute('aria-modal'), 'true', 'the page behind it out of reach');
+	assert.equal(els.searchInput.getAttribute('role'), 'combobox');
+	assert.equal(els.searchResults.getAttribute('role'), 'listbox');
+	// with nothing typed, what it can go to
+	assert.deepEqual(searchList(els), [
+		'# Actions',
+		'Add a book | Fill it in from its address or ISBN',
+		'Export a backup | Backups, on Import & export',
+		'Sync now | Sync between devices, on Import & export',
+		'Add a place | Where a story takes place',
+	]);
+	assert.equal(database.reads('books'), 0, 'opening it reads nothing');
+	const type = async (q: string) => {
+		els.searchInput.value = q;
+		els.searchInput.dispatch('input');
+		await search.SEARCHING;
+	};
+
+	// a book by part of its title, and people by part of their name, best matches first, the part marked
+	await type('mar');
+	assert.deepEqual(searchList(els), [
+		'# Books',
+		'Murder at the Marmalade Fair | Halloway & Finch, book 2',
+		'# People',
+		'Marisol Quenby | Author, 4 books',
+		'Hollis Marr | Narrator, 1 book',
+	]);
+	const html = readable(els.searchResults.innerHTML);
+	assert.match(html, /<span class="prName">Murder at the <mark>Mar<\/mark>malade Fair<\/span>/);
+	assert.match(html, /<span class="prName"><mark>Mar<\/mark>isol Quenby<\/span>/);
+	assert.match(html, /href="book\.html#book=Murder\+at\+the\+Marmalade\+Fair"/);
+	assert.match(html, /href="author\.html#a=Marisol\+Quenby"/);
+	assert.match(html, /href="narrator\.html#n=Hollis\+Marr"/);
+	assert.match(html, /<span class="icon i-mic" aria-hidden="true">/, 'a narrator by their icon');
+	assert.equal(database.reads('books'), 1, 'only the book it lists, never the whole catalog');
+	assert.equal(database.reads('editions'), 0);
+	assert.equal(els.searchInput.getAttribute('aria-activedescendant'), 'searchOption0');
+
+	// a series, and a box set's numbers; "the" or not
+	await type('the orchard');
+	const orchard = searchList(els);
+	assert.deepEqual(orchard.slice(0, 3), [
+		'# Books',
+		'The Orchard Cycle: Books 2-3 | The Orchard Cycle, books 2-3',
+		'The Brass Orchard | The Orchard Cycle, book 1',
+	]);
+	assert.deepEqual(orchard.slice(3), ['# Series', 'The Orchard Cycle | Wendell Ashcombe, 4 books']);
+	assert.match(readable(els.searchResults.innerHTML), /href="index\.html#series=The\+Orchard\+Cycle"/);
+	assert.match(els.searchResults.innerHTML, /The Brass <mark>Orchard<\/mark>/);
+	// what no title holds: the books its search finds it in (a narrator, an ISBN), by title
+	await type('tobias');
+	assert.deepEqual(searchList(els), [
+		'# Books',
+		'Beacons at Low Tide | The Lantern Coast, book 2',
+		'The Drowned Chart | The Lantern Coast, book 3',
+		'The Salt Road | The Lantern Coast, book 1',
+		'A Storm Named Wren | The Lantern Coast, book 4',
+		'# People',
+		'Tobias Frane | Narrator, 4 books',
+	]);
+	await type('978-0-00-000000-2');
+	assert.deepEqual(searchList(els), ['# Books', 'The Salt Road | The Lantern Coast, book 1']);
+	// an action, and nothing
+	await type('backup');
+	assert.equal(els.searchResults.querySelector('.searchNone')!.textContent, 'Nothing in the catalog matches backup.');
+	assert.deepEqual(searchList(els), ['# Actions', 'Export a backup | Backups, on Import & export']);
+	assert.match(els.searchResults.innerHTML, /href="import\.html#backupPanel"/);
+	await type('port');
+	assert.deepEqual(searchList(els), [], 'an action by the start of a word, not inside one (Export)');
+	await type('zzz');
+	assert.deepEqual(searchList(els), []);
+	assert.equal(els.searchResults.querySelector('.searchNone')!.textContent, 'Nothing in the catalog matches zzz.');
+	assert.equal(els.searchInput.getAttribute('aria-activedescendant'), null);
+
+	// places: by name, with what they are within
+	const places = await boot({page: 'places.html', files: SETTING_FILES});
+	await idle();
+	const found = await places.run('openSearch()');
+	places.els.searchInput.value = 'wren';
+	places.els.searchInput.dispatch('input');
+	await found.SEARCHING;
+	// (no title holds it, but a book set there does)
+	assert.deepEqual(searchList(places.els), [
+		'# Books',
+		'The Tidewright | Ann Vale',
+		'# Places',
+		'Port Wren | In Gull Coast',
+	]);
+	places.els.searchInput.value = 'ember';
+	places.els.searchInput.dispatch('input');
+	await found.SEARCHING;
+	assert.deepEqual(searchList(places.els), [
+		'# Books',
+		'Salt and Ember | Bo Reyes',
+		'# Places',
+		'Emberlands | 1 book set there',
+	]);
+	assert.match(places.readable(places.els.searchResults.innerHTML), /href="place\.html#place=Emberlands"/);
+});
+test('Search opens with / (not in a field) or Ctrl K, moves with the arrow keys, opens with Enter and closes with Esc', async () => {
+	// a page holding the whole catalog asks the catalog it holds
+	const {els, run, fire, ctx} = await boot({page: 'stats.html'});
+	await idle();
+	const opened = async () => {
+		for (let i = 0; i < 20 && !els.searchDialog?.open; i++) await settle();
+		return !!els.searchDialog?.open;
+	};
+	const key = (k: string, target: any, more: object = {}) =>
+		fire('keydown', {key: k, target, preventDefault() {}, ...more});
+	// typed in a field, / is a slash
+	key('/', run(`document.createElement('input')`));
+	assert.equal(await opened(), false);
+	key('/', ctx.document.body);
+	assert.equal(await opened(), true);
+	const search = await run('openSearch()');
+	await search.SEARCHING;
+	const type = async (q: string) => {
+		els.searchInput.value = q;
+		els.searchInput.dispatch('input');
+		await search.SEARCHING;
+	};
+	await type('orchard');
+	const options = () => els.searchResults.querySelectorAll('.pr');
+	const active = () => options().findIndex((o: any) => o.getAttribute('aria-selected') === 'true');
+	assert.equal(options().length, 3, 'the books, then the series');
+	assert.equal(active(), 0);
+	const press = (k: string) => els.searchInput.dispatch('keydown', {key: k});
+	press('ArrowDown');
+	assert.equal(active(), 1);
+	assert.equal(els.searchInput.getAttribute('aria-activedescendant'), 'searchOption1');
+	press('ArrowUp');
+	press('ArrowUp');
+	assert.equal(active(), 2, 'round to the last');
+	// the mouse picks the one it is over, so Enter opens what it shows
+	options()[1].dispatch('mousemove');
+	assert.equal(active(), 1);
+	const href = options()[1].getAttribute('href');
+	press('Enter');
+	assert.equal(ctx.location.assigned, href);
+	assert.equal(els.searchDialog.open, false);
+
+	// Ctrl K (⌘K on a Mac) and the Search button open it again, with what was typed
+	key('k', ctx.document.body, {ctrlKey: true});
+	assert.equal(await opened(), true);
+	assert.equal(els.searchInput.value, 'orchard');
+	press('Escape');
+	assert.equal(els.searchDialog.open, false);
+	key('k', els.q || ctx.document.body, {metaKey: true});
+	assert.equal(await opened(), true);
+	// a click beside the box closes it, and so does its ✕
+	els.searchDialog.dispatch('click');
+	assert.equal(els.searchDialog.open, false);
+	run(`document.querySelector('button.find')`).dispatch('click');
+	assert.equal(await opened(), true);
+	els.searchDialog.querySelector('.searchClose')!.dispatch('click');
+	assert.equal(els.searchDialog.open, false);
+	// on a phone, the tab bar's Search, which closes More's sheet first
+	els.moreBtn.dispatch('click');
+	assert.equal(run('sheetOpen()'), true);
+	run(`document.querySelector('nav.tabBar .openSearch')`).dispatch('click');
+	assert.equal(await opened(), true);
+	assert.equal(run('sheetOpen()'), false);
 });

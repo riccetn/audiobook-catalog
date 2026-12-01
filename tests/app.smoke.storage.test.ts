@@ -620,11 +620,25 @@ test("downloaded files are named by the viewer's date, not UTC's", async () => {
 	ctx.Date = RealDate;
 	assert.deepEqual(names, ['audiobook-catalog-backup-2031-03-14.json', 'goodreads-import-2031-03-14.csv']);
 });
-test('the Backups panel says how old the last backup is, and the catalog page reminds you when it is getting old', async () => {
+test("the Backups panel says how old the last backup is, and so does every page's sidebar, in amber when a new one is due", async () => {
 	const storage = new Map<string, string>();
 	const imp = await boot({page: 'import.html', storage});
 	await idle();
 	assert.equal(imp.els.backupState.textContent, 'No backup downloaded in this browser yet.');
+	// the foot links to the backups, and says the long version on hover
+	const foot = ({els}: {els: Record<string, any>}) => ({
+		text: els.backupAgeText.innerHTML,
+		due: els.backupAge.classList.contains('due'),
+		done: els.backupAge.classList.contains('done'),
+		title: els.backupAge.getAttribute('title'),
+	});
+	assert.equal(imp.els.backupAge.getAttribute('href'), 'import.html#backupPanel');
+	assert.deepEqual(foot(imp), {
+		text: 'No backup yet',
+		due: false,
+		done: false,
+		title: 'No backup downloaded in this browser yet.',
+	});
 	imp.ctx.Blob = class {
 		constructor() {}
 	};
@@ -632,28 +646,57 @@ test('the Backups panel says how old the last backup is, and the catalog page re
 	imp.els.exportBtn.listeners.click[0]();
 	await idle();
 	assert.equal(imp.els.backupState.textContent, 'Last backup today; nothing changed since.');
+	assert.equal(foot(imp).text, 'Backed up today', 'said as soon as it is downloaded');
 	const revision = JSON.parse(storage.get('audiobook-catalog-last-backup')!).revision;
 	assert.equal(typeof revision, 'number');
 
-	// a fresh backup: no reminder
+	// a fresh backup: nothing to do
 	const fresh = await boot({storage});
 	await idle();
-	assert.equal(fresh.els.backupNudge.textContent, '');
+	assert.deepEqual(foot(fresh), {
+		text: 'Backed up today',
+		due: false,
+		done: true,
+		title: 'Last backup today; nothing changed since.',
+	});
+	const backedUp = (days: number, before: number) =>
+		storage.set(
+			'audiobook-catalog-last-backup',
+			JSON.stringify({time: new Date(Date.now() - days * 86400000).toISOString(), revision: revision - before}),
+		);
+	backedUp(1, 0);
+	const next = await boot({storage});
+	await idle();
+	assert.equal(foot(next).text, 'Backed up yesterday');
 
-	// three weeks and a change later
-	storage.set(
-		'audiobook-catalog-last-backup',
-		JSON.stringify({time: new Date(Date.now() - 21 * 86400000).toISOString(), revision: revision - 1}),
-	);
+	// three weeks and a change later: due
+	backedUp(21, 1);
 	const old = await boot({storage});
 	await idle();
-	assert.equal(
-		old.els.backupNudge.textContent,
-		'Last backup 21 days ago, and 1 change saved since: download one on Import & export.',
-	);
+	assert.deepEqual(foot(old), {
+		text: 'Backed up 21 days ago<small class="backupDue">Export a new one</small>',
+		due: true,
+		done: false,
+		title: 'Last backup 21 days ago; 1 change saved since.',
+	});
 	const later = await boot({page: 'import.html', storage});
 	await idle();
 	assert.equal(later.els.backupState.textContent, 'Last backup 21 days ago; 1 change saved since.');
+
+	// two weeks and nothing changed: not due, until a change is saved
+	backedUp(14, 0);
+	const book = await bootBook(SALT_ROAD, {storage});
+	await idle();
+	assert.deepEqual(foot(book), {
+		text: 'Backed up 14 days ago',
+		due: false,
+		done: true,
+		title: 'Last backup 14 days ago; nothing changed since.',
+	});
+	book.ctx.readToday(book.get('BOOK_FILTER'));
+	await idle();
+	assert.equal(foot(book).due, true);
+	assert.equal(foot(book).title, 'Last backup 14 days ago; 1 change saved since.');
 });
 test('Export includes series and author info, and Import brings them back', async () => {
 	const first = await boot({page: 'import.html'});
@@ -1542,7 +1585,7 @@ test('duplicates page: found, merged with the picked title, or kept apart', asyn
 	const files = {'books.json': mine};
 	// every page's link says how many there are; a box set's titles share an edition but are not duplicates
 	const home = await boot({files});
-	assert.equal(home.els.dupCount.textContent, ' (2)');
+	assert.equal(home.els.dupCount.textContent, '2');
 
 	const {ctx, els, get, run, storage} = await boot({page: 'duplicates.html', files});
 	// the books by the ids they are stored under
@@ -1586,7 +1629,7 @@ test('duplicates page: found, merged with the picked title, or kept apart', asyn
 		'the book that came first is the one kept',
 	);
 	assert.deepEqual(get('DUP_GROUPS'), [[at[4], at[5]]]);
-	assert.equal(els.dupCount.textContent, ' (1)');
+	assert.equal(els.dupCount.textContent, '1');
 
 	// "Not duplicates" is remembered in this browser, also after a reload
 	ctx.keepApart(0);
@@ -1749,7 +1792,7 @@ test('merging keeps editions apart when asked, and books merged that way can be 
 	// Beacons (an ASIN edition and a Goodreads one) is listed; two ASINs, or a box set's shared edition, are not
 	assert.deepEqual(get('SPLIT'), [at[2]]);
 	assert.match(els.subtitle.textContent, /1 book with editions that look like one/);
-	assert.equal(els.dupCount.textContent, ' (2)');
+	assert.equal(els.dupCount.textContent, '2');
 	assert.match(els.dupBody.innerHTML, /class="dup-joinbox" data-g="0" checked=""/);
 
 	// untick "Make the editions one edition": the merge keeps both

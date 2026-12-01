@@ -2,11 +2,11 @@
 	The page of one author, narrator or publisher (credit.ts), whose template only names the kind: author.liquid,
 	narrator.liquid and publisher.liquid. kind: "author", "narrator" or "publisher".
 {%- endcomment %}
-	<p class="sub" id="subtitle">Loading&hellip;</p>
-
 	<div class="crumb show" id="crumb">
 		<a href="{{ kind }}s.html">&larr; All {{ kind }}s</a>
 	</div>
+	<h1 class="author-name" id="pageTitle">{{ kind | capitalize }}</h1>
+	<p class="sub" id="subtitle">Loading&hellip;</p>
 
 	<div id="bgTask" class="bgTask" role="status" aria-live="polite"></div>
 	<p id="ioStatus" class="ioStatus" role="status"></p>

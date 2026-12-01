@@ -52,6 +52,8 @@ export interface CreditTexts {
 	noMatch: string;
 	/** the list of an empty catalog */
 	noneYet: string;
+	/** what Search says of one it found: {books} ("4 books") */
+	found: string;
 }
 
 export const CREDIT_KINDS: Record<'author' | 'narrator' | 'publisher', CreditKind> = {
@@ -78,6 +80,7 @@ export const CREDIT_KINDS: Record<'author' | 'narrator' | 'publisher', CreditKin
 			all: 'All authors',
 			noMatch: 'No authors match your search.',
 			noneYet: 'No books yet.',
+			found: 'Author, {books}',
 		},
 		href: authorPageHref,
 	},
@@ -104,6 +107,7 @@ export const CREDIT_KINDS: Record<'author' | 'narrator' | 'publisher', CreditKin
 			all: 'All narrators',
 			noMatch: 'No narrators match your search.',
 			noneYet: "No narrators yet: they come from the books' editions.",
+			found: 'Narrator, {books}',
 		},
 		href: narratorPageHref,
 	},
@@ -130,6 +134,7 @@ export const CREDIT_KINDS: Record<'author' | 'narrator' | 'publisher', CreditKin
 			all: 'All publishers',
 			noMatch: 'No publishers match your search.',
 			noneYet: "No publishers yet: they come from the books' editions.",
+			found: 'Publisher, {books}',
 		},
 		href: publisherPageHref,
 	},

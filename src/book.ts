@@ -382,7 +382,7 @@ function bookDetails(b: Book): HTMLDivElement {
 		buildElement(
 			'div',
 			{class: 'head'},
-			buildElement('h2', {class: 'title'}, b.title),
+			buildElement('h1', {class: 'title'}, b.title),
 			alsoPublishedAs(b.alternativeTitles(ed => SHARED.has(ed))),
 			buildElement(
 				'div',

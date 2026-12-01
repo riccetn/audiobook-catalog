@@ -23,6 +23,21 @@
 	::selection {
 		background: color-mix(in oklab, var(--accent) 24%, transparent);
 	}
+	/* a key to press */
+	kbd {
+		padding: 0 6px;
+		border: 1px solid var(--line);
+		border-radius: 5px;
+		color: var(--ink-2);
+		font: 500 var(--text-small) / 18px var(--font-text);
+	}
+	/* what a search matched */
+	mark {
+		padding: 0 1px;
+		border-radius: 3px;
+		background: color-mix(in oklab, var(--accent) 22%, transparent);
+		color: inherit;
+	}
 
 	/* Links in ink with a faint underline, never the browser's blue and purple: the accent is kept for the main action
 	   and the book you are listening to. :where() keeps them at no specificity, so the links drawn as titles, tabs and

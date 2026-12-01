@@ -239,7 +239,7 @@
 	/* Apply and Cancel stay in reach however long the preview is */
 	.importPreview > .formbtns {
 		position: sticky;
-		bottom: 0;
+		bottom: var(--tabbar);
 		z-index: 1;
 		margin: 18px -22px -20px;
 		padding: 12px 22px calc(12px + env(safe-area-inset-bottom, 0px));
@@ -248,6 +248,12 @@
 		background: color-mix(in oklab, var(--card) 92%, transparent);
 		-webkit-backdrop-filter: blur(12px);
 		backdrop-filter: blur(12px);
+	}
+	/* on a phone the tab bar below takes the window's rounded corner and home bar */
+	@media (max-width: 720px) {
+		.importPreview > .formbtns {
+			padding-bottom: 12px;
+		}
 	}
 	.mergePrefer {
 		display: none;

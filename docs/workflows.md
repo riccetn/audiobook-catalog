@@ -7,6 +7,21 @@ and its info, and at the top how many of its books you own, of how many released
 _4 owned of 5 — missing #5_), and **Edit** beside `+ Add a book`. _Books_ (`books.html`) lists every book, 50 at a
 time, with the search, filters and order. A book's title, anywhere, opens its own page (`book.html`).
 
+**Getting around**: the sidebar lists the pages, what you browse first (_Series_, _Books_, _Authors_, _Narrators_,
+_Publishers_, _Places_), then under _Manage_ _Import & export_, _Duplicates_ (with how many it found) and _Stats_; the
+page you are on is raised. Each page's name is its heading, or the name of what it shows (a series, a book, a person).
+On a narrower window the sidebar is a column of icons (point at one for its name); on a phone a tab bar at the bottom
+takes its place ([On your phone](phone.md)). The sidebar's foot says how old your last backup is
+([Running the app and keeping your catalog](saving.md)) and picks the theme: _System_ (as your device is set), _Light_
+or _Dark_, kept in this browser.
+
+**Search**: **Search** at the top of the sidebar (or `/` anywhere but in a field, or Ctrl K, ⌘K on a Mac) finds what
+you type from any page: books by their title (or, when no title has it, by what the _Books_ search looks in: an
+author, a narrator, an ISBN, an id), series, authors, narrators and publishers, and places, by any part of their name,
+a few of each, with the part that matched marked, and the actions _Add a book_, _Export a backup_, _Sync now_ and
+_Add a place_. The arrow keys move through them, Enter opens one and Esc closes it. It reads only what it lists, so it
+is as quick in a large catalog as in a small one.
+
 **A book's card and its page**: a book's card in a list shows only its title, series number, authors,
 narrators and dates listened. Its title opens the book's page (`book.html#book=…`): its series and number, dates listened,
 genres, its ids in external catalogs, its links, and each of its editions with every part (description, narrators,

@@ -410,6 +410,18 @@ export class FakeElement {
 	}
 	click() {}
 	focus() {}
+	// a field's text selected
+	select() {}
+	// a <dialog> opened as a modal (open is a property here, as <details>' is), and closed: the browser fires close
+	showModal() {
+		if (this.localName !== 'dialog') throw new TypeError("showModal() is a dialog's");
+		this.open = true;
+	}
+	close() {
+		if (!this.open) return;
+		this.open = false;
+		this.dispatch('close');
+	}
 	// where an element was last moved to, as 'before <id>' or 'after <id>'
 	before(node: FakeElement) {
 		node.place = `before ${this.id}`;
@@ -418,29 +430,37 @@ export class FakeElement {
 		node.place = `after ${this.id}`;
 	}
 }
-/** The page's <body>, parsed: tags, attributes, text and entities, as the pages write them. */
-export function parseBody(html: string): FakeElement {
-	const body = new FakeElement('body');
-	const open = [body];
+/**
+ * The page's <body> (or with `tag` 'head', its <head>), parsed: tags, attributes, text and entities, as the pages
+ * write them. A <script>'s text is kept as it is, as a browser reads it.
+ */
+export function parseBody(html: string, tag: 'body' | 'head' = 'body'): FakeElement {
+	const root = new FakeElement(tag);
+	const open = [root];
 	const at = () => open[open.length - 1];
-	const source = html.slice(html.indexOf('>', html.indexOf('<body')) + 1, html.indexOf('</body>'));
-	for (const [, text, close, tag, attrs] of source.matchAll(
-		/([^<]+)|<\/([a-z0-9]+)\s*>|<([a-z0-9]+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*\/?>/gi,
-	)) {
+	const source = html.slice(html.indexOf('>', html.indexOf(`<${tag}`)) + 1, html.indexOf(`</${tag}>`));
+	const parts = /([^<]+)|<\/([a-z0-9]+)\s*>|<([a-z0-9]+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*\/?>/gi;
+	for (let found = parts.exec(source); found; found = parts.exec(source)) {
+		const [, text, close, name, attrs] = found;
 		if (text !== undefined) at().append(decode(text));
 		else if (close) {
 			if (at().localName !== close.toLowerCase()) throw new Error(`</${close}> closes <${at().localName}>`);
 			open.pop();
 		} else {
-			const el = new FakeElement(tag);
-			for (const [, name, value] of attrs.matchAll(/([\w-]+)(?:="([^"]*)")?/g))
-				el.setAttribute(name, decode(value ?? ''));
+			const el = new FakeElement(name);
+			for (const [, attr, value] of attrs.matchAll(/([\w-]+)(?:="([^"]*)")?/g))
+				el.setAttribute(attr, decode(value ?? ''));
 			at().append(el);
-			if (!VOID.has(el.localName)) open.push(el);
+			if (el.localName === 'script') {
+				const end = source.indexOf('</script>', parts.lastIndex);
+				if (end < 0) throw new Error('<script> is never closed');
+				if (end > parts.lastIndex) el.append(source.slice(parts.lastIndex, end));
+				parts.lastIndex = end + '</script>'.length;
+			} else if (!VOID.has(el.localName)) open.push(el);
 		}
 	}
 	if (open.length !== 1) throw new Error(`<${at().localName}> is never closed`);
-	return body;
+	return root;
 }
 export const CATALOG_KEY = 'audiobook-catalog-device';
 export const NOT_DUP_KEY = 'audiobook-catalog-not-duplicates';
@@ -572,24 +592,22 @@ export async function boot({
 	}
 	const html = read(page);
 	const body = parseBody(html);
+	// the whole page: its <head> (whose theme-color metas the theme switch changes) and <body>
+	const documentElement = new FakeElement('html');
+	documentElement.append(parseBody(html, 'head'), body);
 	// the page's elements by id, the ones the page makes (form fields drawn from code) included
 	const byId = (id: unknown) => findById(body, String(id));
 	const els: Record<string, FakeElement> = new Proxy(
 		{},
 		{get: (_, id) => (typeof id === 'string' ? byId(id) || undefined : undefined)},
 	);
-	// the page's fonts (a FontFaceSet): none load in Node, so a test says when they are done (dispatch('loadingdone'))
-	const fontListeners: Record<string, Listener[]> = {};
-	const fonts = {
-		addEventListener: (type: string, fn: Listener) => (fontListeners[type] ||= []).push(fn),
-		dispatch: (type: string) => (fontListeners[type] || []).forEach(fn => fn({type, target: fonts})),
-	};
 	const document = {
 		getElementById: byId,
-		querySelectorAll: (selector: string) => body.querySelectorAll(selector),
-		querySelector: (selector: string) => body.querySelector(selector),
+		querySelectorAll: (selector: string) => documentElement.querySelectorAll(selector),
+		querySelector: (selector: string) => documentElement.querySelector(selector),
 		createElement: (tag: string) => new FakeElement(tag),
-		fonts,
+		documentElement,
+		head: documentElement.children[0],
 		body,
 		title: decode((html.match(/<title>([^<]*)<\/title>/) as RegExpMatchArray)[1]),
 	};

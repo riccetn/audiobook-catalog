@@ -166,8 +166,8 @@ function renderPlacePage(id: string) {
 	const tree = new PlaceTree(PLACES);
 	const self = tree.byId.get(id);
 	const subtree = self && (tree.children.get(id) || []).length > 0 && tree.draw([self], false);
+	byId('pageTitle').textContent = name;
 	const out: Child[] = [
-		buildElement('div', {class: 'author-head'}, buildElement('h2', {class: 'author-name'}, name)),
 		...facts,
 		info.note && buildElement('div', {class: 'author-bio'}, buildElement('p', {}, info.note)),
 		links.length > 0 && buildElement('p', {class: 'author-links'}, joined(links, ' ')),
@@ -193,6 +193,7 @@ function renderPlacePage(id: string) {
 /** A new place's page: only its form, open, with the place it is within (when it was added from one). */
 function renderNewPlace() {
 	document.title = spell('{page} · Audiobook Catalog', {page: spell('New place')});
+	byId('pageTitle').textContent = spell('New place');
 	byId('subtitle').textContent = NEW_IN
 		? spell('A new place within {place}', {place: NEW_IN})
 		: spell('A new place: a world, or somewhere in one');

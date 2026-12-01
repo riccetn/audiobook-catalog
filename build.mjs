@@ -1,7 +1,8 @@
 // Builds public/ (make pages): it compiles the app's TypeScript in src/ into public/ with tsc (tsconfig.json, and
 // tsconfig.sw.json for the service worker), each .js with a source map beside it, and writes the pages from the Liquid
 // templates in templates/ (with what the compiled catalog classes say of the external catalogs): each page in templates/pages/ fills in templates/layout.liquid, which holds what every page
-// shares (the <head>, the title and the nav bar). What it writes is not committed (.gitignore), so build before serving
+// shares (the <head>, the title, and the app's shell: the sidebar with the nav, which is NAV below, and the phone's
+// tab bar). What it writes is not committed (.gitignore), so build before serving
 // or testing. It copies the one library the app loads (the QR code's) into public/vendor/, joins the stylesheet's
 // partials in src/styles/ into public/styles.css, copies the fonts in fonts/ into public/fonts/, and then it writes
 // public/sw-app.js, the files the service worker caches and the version it names its cache by (sw.js).
@@ -20,6 +21,59 @@ const styles = path.join(root, 'src', 'styles');
 const STYLESHEET = 'styles.css';
 /** The fonts the stylesheet's @font-face rules name, copied into public/fonts/. */
 const fonts = path.join(root, 'fonts');
+
+/**
+ * The app's nav, the one list layout.liquid draws the sidebar, the icon rail, the phone's tab bar and its More sheet
+ * from: groups of pages (the first unnamed, what you browse; then what you manage), each link with its icon
+ * (public/icons/ui/<icon>.svg, drawn as .icon.i-<icon>) and, on Duplicates, the id of its count's badge. A page in
+ * the nav is a line here, and its template in templates/pages/.
+ */
+export const NAV = [
+	{
+		label: '',
+		links: [
+			{href: 'index.html', label: 'Series', icon: 'list'},
+			{href: 'books.html', label: 'Books', icon: 'library'},
+			{href: 'authors.html', label: 'Authors', icon: 'people'},
+			{href: 'narrators.html', label: 'Narrators', icon: 'mic'},
+			{href: 'publishers.html', label: 'Publishers', icon: 'building'},
+			{href: 'places.html', label: 'Places', icon: 'place'},
+		],
+	},
+	{
+		label: 'Manage',
+		links: [
+			{href: 'import.html', label: 'Import & export', icon: 'sync'},
+			{href: 'duplicates.html', label: 'Duplicates', icon: 'tidy', badge: 'dupCount'},
+			{href: 'stats.html', label: 'Stats', icon: 'insights'},
+		],
+	},
+];
+/**
+ * The phone's tab bar, in its order: links of NAV by address, and `search` for the Search button. More comes last,
+ * and opens the sidebar as a sheet with the rest.
+ */
+export const TABS = ['index.html', 'books.html', 'search', 'authors.html'];
+
+/**
+ * NAV and TABS as layout.liquid draws them: the groups as they are, and the tab bar's entries, each a link of NAV
+ * (marked `tab` in the groups too, so the More sheet leaves it out) or `{search: true}`.
+ * @returns {{nav_groups: object[], tab_bar: object[]}}
+ */
+export function navData() {
+	const links = NAV.flatMap(group => group.links);
+	const tab_bar = TABS.map(href => {
+		if (href === 'search') return {search: true, href: ''};
+		const link = links.find(l => l.href === href);
+		if (!link) throw new Error(`the tab bar names ${href}, which the nav doesn't have`);
+		return link;
+	});
+	const nav_groups = NAV.map(group => ({
+		label: group.label,
+		links: group.links.map(link => ({badge: '', ...link, tab: TABS.includes(link.href)})),
+	}));
+	return {nav_groups, tab_bar: tab_bar.map(t => ({search: false, ...t}))};
+}
 
 /**
  * Whether a file of public/ is one an earlier build wrote from the sources, which the next build clears: a script
@@ -81,13 +135,14 @@ async function build() {
 		),
 	};
 
+	const shell = navData();
 	for (const file of fs
 		.readdirSync(pages)
 		.filter(f => f.endsWith('.liquid'))
 		.sort()) {
 		const page = file.replace(/\.liquid$/, '.html');
-		// The layout gets the page's file name, to mark its own link in the nav bar.
-		const html = await engine.renderFile(path.join('pages', file), {page, title: '', ...catalogs});
+		// The layout gets the page's file name, to mark its own link in the nav.
+		const html = await engine.renderFile(path.join('pages', file), {page, title: '', ...catalogs, ...shell});
 		fs.writeFileSync(path.join(site, page), html);
 	}
 

@@ -66,7 +66,7 @@ test("the app can be installed: the manifest's icons exist, and the service work
 	for (const file of cached.filter((f: any) => f !== './'))
 		assert.ok(used.has(file), `public/${file} is served and cached, but no page uses it`);
 });
-test('every page is written from its template, with the shared nav bar marking where it is', () => {
+test('every page is written from its template, with the shared nav marking where it is', () => {
 	// The pages in public/ are written by make pages (build.mjs), so a missing one means it wasn't run.
 	const templates = fs.readdirSync(path.join(root, 'templates', 'pages')).map(f => f.replace(/\.liquid$/, '.html'));
 	assert.deepEqual(templates.sort(), [...ALL_PAGES].sort());
@@ -74,10 +74,10 @@ test('every page is written from its template, with the shared nav bar marking w
 		assert.ok(fs.existsSync(path.join(site, page)), `public/${page} is missing: run make pages`);
 		const html = read(page);
 		for (const link of PAGES) assert.ok(html.includes(`<a href="${link}"`), `${page} links to ${link}`);
-		assert.equal(html.match(/class="current"/g)?.length, 1, `${page} marks one link current`);
+		assert.equal(html.match(/class="current"/g)?.length, 1, `${page} marks one link of its sidebar current`);
 		// Only the page the link opens is that page; a book's or an author's page sits under its list.
 		assert.equal(
-			html.includes(`<a href="${page}" class="current" aria-current="page">`),
+			html.includes(`<a href="${page}" class="current" aria-current="page"`),
 			PAGES.includes(page),
 			page,
 		);

@@ -4,7 +4,8 @@
 
 ```
 templates/            the pages' HTML as Liquid templates, which make pages (build.mjs) writes into public/
-  layout.liquid, nav-link.liquid    what every page shares: the <head>, the title and the nav bar
+  layout.liquid, nav-link.liquid    what every page shares: the <head>, the title, and the app's shell (the sidebar
+                        with the nav, the phone's tab bar), whose links build.mjs's NAV lists
   pages/              one template per page (books.liquid becomes public/books.html)
 src/                  the app's TypeScript, which make pages compiles into public/ (series.ts becomes public/series.js)
   series.ts           Series (index.html): every series, and a series' own page (its books, and its form)
@@ -24,7 +25,10 @@ src/                  the app's TypeScript, which make pages compiles into publi
                         (author.ts, narrator.ts and publisher.ts start credit.ts with their kind; credit-kinds.ts holds
                         what differs between the kinds)
   store.ts            shared by the pages: loads from IndexedDB what the page shows, and saves every edit there
-  dom.ts              what every page draws with: elements, the page's own spelling, the status line
+  dom.ts              what every page draws with: elements, the page's own spelling, the status line; and the shell:
+                        the theme switch, the phone's More sheet, Search's keys
+  search.ts           Search, on every page (loaded when it is first opened): books, series, people, places and
+                        actions, found through the catalog's indexes
   id-fields.ts        the forms' fields for external ids and links
   connections.ts      your keys for the catalogs and their clients, and your server
   sw.ts               the service worker, which makes the app installable (on a phone) and usable offline
@@ -52,7 +56,7 @@ tests/                node:test suites (*.test.ts), including the browser smoke 
 ## Pages
 
 The pages' HTML is written from Liquid templates (`liquidjs`, a development dependency with one dependency of its
-own), so the `<head>` and the nav bar are written once. `make pages` (`node build.mjs`) first compiles `src/`
+own), so the `<head>` and the app's shell are written once. `make pages` (`node build.mjs`) first compiles `src/`
 into `public/` (see [Types](#types)), then renders each `templates/pages/<name>.liquid` into `public/<name>.html`;
 `make test` and `make serve` run it first, and so do both workflows. It also joins the stylesheet's partials into
 `public/styles.css` and copies the fonts into `public/fonts/` (see [Styles](#styles)). The written pages, scripts and
@@ -73,13 +77,24 @@ A page's template starts by naming the layout and what it fills in, then holds t
 	...
 ```
 
-`title` goes before "· Audiobook Catalog" in the tab (left out on the Series page), `nav` is the nav bar link
-marked current (a book's page marks Books), and `script` is the page's module. The nav bar's links are in
-`layout.liquid`; a new page in it is a line there, and a template in `pages/`. The layout puts the title and nav bar
-in a `<header>` and the page's own content in `<main id="main">`, after a _Skip to content_ link for the keyboard
-(`dom.js` moves the focus there without changing the address, whose hash says what a page shows); `dom.js` also
-scrolls a phone's nav bar to the current page's link (`fitNav`), and again once the tabs' widths change (the fonts
-come in, the Duplicates count is filled in: `refitNav`).
+`title` goes before "· Audiobook Catalog" in the tab (left out on the Series page), `nav` is the nav link
+marked current (a book's page marks Books), and `script` is the page's module. The page's own heading is in its
+template (`<h1 class="pageTitle">Books</h1>`, then the `.sub` line), or drawn by its script where it is a name (a
+series', a book's, a person's, a place's).
+
+The layout is the app's shell: a sidebar (`<aside class="side">`: the app's mark and name, **Search**, the nav and a
+foot with the last backup's age and the theme switch) beside the page's own content in `<main id="main">`, after a
+_Skip to content_ link for the keyboard (`dom.js` moves the focus there without changing the address, whose hash
+says what a page shows). Between 721 and 1080px wide the sidebar is an icon rail (each link's label its `title`);
+at 720px and less it is hidden, and a tab bar at the bottom (`nav.tabBar`: Series, Books, Search, Authors, More)
+takes its place, whose More opens the sidebar as a sheet with the pages the tab bar has no tab for. The nav is one
+list, `NAV` in `build.mjs` (groups of links, each with its icon; `TABS` the tab bar's), which `navData()` hands the
+layout: a page added to the nav is a line there, and a template in `pages/`. `dom.js` keeps the theme switch
+(System, Light or Dark, localStorage `audiobook-catalog-theme`, which a small script in the `<head>` puts on `<html
+data-theme>` before the page is first drawn), the More sheet (`showSheet`), the current link (`markNav`, which the
+Edit page calls) and Search's keys (`/` outside a field, Ctrl K or ⌘K), which load `search.js` with `import()`.
+`store.js` fills in the Duplicates badge and the backup's age. Pages cross-fade into each other (CSS view
+transitions), unless less motion is asked for.
 The build is strict, so a misspelled variable fails it. Nothing is rendered in the browser: Liquid never reaches
 `public/`.
 
@@ -102,10 +117,11 @@ a component's without longer selectors, and the utilities (`[hidden]`, reduced m
 | `10-tokens.css`                          | tokens     | the colors, type, radii and shadows as custom properties                               |
 | `20-fonts.css`                           | tokens     | `@font-face` for Archivo and Inter                                                     |
 | `30-base.css`                            | base       | elements: the page's ground and type, links, headings, form controls, `<button>`       |
-| `35-layout.css`                          | layout     | the column (`.wrap`), the header with the app's mark, the nav bar's tabs (`.pages`)    |
+| `35-layout.css`                          | layout     | the shell: sidebar, icon rail, tab bar and More sheet; the column, the page's heading  |
 | `40-components.css`                      | components | buttons, pills, chips, panels, notes, the search box and filters, fields, covers       |
 | `42-lists.css`                           | components | the cards of series, people and places, series headings, books as rows, the place tree |
 | `45-icons.css`                           | components | `.icon` and `.i-<name>`                                                                |
+| `47-search.css`                          | components | Search's dialog                                                                        |
 | `50-book.css` ... `56-people-places.css` | pages      | a page's own: the book page, Edit, Import & export, Duplicates, Stats, people, places  |
 | `90-utilities.css`                       | utilities  | `[hidden]`, `.visuallyHidden`, less motion                                             |
 
