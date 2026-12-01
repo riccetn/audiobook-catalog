@@ -5,6 +5,7 @@ import {Text} from './modules/text.js';
 import {Book} from './modules/book.js';
 import type {Edition} from './modules/edition.js';
 import {Series} from './modules/series.js';
+import type {SeriesReading} from './modules/series.js';
 import {CatalogRecords} from './modules/catalog-records.js';
 import {Cover} from './modules/cover.js';
 import type {CoverSize} from './modules/cover.js';
@@ -60,6 +61,46 @@ export const statusTag = (status: string | undefined): Child[] =>
 				),
 			]
 		: [];
+/** Where you are with a series, as its field and the filters offer it. */
+export const READING_CHOICES: Record<SeriesReading, string> = {
+	reading: 'Reading it now',
+	waiting: 'Waiting for the next book',
+	paused: 'Paused, to come back to',
+	planned: 'Meaning to start it',
+	finished: 'Finished it',
+	dropped: 'Dropped it',
+};
+/** Where you are with a series, as its tag says it. */
+const READING_TAGS: Record<SeriesReading, string> = {
+	reading: 'reading now',
+	waiting: 'waiting for more',
+	paused: 'paused',
+	planned: 'to read',
+	finished: 'finished',
+	dropped: 'dropped',
+};
+/**
+ * Where you are with a series, as a tag after a space; nothing when it isn't set.
+ */
+export const readingTag = (reading: SeriesReading | undefined): Child[] =>
+	reading
+		? [
+				' ',
+				buildElement(
+					'span',
+					{class: `status mine mine-${reading}`, title: spell(READING_CHOICES[reading])},
+					spell(READING_TAGS[reading]),
+				),
+			]
+		: [];
+/**
+ * The options of a field of where you are with a series: `first` (its value '', as it says), each of
+ * Series.READINGS, then the `last` ones given ([value, text]).
+ */
+export const readingOptions = (first: string, last: [string, string][] = []): HTMLOptionElement[] =>
+	[['', first] as [string, string], ...Series.READINGS.map(r => [r, spell(READING_CHOICES[r])]), ...last].map(
+		([value, text]) => buildElement('option', {value}, text),
+	);
 /** the series' pages in external catalogs, then its other links (by their sites' names) */
 export const seriesLinks: (info: Series) => Child[] = info =>
 	[...externalLinks(info.external, 'series'), ...webLinks(info.links)].map(a => [' ', a]);
@@ -443,7 +484,7 @@ export function bookGroups(
 							buildElement('a', {href: seriesPageHref(id)}, name),
 							' ',
 							buildElement('span', {class: 'n'}, ownedText(group)),
-							info && [statusTag(info.status), seriesLinks(info)],
+							info && [statusTag(info.status), readingTag(info.reading), seriesLinks(info)],
 							heading(id),
 						),
 						note.length > 0 && buildElement('p', {class: 'series-note'}, note.join(' — ')),

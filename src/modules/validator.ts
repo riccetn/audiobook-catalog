@@ -319,6 +319,13 @@ export class Validator {
 				errors.push(
 					about(label, 'status must be one of {statuses}', {statuses: repr(Series.STATUSES.slice().sort())}),
 				);
+			if (entry.reading !== undefined && !Series.isReading(entry.reading))
+				errors.push(
+					about(label, 'reading must be one of {readings}', {readings: repr(Series.READINGS.slice().sort())}),
+				);
+			// the next book of a series its author has finished won't come
+			else if (entry.reading === 'waiting' && entry.status === 'complete')
+				warnings.push(about(label, 'you are waiting for the next book of a series that is complete'));
 			const total = entry.total;
 			if (total !== undefined && !(Number.isInteger(total) && total > 0) && total !== 'many') {
 				errors.push(about(label, 'total must be a positive integer (or "many")'));

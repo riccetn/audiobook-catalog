@@ -21,7 +21,7 @@ import {Isbn} from './isbn.js';
 import type {ContributorKind} from './contributor.js';
 import type {Reading} from './book.js';
 import type {NamedKind} from './catalog.js';
-import type {SeriesStatus} from './series.js';
+import type {SeriesStatus, SeriesReading} from './series.js';
 import type {Mark} from './duplicates.js';
 
 /**
@@ -108,6 +108,8 @@ export interface SeriesRecord {
 	name: string;
 	total?: number | 'many';
 	status?: SeriesStatus;
+	/** where you are with it: reading it now, waiting for its next book, ... (Series.READINGS) */
+	reading?: SeriesReading;
 	note?: string;
 	/** its ids by external catalog */
 	external?: Record<string, string>;
@@ -359,7 +361,7 @@ export class CatalogRecords {
 	static READING = 'reading';
 	// The info a series' or person's record holds, beside its name.
 	static INFO: Record<'series' | 'contributors' | 'places', string[]> = {
-		series: ['total', 'status', 'note', 'external', 'links'],
+		series: ['total', 'status', 'reading', 'note', 'external', 'links'],
 		contributors: ['bio', 'url', 'external', 'links'],
 		places: ['parentIds', 'creatorIds', 'owner', 'note', 'external', 'links'],
 	};
@@ -612,6 +614,7 @@ export class CatalogRecords {
 		if (info) {
 			if (info.total !== undefined) rec.total = info.total;
 			if (info.status !== undefined) rec.status = info.status;
+			if (info.reading !== undefined) rec.reading = info.reading;
 			if (info.note !== undefined) rec.note = info.note;
 			if (Object.keys(info.external).length)
 				rec.external = ExternalCatalog.order(info.external) as Record<string, string>;
@@ -631,6 +634,7 @@ export class CatalogRecords {
 		const info = new Series(rec.name, {
 			total: rec.total,
 			status: rec.status,
+			reading: rec.reading,
 			note: rec.note,
 			external: rec.external,
 			links: rec.links,
@@ -836,6 +840,7 @@ export class CatalogRecords {
 				const info = new Series(s.name, {
 					total: s.total,
 					status: s.status,
+					reading: s.reading,
 					note: s.note,
 					external: s.external,
 					links: s.links,

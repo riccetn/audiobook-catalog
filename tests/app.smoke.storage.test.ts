@@ -667,7 +667,7 @@ test('Export includes series and author info, and Import brings them back', asyn
 	first.els.exportBtn.listeners.click[0]();
 	await idle();
 	const backup = JSON.parse(blobs[0]);
-	// version 7: the stored records by store and id, without what is derived
+	// version 8: the stored records by store and id, without what is derived
 	assert.deepEqual(Object.keys(backup), [
 		'version',
 		'books',
@@ -678,7 +678,7 @@ test('Export includes series and author info, and Import brings them back', asyn
 		'marks',
 		'exclusions',
 	]);
-	assert.equal(backup.version, 7);
+	assert.equal(backup.version, 8);
 	const byName = JSON.parse(JSON.stringify(Backup.toCatalog(backup)));
 	assert.deepEqual(withoutIds(byName), {
 		books: demoBooks,
@@ -1271,6 +1271,11 @@ test('a series is edited on its Edit series page, and removed from its books', a
 	assert.equal(edit.els.sf_name.value, name);
 	assert.equal(edit.els.sf_total.value, String(info[name].total));
 	assert.equal(edit.els.sf_status.value, info[name].status);
+	assert.equal(edit.els.sf_reading.value, '', 'where you are with it not set');
+	assert.match(
+		edit.els.sf_reading.innerHTML,
+		/<option value="">not set<\/option><option value="reading">Reading it now<\/option>/,
+	);
 	assert.equal(edit.els.sf_note.value, info[name].note);
 	assert.equal(edit.els.subtitle.textContent, name);
 	assert.equal(edit.els.sf_url, undefined, 'a series keeps no site: its author or publisher does');
@@ -1279,6 +1284,7 @@ test('a series is edited on its Edit series page, and removed from its books', a
 	assert.equal(edit.els.changeCount.textContent, 'No changes yet');
 	Object.assign(edit.els.sf_total, {value: '7'});
 	Object.assign(edit.els.sf_status, {value: 'ongoing'});
+	Object.assign(edit.els.sf_reading, {value: 'reading'});
 	Object.assign(edit.els.sf_note, {value: '  book 8   is announced '});
 	// Review & save lists what changes, and saves nothing until Save
 	await edit.els.reviewBtn.listeners.click[0]();
@@ -1286,12 +1292,14 @@ test('a series is edited on its Edit series page, and removed from its books', a
 	assert.ok(edit.els.reviewPanel.classList.contains('open'));
 	assert.match(edit.els.reviewList.textContent, /Books released: 7/);
 	assert.match(edit.els.reviewList.textContent, /Note: book 8 is announced/);
+	assert.match(edit.els.reviewList.textContent, /Your reading: Reading it now/);
 	assert.equal(edit.get(`CATALOG.infoByName('series').get(${JSON.stringify(name)}).total`), info[name].total);
 	await edit.els.reviewSaveBtn.listeners.click[0]();
 	await idle();
 	assert.deepEqual(edit.get(`CATALOG.infoByName('series').get(${JSON.stringify(name)})`), {
 		total: 7,
 		status: 'ongoing',
+		reading: 'reading',
 		note: 'book 8 is announced',
 	});
 	assert.equal(edit.els.ioStatus.textContent, `Saved ${name}.`);
@@ -1333,6 +1341,15 @@ test('a series is edited on its Edit series page, and removed from its books', a
 	});
 	edit = await bootEdit(bare, {storage});
 	assert.equal(edit.els.sf_status.value, '', 'unknown, not ongoing');
+
+	// where you are with it alone is enough to keep, and opens in its field
+	for (const field of [edit.els.sf_total, edit.els.sf_note]) field.value = '';
+	Object.assign(edit.els.sf_reading, {value: 'planned'});
+	assert.ok(await saveEdit(edit));
+	assert.deepEqual(edit.get(`CATALOG.infoByName('series').get(${JSON.stringify(bare)})`), {reading: 'planned'});
+	edit = await bootEdit(bare, {storage});
+	assert.equal(edit.els.sf_reading.value, 'planned');
+	Object.assign(edit.els.sf_reading, {value: ''});
 
 	// emptying every field keeps nothing about it, and the series stays
 	for (const field of [edit.els.sf_total, edit.els.sf_note]) field.value = '';
