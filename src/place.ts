@@ -18,8 +18,6 @@ import {
 	queryCatalog,
 	valueFromPageHash,
 	idFromAddress,
-	bookPageHref,
-	seriesPageHref,
 	placePageHref,
 	namedPlacePageHref,
 	hashValue,
@@ -36,7 +34,7 @@ import {
 	webLinks,
 } from './id-fields.js';
 import {comboField} from './combo-box.js';
-import {nameLinks, authorLinks} from './book-list.js';
+import {nameLinks, bookCard} from './book-list.js';
 import {PlaceTree, readPlaces} from './place-tree.js';
 import type {PlaceEntry} from './place-tree.js';
 import type {Book} from './modules/book.js';
@@ -80,32 +78,6 @@ async function loadShown() {
 	await loadRecords({books: books.flat().map(key => key as string)});
 }
 
-/**
- * A book on a place's page: its title (a link to it), its authors, and its series and number.
- */
-function bookLine(b: Book): HTMLLIElement {
-	return buildElement(
-		'li',
-		{},
-		buildElement('a', {href: bookPageHref(b.id || '')}, b.title),
-		b.authors.length > 0 && [
-			' ',
-			buildElement('span', {class: 'with'}, spellParts('by {authors}', {authors: authorLinks(b.authors)})),
-		],
-		b.series && [
-			' ',
-			buildElement(
-				'span',
-				{class: 'with'},
-				spellParts(b.number ? '{series} #{number}' : '{series}', {
-					series: buildElement('a', {href: seriesPageHref(CATALOG.idFor('series', b.series))}, b.series),
-					number: b.number || '',
-				}),
-			),
-		],
-	);
-}
-
 /** The books set in `name` (not the places within it), by title. */
 function booksSetIn(name: string): Book[] {
 	return CATALOG.books.filter(b => b.places.includes(name)).sort((x, y) => x.title.localeCompare(y.title));
@@ -123,7 +95,11 @@ function bookGroup(heading: Child, books: Book[]): HTMLElement {
 			' ',
 			buildElement('span', {class: 'n'}, plural(books.length, 'book')),
 		),
-		buildElement('ul', {class: 'author-books'}, books.map(bookLine)),
+		buildElement(
+			'div',
+			{class: 'cards'},
+			books.map(b => bookCard(b, true)),
+		),
 	);
 }
 

@@ -44,6 +44,34 @@ export function firstThree(items: string[], separator: string = ', '): string {
 	return items.length > 3 ? spell('{items} and {count} more', {items: shown, count: items.length - 3}) : shown;
 }
 
+// The browser's languages, best first, which dates are written in (Intl): "June 2, 2023", "2 June 2023", ...
+const LANGUAGES: readonly string[] = (() => {
+	try {
+		return [...(navigator.languages || [navigator.language])];
+	} catch {
+		return [];
+	}
+})();
+
+/**
+ * A date as the catalog keeps it, in words in the browser's language, as much of it as is kept: "June 2, 2023",
+ * "February 2024", "2022" (Text.dateInWords).
+ * @param month 'short' for "Jun 2, 2023", where room is short
+ */
+export function dateText(date: string, month: 'long' | 'short' = 'long'): string {
+	return Text.dateInWords(date, LANGUAGES, month);
+}
+
+/**
+ * Dates in words as one list, in the browser's language: "June 2, 2023 and November 20, 2025".
+ */
+export function datesText(dates: string[], month: 'long' | 'short' = 'long'): string {
+	return Text.listInWords(
+		dates.map(d => dateText(d, month)),
+		LANGUAGES,
+	);
+}
+
 /**
  * A count with its word, "1 book", "3 books", spelled (see spell): Text.plural for the page.
  */

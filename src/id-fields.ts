@@ -1,9 +1,9 @@
-// The fields for external ids and links in the forms (the Edit page's, a series' and a person's), and the links to
-// an entry's pages elsewhere.
+// The fields for external ids and links in the forms (the Edit page's, a series' and a person's), the links to an
+// entry's pages elsewhere, and a catalog's icon (its mark, or its site's favicon) beside them.
 import {Text} from './modules/text.js';
 import {ExternalCatalog} from './modules/external-catalog.js';
 import type {ExternalKind, ExternalId} from './modules/external-catalog.js';
-import {buildElement, fieldById, showIoStatus, spell} from './dom.js';
+import {buildElement, fillElement, fieldById, showIoStatus, spell} from './dom.js';
 import type {FormField} from './dom.js';
 import {lookupIdField} from './connections.js';
 
@@ -170,6 +170,40 @@ export function webLinks(links: string[], cls: string = 'authorlink'): HTMLAncho
 	return links.map(href =>
 		buildElement('a', {class: cls, href, target: '_blank', rel: 'noopener'}, `${Text.linkLabel(href)} ↗`),
 	);
+}
+
+/**
+ * A small icon for an external catalog (`catalog`, its key or any of its sites'): its site's favicon (the one its
+ * group names, where the site's own is broken), else (when that can't be loaded, or without `favicon`) its
+ * group's mark in its color (any site of a group has the group's), which CSS draws. The Edit page's catalogs show
+ * their favicons; a book's page shows only the marks, so viewing a book asks no other site for anything.
+ */
+export function catalogIcon(catalog: string, favicon: boolean = true): HTMLElement {
+	const of = ExternalCatalog.groupOf(catalog);
+	const group = of?.key || catalog;
+	const home = ExternalCatalog.home(catalog);
+	const src = favicon && (of?.favicon || (home && `${home}/favicon.ico`));
+	const icon = buildElement('span', {
+		class: src ? `catIcon cat-${group} favicon` : `catIcon cat-${group}`,
+		'data-mark': of?.mark || group.slice(0, 2),
+		...(of ? {style: `--cat: ${of.color}`} : {}),
+		'aria-hidden': 'true',
+	});
+	if (src)
+		fillElement(
+			icon,
+			buildElement('img', {
+				src,
+				alt: '',
+				referrerpolicy: 'no-referrer',
+				decoding: 'async',
+				onerror: () => {
+					icon.classList.remove('favicon');
+					fillElement(icon);
+				},
+			}),
+		);
+	return icon;
 }
 
 /**

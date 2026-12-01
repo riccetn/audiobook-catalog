@@ -8,11 +8,15 @@ templates/            the pages' HTML as Liquid templates, which make pages (bui
                         with the nav, the phone's tab bar), whose links build.mjs's NAV lists
   pages/              one template per page (books.liquid becomes public/books.html)
 src/                  the app's TypeScript, which make pages compiles into public/ (series.ts becomes public/series.js)
-  series.ts           Series (index.html): every series, and a series' own page (its books, and its form)
+  series-list.ts      Series (index.html): every series, searched and filtered
+  series.ts           a series' page (series.html): its band (covers fanned, where you are with it, Edit) and its
+                        books as a tracklist, with the numbers it lacks; #standalone the books in no series
   books.ts            Books: every book, searched, filtered and sorted
-  book.ts             a book's page: everything about it, Listened today, listening now, Merge, and Edit (the Edit page)
+  book.ts             a book's page, as a sleeve: its cover, facts, Listened today, listening now, liner notes
+                        (credits, dates listened, other catalogs), its editions as a table, Merge, and Edit (the Edit page)
   combo-box.ts        the Edit page's search combo boxes: the author, series, narrator and publisher names the catalog has, as they are typed
-  book-list.ts        what those three share: book cards, covers, the lists grouped by series, the address helpers
+  book-list.ts        what the pages of books share: book cards, the drawn covers (modules/cover.ts draws them) with
+                        the fetched ones over them, the lists grouped by series, the search box and filters
   edit.ts             the Edit page: a series and its books, an author's books, one book or a new one, edited in place,
                         with what the other catalogs have (edit-catalogs.ts, loaded when asked) and Fill in
   import.ts           export file imports (Audible, Goodreads) and exports (Goodreads), catalogs' shelves (Hardcover, AudiobookDB), Check / Box sets, backups (Export / Restore / Merge)
@@ -29,7 +33,7 @@ src/                  the app's TypeScript, which make pages compiles into publi
                         the theme switch, the phone's More sheet, Search's keys
   search.ts           Search, on every page (loaded when it is first opened): books, series, people, places and
                         actions, found through the catalog's indexes
-  id-fields.ts        the forms' fields for external ids and links
+  id-fields.ts        the forms' fields for external ids and links, and a catalog's icon (its mark, or its favicon)
   connections.ts      your keys for the catalogs and their clients, and your server
   sw.ts               the service worker, which makes the app installable (on a phone) and usable offline
   styles/             the stylesheet as partials in cascade layers, which make pages joins into public/styles.css (see Styles)
@@ -77,8 +81,8 @@ A page's template starts by naming the layout and what it fills in, then holds t
 	...
 ```
 
-`title` goes before "· Audiobook Catalog" in the tab (left out on the Series page), `nav` is the nav link
-marked current (a book's page marks Books), and `script` is the page's module. The page's own heading is in its
+`title` goes before "· Audiobook Catalog" in the tab (left out on the Series pages), `nav` is the nav link
+marked current (a book's page marks Books, a series' page Series), and `script` is the page's module. The page's own heading is in its
 template (`<h1 class="pageTitle">Books</h1>`, then the `.sub` line), or drawn by its script where it is a name (a
 series', a book's, a person's, a place's).
 
@@ -118,11 +122,11 @@ a component's without longer selectors, and the utilities (`[hidden]`, reduced m
 | `20-fonts.css`                           | tokens     | `@font-face` for Archivo and Inter                                                     |
 | `30-base.css`                            | base       | elements: the page's ground and type, links, headings, form controls, `<button>`       |
 | `35-layout.css`                          | layout     | the shell: sidebar, icon rail, tab bar and More sheet; the column, the page's heading  |
-| `40-components.css`                      | components | buttons, pills, chips, panels, notes, the search box and filters, fields, covers       |
-| `42-lists.css`                           | components | the cards of series, people and places, series headings, books as rows, the place tree |
+| `40-components.css`                      | components | buttons, pills, chips, panels, notes, the search box and filters, fields, drawn covers |
+| `42-lists.css`                           | components | the cards of series, people and places, series headings, books' cards, the place tree  |
 | `45-icons.css`                           | components | `.icon` and `.i-<name>`                                                                |
 | `47-search.css`                          | components | Search's dialog                                                                        |
-| `50-book.css` ... `56-people-places.css` | pages      | a page's own: the book page, Edit, Import & export, Duplicates, Stats, people, places  |
+| `50-book.css` ... `56-people-places.css` | pages      | a page's own: the book, a series, Edit, Import & export, Duplicates, Stats, people     |
 | `90-utilities.css`                       | utilities  | `[hidden]`, `.visuallyHidden`, less motion                                             |
 
 Colors come only from the tokens, each written `light-dark(<light>, <dark>)`, so the dark theme is the same rules: it

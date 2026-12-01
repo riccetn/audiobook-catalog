@@ -12,8 +12,8 @@ import {Edition} from './modules/edition.js';
 import {Book} from './modules/book.js';
 import {Validator} from './modules/validator.js';
 import {CATALOG, persist, startPage} from './store.js';
-import {editionText} from './book-list.js';
-import {showIoStatus, byId, spell, plural, buildElement, fillElement} from './dom.js';
+import {editionText, coverImage} from './book-list.js';
+import {showIoStatus, byId, spell, plural, buildElement, fillElement, datesText} from './dom.js';
 import type {Picks} from './modules/book.js';
 import type {Child} from './dom.js';
 
@@ -142,6 +142,7 @@ function renderSplit(): Child[] {
 					buildElement(
 						'div',
 						{class: 'dup-book'},
+						buildElement('div', {class: 'dup-label'}, coverImage(b, 'small', 'card')),
 						buildElement('div', {class: 'dup-field'}, fieldLine('Title', b.title)),
 						buildElement('div', {class: 'dup-field'}, fieldLine('Author', Text.namesText(b.authors))),
 						editionLines(b),
@@ -193,7 +194,7 @@ export function renderDuplicates() {
 				{class: 'empty'},
 				spell(
 					'No books look like duplicates. To merge two books anyway, ' +
-						'press Merge on the page of one of them and find the other there.',
+						'open one of them, pick Merge with another book under More, and find the other there.',
 				),
 			),
 		DUP_GROUPS.map(duplicateGroup),
@@ -215,7 +216,12 @@ function duplicateGroup(ids: string[], g: number): HTMLDivElement {
 		buildElement(
 			'div',
 			{class: 'dup-book'},
-			buildElement('div', {class: 'dup-label'}, spell('Entry {n}', {n: k + 1})),
+			buildElement(
+				'div',
+				{class: 'dup-label'},
+				coverImage(b, 'small', 'card'),
+				buildElement('span', {}, spell('Entry {n}', {n: k + 1})),
+			),
 			DUP_FIELDS.map(([f, label]) => {
 				const value = dupValue(b, f);
 				if (!value || shared.some(([x]) => x === f)) return null;
@@ -243,7 +249,7 @@ function duplicateGroup(ids: string[], g: number): HTMLDivElement {
 			}),
 			[
 				b.genres.join(', '),
-				b.read.length ? spell('Listened {dates}', {dates: b.read.join(', ')}) : '',
+				b.read.length ? spell('Listened {dates}', {dates: datesText(b.read)}) : '',
 				...b.editions.map(editionText),
 			]
 				.filter(Boolean)
@@ -272,7 +278,7 @@ function duplicateGroup(ids: string[], g: number): HTMLDivElement {
 				spell('Becomes: {title} — {authors}', {title: merged.title, authors: Text.namesText(merged.authors)}),
 				merged.series ? ` — ${dupValue(merged, 'series')}` : '',
 				editions ? ', ' + plural(editions, 'edition') : '',
-				merged.read.length ? ', ' + spell('listened {dates}', {dates: merged.read.join(', ')}) : '',
+				merged.read.length ? ', ' + spell('listened {dates}', {dates: datesText(merged.read)}) : '',
 			].join(''),
 		),
 		// the editions are those above, unless they are made one

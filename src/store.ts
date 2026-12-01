@@ -143,9 +143,9 @@ function pageHref(file: string, hash: string): string {
  */
 export const bookPageHref: (id: string) => string = id => pageHref('book.html', '#book=' + hashValue(id));
 /**
- * The address of a series' page (its books), by the id it is stored under.
+ * The address of a series' page (series.html: the series and its books), by the id it is stored under.
  */
-export const seriesPageHref: (id: string) => string = id => pageHref('index.html', '#series=' + hashValue(id));
+export const seriesPageHref: (id: string) => string = id => pageHref('series.html', '#series=' + hashValue(id));
 /** The Edit page of the series stored under `id` (or the author's books, or the book). */
 export const editPageHref: (id: string, kind?: 'series' | 'author' | 'book') => string = (id, kind = 'series') =>
 	pageHref('edit.html', `#${kind}=` + hashValue(id));
@@ -158,8 +158,8 @@ export const placePageHref: (id: string) => string = id => pageHref('place.html'
  */
 export const namedPlacePageHref: (name: string) => string = name =>
 	placePageHref(CATALOG.nameIds.places.get(name) ?? name);
-/** The address of the page of the books in no series. */
-export const standalonePageHref = () => pageHref('index.html', '#standalone');
+/** The address of the page of the books in no series (series.html, as a series' page). */
+export const standalonePageHref = () => pageHref('series.html', '#standalone');
 
 /**
  * What an address of one of those pages holds after `key`= (#n=id), trimmed, or null: read by hashParts, as every

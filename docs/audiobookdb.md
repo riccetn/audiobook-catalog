@@ -82,8 +82,9 @@ AudiobookDB has a cover for most books and releases. The address of its image ca
 release's id (as Amazon's is from an ASIN), so an edition keeps its key once AudiobookDB has given it: when
 _Fill in from another catalog_ fills in an AudiobookDB release, and when **Compare** finds your book there (the
 release's cover, else the book's; ticked under **Save the AudiobookDB ids and covers found**). A cover already kept
-is never replaced. The book's card and details then show AudiobookDB's cover before any other, loaded from
-AudiobookDB's image server without the proxy; _Covers_ off turns it off with the others. The _Edit_ page shows no field
+is never replaced. The book's card and page then show AudiobookDB's cover before any other, over its drawn one,
+loaded from AudiobookDB's image server without the proxy; _Covers from other catalogs_ off turns it off with the
+others. The _Edit_ page shows no field
 for it: removing the release from the edition doesn't remove the cover, but removing the edition does.
 
 ## When something is wrong

@@ -1082,7 +1082,7 @@ test('the Edit series page opens, once the catalogs are asked, the closed cards 
 	assert.deepEqual(opened(), [false, true, false]);
 });
 test("a series' and an author's page link to the Edit page, which old links to their comparison go to", async () => {
-	const home = await boot({hash: '#series=The+Lantern+Coast'});
+	const home = await boot({page: 'series.html', hash: '#series=The+Lantern+Coast'});
 	await idle();
 	assert.equal(home.readable(home.els.seriesEdit.getAttribute('href')!), 'edit.html#series=The+Lantern+Coast');
 	assert.doesNotMatch(home.els.results.innerHTML, /catalogCompare/);

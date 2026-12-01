@@ -1,5 +1,5 @@
 // What the browser smoke tests (app.smoke.*.test.ts) share: boot() runs a page's real HTML and modules
-// (index.html + series.js and the modules it imports, ...) in Node against a tiny fake DOM, a fake localStorage
+// (index.html + series-list.js and the modules it imports, ...) in Node against a tiny fake DOM, a fake localStorage
 // holding the demo data and a fake IndexedDB, so they need no dependencies and no browser. The modules run as ES
 // modules in node:vm, which needs --experimental-vm-modules. The tests are in several files so that node --test
 // runs them side by side.
@@ -24,7 +24,8 @@ export const read = (file: string): string => {
 	if (!FILES.has(file)) FILES.set(file, fs.readFileSync(path.join(site, file), 'utf8'));
 	return FILES.get(file) as string;
 };
-// the pages in the nav bar, and the pages they link to: a book's (book.html), an author's, a narrator's and a publisher's
+// the pages in the nav bar, and the pages they link to: a series' (series.html), a book's (book.html), an author's, a
+// narrator's and a publisher's
 export const PAGES = [
 	'index.html',
 	'books.html',
@@ -38,6 +39,7 @@ export const PAGES = [
 ];
 export const ALL_PAGES = [
 	...PAGES,
+	'series.html',
 	'book.html',
 	'edit.html',
 	'author.html',
@@ -47,6 +49,7 @@ export const ALL_PAGES = [
 ];
 // someone's page shows the one its address names; without one it goes to the list
 export const PAGE_HASH: Record<string, string> = {
+	'series.html': '#series=The+Lantern+Coast',
 	'author.html': '#a=Ann+Vale',
 	'narrator.html': '#n=Cy+Hale',
 	'publisher.html': '#p=Tern+Press',
@@ -869,6 +872,14 @@ export const saveEdit = async ({els}: {els: Record<string, FakeElement>}) => {
 export const SALT_ROAD: string = JSON.parse(DEMO_BOOKS)[0].t;
 // The book cards in a list.
 export const cards = (html: string) => (html.match(/class="book"/g) || []).length;
+// The books in a series' tracklist (its rows of books, not the dashed rows of the numbers it lacks).
+export const tracks = (html: string) => (html.match(/class="track(?: on)?"/g) || []).length;
+// A series' page (series.html#series=<id or name>), once it shows the series.
+export const bootSeries = async (series: string, options: BootOptions = {}) => {
+	const page = await boot({...options, page: 'series.html', hash: '#series=' + hashValue(series)});
+	await idle();
+	return page;
+};
 export const demoBooks: any[] = JSON.parse(DEMO_BOOKS);
 // Remove the book titled `title` with Remove book on its Edit page, pressed twice; returns that page.
 export async function removeBook(title: string, options?: BootOptions) {

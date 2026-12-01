@@ -13,6 +13,7 @@ import {
 	bootBook,
 	bootEdit,
 	bootEditBook,
+	cards,
 	databaseOf,
 	demoBooks,
 	draftEditions,
@@ -105,18 +106,19 @@ test("an author's page shows their bio, their links, and their series and titles
 			),
 		);
 	}
-	// the series, with how many are owned of the released total, its books in order, each a link to it in the catalog
+	// the series, with how many are owned of the released total, its books in order as cards, each a link to it
 	assert.match(
 		html,
-		/<a href="index\.html#series=The\+Lantern\+Coast">The Lantern Coast<\/a> <span class="n">4 owned of 5<\/span> <span class="status ongoing">ongoing<\/span>/,
+		/<a href="series\.html#series=The\+Lantern\+Coast">The Lantern Coast<\/a> <span class="n">4 owned of 5<\/span> <span class="status ongoing">ongoing<\/span>/,
 	);
 	assert.match(
 		html,
-		/#1<\/span> <a href="book\.html#book=The\+Salt\+Road">The Salt Road<\/a><\/li><li>.*#2<\/span> <a href="book\.html#book=Beacons\+at\+Low\+Tide">/,
+		/<span class="coverNumber">1<\/span>.*<div class="title"><a href="book\.html#book=The\+Salt\+Road">The Salt Road<\/a><\/div>.*<span class="coverNumber">2<\/span>.*<a href="book\.html#book=Beacons\+at\+Low\+Tide">/,
 	);
+	assert.equal(cards(html), 4);
 	assert.equal(els.subtitle.textContent, '4 audiobooks in 1 series');
 	// and the numbers none of her books has
-	assert.match(html, /<\/p><p class="series-note">missing #\d+<\/p><ul class="author-books">/);
+	assert.match(html, /<\/p><p class="series-note">missing #\d+<\/p><div class="cards">/);
 
 	// another author's page, by its address: her series, and a book outside it she wrote with someone else
 	ctx.location.hash = '#a=Priya+Ostrander';
@@ -129,9 +131,10 @@ test("an author's page shows their bio, their links, and their series and titles
 	);
 	assert.match(priya, /Outside a series <span class="n">1 book<\/span>/);
 	assert.doesNotMatch(priya, /series-note/, 'none missing');
+	// its card names both authors, each a link to their page (hers on this page)
 	assert.match(
 		priya,
-		/Nine Ways to Lose a Kingdom<\/a> <span class="with">with <a href="#a=Ferran\+Doyle">Ferran Doyle<\/a><\/span>/,
+		/Nine Ways to Lose a Kingdom<\/a><\/div><div class="meta"><a href="#a=Ferran\+Doyle">Ferran Doyle<\/a>, <a href="#a=Priya\+Ostrander">Priya Ostrander<\/a><\/div>/,
 	);
 	assert.equal(els.subtitle.textContent, '3 audiobooks in 1 series and 1 outside a series');
 
@@ -198,16 +201,19 @@ test("a narrator's page shows the series and titles they read, with their author
 	assert.match(els.crumb.innerHTML, /<a href="narrators\.html">← All narrators<\/a>/);
 	assert.equal(els.subtitle.textContent, '3 audiobooks in 1 series and 1 outside a series');
 	assert.equal(els.pageTitle.textContent, 'Cy Hale');
-	assert.match(html, /<a href="index\.html#series=Tide\+Saga">Tide Saga<\/a> <span class="n">2 books<\/span>/);
-	// who else reads the editions Cy Hale reads, not the other editions
+	assert.match(html, /<a href="series\.html#series=Tide\+Saga">Tide Saga<\/a> <span class="n">2 books<\/span>/);
+	// each book's card: its authors, and who reads it with them, each edition's narrators apart
 	assert.match(
 		html,
-		/Tide One<\/a> <span class="with">by <a href="author\.html#a=Ann\+Vale">Ann Vale<\/a><\/span> <span class="with">with <a href="#n=Di\+Moss">Di Moss<\/a><\/span><\/li>/,
+		/Tide One<\/a><\/div><div class="meta"><a href="author\.html#a=Ann\+Vale">Ann Vale<\/a>, narrated by <a href="#n=Cy\+Hale">Cy Hale<\/a>, <a href="#n=Di\+Moss">Di Moss<\/a><\/div>/,
 	);
-	assert.match(html, /Tide Two<\/a> <span class="with">by <a [^>]*>Ann Vale<\/a><\/span><\/li>/);
 	assert.match(
 		html,
-		/Outside a series <span class="n">1 book<\/span>.*Apple Hill<\/a> <span class="with">by <a [^>]*>Bo Reed<\/a>, <a [^>]*>Ann Vale<\/a>/,
+		/Tide Two<\/a><\/div><div class="meta"><a [^>]*>Ann Vale<\/a>, narrated by <a href="#n=Cy\+Hale">Cy Hale<\/a> \/ <a href="#n=Ed\+Lund">Ed Lund<\/a><\/div>/,
+	);
+	assert.match(
+		html,
+		/Outside a series <span class="n">1 book<\/span>.*Apple Hill<\/a><\/div><div class="meta"><a [^>]*>Bo Reed<\/a>, <a [^>]*>Ann Vale<\/a>, narrated by/,
 	);
 	ctx.location.hash = '#n=Nobody+Here';
 	fire('hashchange');
@@ -238,7 +244,7 @@ test("the publishers page lists the editions' publishers, and a publisher's page
 	);
 	assert.doesNotMatch(
 		pub.readable(pub.els.creditBody.innerHTML),
-		/class="with">with/,
+		/Gullwing|Harbourlight/,
 		"a publisher's page names no other publishers",
 	);
 });
@@ -273,7 +279,11 @@ test('a book published by two publishers together is on both their pages, and it
 	const page = await bootBook('Apple Hill', {storage, files: null});
 	assert.match(
 		page.readable(page.els.results.innerHTML),
-		/<dt>Publishers<\/dt><dd><a href="publisher\.html#p=[^"]+">Gull Audio<\/a>, <a href="publisher\.html#p=[^"]+">Tern &amp; Pike Press<\/a><\/dd>/,
+		/<dt>Published by<\/dt><dd><a href="publisher\.html#p=[^"]+">Gull Audio<\/a>, <a href="publisher\.html#p=[^"]+">Tern &amp; Pike Press<\/a><\/dd>/,
+	);
+	assert.match(
+		page.readable(page.els.results.innerHTML),
+		/<td data-label="Published by"><a href="publisher\.html#p=[^"]+">Gull Audio<\/a>, <a href="publisher\.html#p=[^"]+">Tern &amp; Pike Press<\/a><\/td>/,
 	);
 	const edit = await bootEditBook('Apple Hill', {storage, files: null});
 	assert.equal(edit.els.b0e0_p.value, 'Gull Audio, Tern & Pike Press');
@@ -284,11 +294,14 @@ test('a book published by two publishers together is on both their pages, and it
 });
 test('the narrators on a book card, and the publishers in its details, link to their pages', async () => {
 	const {els, readable, storage} = await boot({page: 'books.html'});
-	assert.match(readable(els.results.innerHTML), /narr\. <a href="narrator\.html#n=Ingrid\+Voss">Ingrid Voss<\/a>/);
+	assert.match(
+		readable(els.results.innerHTML),
+		/, narrated by <a href="narrator\.html#n=Ingrid\+Voss">Ingrid Voss<\/a>/,
+	);
 	const book = await bootBook('The Copper Graft', {storage});
 	assert.match(
 		book.readable(book.els.results.innerHTML),
-		/<dt>Publisher<\/dt><dd><a href="publisher\.html#p=Kestrel\+Row\+Audio">Kestrel Row Audio<\/a><\/dd>/,
+		/<dt>Published by<\/dt><dd><a href="publisher\.html#p=Kestrel\+Row\+Audio">Kestrel Row Audio<\/a><\/dd>/,
 	);
 });
 test("author info can be added, edited and removed on the author's page, and links are checked", async () => {
@@ -300,7 +313,7 @@ test("author info can be added, edited and removed on the author's page, and lin
 	assert.match(els.creditBody.innerHTML, /^<p class="hint">No bio or links yet/);
 	assert.match(
 		els.creditBody.innerHTML,
-		/<\/ul><\/div><div class="page-actions"><button type="button" class="aedit">Edit<\/button><a class="sedit" href="edit\.html#author=id-\d+">Edit their books<\/a><\/div>$/,
+		/<\/div><\/div><\/div><\/div><div class="page-actions"><button type="button" class="aedit">Edit<\/button><a class="sedit" href="edit\.html#author=id-\d+">Edit their books<\/a><\/div>$/,
 	);
 	editClick();
 	assert.ok(els.creditForm.classList.contains('open'));
@@ -709,6 +722,30 @@ test('a browser that prefers British English sees "catalogue"; any other sees "c
 	assert.match(us.ctx.document.title, /Audiobook Catalog$/);
 	assert.match(us.ctx.document.body.innerHTML, /<span class="brandName">Audiobook Catalog<\/span>/);
 });
+test("dates listened are written in words in the browser's language, as much of them as is kept", async () => {
+	const books = JSON.stringify([
+		{t: 'Fenwater', a: ['Ann Vale'], r: ['2022', '2023-06-02', '2024-02'], e: [{len: 125}]},
+		{t: 'Gull Light', a: ['Ann Vale'], cr: {since: '2026-11-18', at: 600}, e: [{len: 125}]},
+	]);
+	const us = await boot({page: 'books.html', files: {'books.json': books}});
+	assert.match(us.els.results.innerHTML, /<div class="read">Listened 2022, June 2, 2023, and February 2024<\/div>/);
+	assert.match(
+		us.els.results.innerHTML,
+		/<div class="reading">Listening now since November 18, 2026, at 0:10:00 \(8%\)<\/div>/,
+	);
+	const uk = await boot({page: 'books.html', files: {'books.json': books}, languages: ['en-GB']});
+	assert.match(uk.els.results.innerHTML, /<div class="read">Listened 2022, 2 June 2023 and February 2024<\/div>/);
+	const sv = await boot({page: 'books.html', files: {'books.json': books}, languages: ['sv-SE']});
+	assert.match(sv.els.results.innerHTML, /<div class="read">Listened 2022, 2 juni 2023 och februari 2024<\/div>/);
+	// a book's page: its timeline newest first, and the facts
+	const page = await bootBook('Fenwater', {files: {'books.json': books}});
+	assert.match(
+		page.els.results.innerHTML,
+		/<ol class="hist"><li><b>February 2024<\/b><\/li><li><b>June 2, 2023<\/b><\/li><li><b>2022<\/b><\/li><\/ol>/,
+	);
+	assert.match(page.els.results.innerHTML, /<div><dt>Last Feb 2024<\/dt><dd>3 times<\/dd><\/div>/);
+	assert.match(page.els.results.innerHTML, /<div><dt>Length<\/dt><dd>2 h 5 m<\/dd><\/div>/);
+});
 test('the Edit and credit pages respell their notes and confirmations, but never the names in them', async () => {
 	const books = JSON.stringify([
 		{t: 'Catalog One', a: ['Catalog Vale'], s: 'Catalog Saga', sn: '1', e: [{n: ['Catalog Reed']}]},
@@ -797,15 +834,20 @@ async function movedIn(files: any, options = {}) {
 	return boot({storage, files: null, ...options});
 }
 test('the series overview reads no book, and a series page only the books of that series', async () => {
-	const {ctx, get, database} = await movedIn({'books.json': SAGAS});
+	const {ctx, get, database, storage} = await movedIn({'books.json': SAGAS});
 	await idle();
 	assert.match(ctx.document.getElementById('results').innerHTML, /Gull Isle/);
 	assert.equal(database.reads('books'), 0, 'the overview is drawn from the series records');
 	assert.equal(get('CATALOG.books.length'), 0);
-	ctx.openSeries(seriesIdOf(get, 'Gull Isle'));
+	const series = await boot({
+		page: 'series.html',
+		hash: `#series=${seriesIdOf(get, 'Gull Isle')}`,
+		storage,
+		files: null,
+	});
 	await idle();
 	assert.equal(database.reads('books'), 3);
-	assert.deepEqual(get('CATALOG.books.map(b => b.title)'), ['Gull 1', 'Gull 2', 'Gull 3']);
+	assert.deepEqual(series.get('CATALOG.books.map(b => b.title)'), ['Gull 1', 'Gull 2', 'Gull 3']);
 });
 test('links to authors, narrators and publishers carry the id they are stored under, from pages that hold no book', async () => {
 	const books = JSON.stringify([
@@ -1126,8 +1168,8 @@ test("the Edit series page edits each book's fields and editions in place, and s
 	assert.equal(els.changeCount.textContent, 'No changes yet');
 	// Save goes back to the series' page, which says what was saved, once
 	const seriesId = get('EDITING.id');
-	assert.equal(edit.ctx.location.assigned, 'index.html#series=' + seriesId);
-	const series = await boot({storage, files: null, session, hash: '#series=' + seriesId});
+	assert.equal(edit.ctx.location.assigned, 'series.html#series=' + seriesId);
+	const series = await boot({page: 'series.html', storage, files: null, session, hash: '#series=' + seriesId});
 	assert.match(series.els.ioStatus.textContent, /^Saved 2 books, kept 1 edition id out of imports\./);
 	assert.equal(session.has('audiobook-catalog-status'), false);
 	const saved = await kept(storage);
@@ -1165,7 +1207,10 @@ test("the Edit page opens every book's card for one or two books, and with more 
 	const {els} = await bootEdit('The Lantern Coast');
 	const opened = () => [0, 1, 2, 3].map(i => isOpen(els, `book-${i}`));
 	assert.deepEqual(opened(), [false, false, false, false]);
-	assert.match(els['book-2'].querySelector('summary')!.textContent, /^3 · The Drowned Chart/);
+	// (after its drawn cover, which screen readers pass over)
+	const summary = els['book-2'].querySelector('summary')!;
+	assert.equal(summary.children[0].getAttribute('aria-hidden'), 'true');
+	assert.match(summary.textContent.slice(summary.children[0].textContent.length), /^3 · The Drowned Chart/);
 	assert.equal(els.openCloseBtns.hidden, false);
 	els.openAllBtn.listeners.click[0]();
 	assert.deepEqual(opened(), [true, true, true, true]);
@@ -1215,11 +1260,11 @@ test("links: a book's and an edition's, typed on its Edit page (a catalog's page
 	const {els, readable, storage} = await bootBook('The Lantern Keeper', {files: {'books.json': mine}});
 	assert.match(
 		readable(els.results.innerHTML),
-		/<dt>Link<\/dt><dd><a class="weblink" href="https:\/\/ann-vale\.example\/lantern-keeper" target="_blank" rel="noopener">ann-vale\.example ↗<\/a><\/dd>/,
+		/<section class="bookLinks"><h2 class="sectionHead">Links<\/h2><p class="weblinks"><a class="weblink" href="https:\/\/ann-vale\.example\/lantern-keeper" target="_blank" rel="noopener">ann-vale\.example ↗<\/a><\/p><\/section>/,
 	);
 	assert.match(
 		readable(els.results.innerHTML),
-		/<h3>Edition<\/h3><dl class="details"><dt>ASIN<\/dt><dd>[^]*?<\/dd><dt>Link<\/dt><dd><a class="weblink" href="https:\/\/gullwing\.example\/lantern-keeper" target="_blank" rel="noopener">gullwing\.example ↗<\/a><\/dd><\/dl>/,
+		/<b>Edition<\/b><small><a class="weblink" href="https:\/\/gullwing\.example\/lantern-keeper" target="_blank" rel="noopener">gullwing\.example ↗<\/a><\/small><\/th>/,
 	);
 
 	const edit = await bootEditBook('The Lantern Keeper', {storage});
@@ -1262,7 +1307,7 @@ test("links: a book's and an edition's, typed on its Edit page (a catalog's page
 	const shown = await bootBook('The Lantern Keeper', {storage});
 	assert.match(
 		shown.readable(shown.els.results.innerHTML),
-		/<dt>Links<\/dt><dd><a class="weblink" href="https:\/\/ann-vale\.example\/lantern-keeper"[^>]*>ann-vale\.example ↗<\/a> <a class="weblink" href="https:\/\/www\.gullwing\.example\/lanterns"[^>]*>gullwing\.example ↗<\/a><\/dd>/,
+		/<p class="weblinks"><a class="weblink" href="https:\/\/ann-vale\.example\/lantern-keeper"[^>]*>ann-vale\.example ↗<\/a> <a class="weblink" href="https:\/\/www\.gullwing\.example\/lanterns"[^>]*>gullwing\.example ↗<\/a><\/p>/,
 	);
 	// a book's card in a list leaves them out
 	const list = await boot({page: 'books.html', storage});
@@ -1306,10 +1351,15 @@ test("links: a series', a book's and an edition's, edited on the Edit series pag
 		{ext: {goodreads: '4242'}, desc: 'UK edition', links: ['https://gullwing.example/lanterns/1/uk']},
 	]);
 	// the series' page shows them after its catalog links
-	const series = await boot({storage, hash: edit.ctx.location.assigned.slice('index.html'.length)});
+	assert.match(edit.ctx.location.assigned, /^series\.html#/);
+	const series = await boot({
+		page: 'series.html',
+		storage,
+		hash: edit.ctx.location.assigned.slice('series.html'.length),
+	});
 	await idle();
 	assert.match(
-		series.els.results.innerHTML,
+		series.els.seriesLinks.innerHTML,
 		/Goodreads ↗<\/a> <a class="authorlink" href="https:\/\/gullwing\.example\/lanterns" target="_blank" rel="noopener">gullwing\.example ↗<\/a>/,
 	);
 });
@@ -1642,11 +1692,11 @@ test("a place's page shows what it is within, who made it, the places within it 
 	);
 	assert.match(
 		html,
-		/Set here <span class="n">1 book<\/span><\/p><ul class="author-books"><li><a href="book\.html#book=Salt\+and\+Ember">/,
+		/Set here <span class="n">1 book<\/span><\/p><div class="cards"><div class="book" data-id="[^"]+"><a class="coverLink" href="book\.html#book=Salt\+and\+Ember"/,
 	);
 	assert.match(
 		html,
-		/<a href="#place=Port\+Wren">Port Wren<\/a> <span class="n">1 book<\/span><\/p><ul class="author-books"><li><a href="book\.html#book=The\+Tidewright">/,
+		/<a href="#place=Port\+Wren">Port Wren<\/a> <span class="n">1 book<\/span><\/p><div class="cards"><div class="book" data-id="[^"]+"><a class="coverLink" href="book\.html#book=The\+Tidewright"/,
 	);
 	assert.match(html, /<a class="sedit" href="#new=id-\d+">\+ Add a place within it<\/a>/);
 
@@ -1749,7 +1799,7 @@ test("a book's page lists its places with what each is within, and the Edit page
 	await idle();
 	assert.match(
 		book.readable(book.els.results.innerHTML),
-		/<dt>Place<\/dt><dd><a href="place\.html#place=Port\+Wren">Port Wren<\/a> <span class="within">\(Gull Coast, Emberlands\)<\/span><\/dd>/,
+		/<dt>Set in<\/dt><dd><a href="place\.html#place=Port\+Wren">Port Wren<\/a> <span class="within">\(Gull Coast, Emberlands\)<\/span><\/dd>/,
 	);
 	const edit = await boot({
 		page: 'edit.html',
@@ -1838,7 +1888,7 @@ test('Search finds books, series, people and places by part of their name, and a
 		'The Brass Orchard | The Orchard Cycle, book 1',
 	]);
 	assert.deepEqual(orchard.slice(3), ['# Series', 'The Orchard Cycle | Wendell Ashcombe, 4 books']);
-	assert.match(readable(els.searchResults.innerHTML), /href="index\.html#series=The\+Orchard\+Cycle"/);
+	assert.match(readable(els.searchResults.innerHTML), /href="series\.html#series=The\+Orchard\+Cycle"/);
 	assert.match(els.searchResults.innerHTML, /The Brass <mark>Orchard<\/mark>/);
 	// what no title holds: the books its search finds it in (a narrator, an ISBN), by title
 	await type('tobias');

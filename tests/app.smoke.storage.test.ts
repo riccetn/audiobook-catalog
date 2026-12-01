@@ -21,6 +21,7 @@ import {
 	bootBook,
 	bootEdit,
 	bootEditBook,
+	bootSeries,
 	databaseOf,
 	demoBooks,
 	idle,
@@ -411,7 +412,7 @@ test('a date listened written as a plain string loads, renders, and round-trips 
 		{t: 'Odd', a: ['Ann Vale'], r: 5},
 	]);
 	const {els} = await boot({page: 'books.html', files: {'books.json': mine}});
-	assert.match(els.results.innerHTML, /Listened 2024-03-15/);
+	assert.match(els.results.innerHTML, /Listened March 15, 2024/);
 	assert.match(els.readFilter.innerHTML, /Listened in 2024/);
 
 	const backup = JSON.stringify({books: [{t: 'From Backup', a: ['Ann Vale'], r: '2023-01-05'}], seriesInfo: {}});
@@ -424,7 +425,7 @@ test('a date listened written as a plain string loads, renders, and round-trips 
 	await imp.saved();
 	// back on the books page
 	const back = await boot({page: 'books.html', files: {'books.json': mine}, storage});
-	assert.match(back.els.results.innerHTML, /Listened 2023-01-05/);
+	assert.match(back.els.results.innerHTML, /Listened January 5, 2023/);
 });
 test('a Goodreads import fills in dates listened on books that have none', async () => {
 	const mine = JSON.stringify([{t: 'Old Favorite', a: ['Ann Vale'], e: [{ext: {'audible.com': 'B1'}}]}]);
@@ -961,7 +962,7 @@ test("Remove book on a book's Edit page asks once more, then removes it and open
 	assert.deepEqual((await kept(storage)).excluded, ['BGONE2', 'Gone | Ann Vale']);
 	// a book in a series: its series' page, which stays
 	const fern = await removeBook('Fern 1', {storage});
-	assert.equal(fern.ctx.location.assigned, `index.html#series=${seriesIdOf(fern.get, 'Fern Saga')}`);
+	assert.equal(fern.ctx.location.assigned, `series.html#series=${seriesIdOf(fern.get, 'Fern Saga')}`);
 	// changes not saved yet are dropped, and it says so
 	const keep = await bootEditBook('Keep', {storage});
 	typeIn(keep.els, 'b0_g', 'Cozy');
@@ -977,9 +978,18 @@ test("Listened today on a book's details adds today to its dates listened, and U
 	assert.deepEqual(get(`CATALOG.book(${JSON.stringify(id)}).read`), ['2023-06-02', '2025-11-20', today].sort());
 	assert.ok((await kept(storage)).books.find((b: any) => b.t === 'The Salt Road').r.includes(today));
 	assert.doesNotMatch(els.results.innerHTML, /readToday/, 'listened to today already');
+	// at the top of its timeline, in words, and counted in its facts
+	const words = get('dateText(Text.today())');
 	assert.match(
 		els.results.innerHTML,
-		/<dd>2023-06-02, 2025-11-20, \d{4}-\d\d-\d\d <button type="button" class="startReading">/,
+		new RegExp(
+			`<ol class="hist"><li><b>${words}</b></li><li><b>November 20, 2025</b></li><li><b>June 2, 2023</b></li></ol>`,
+		),
+	);
+	assert.match(els.results.innerHTML, /<dd>3 times<\/dd>/);
+	assert.match(
+		els.results.innerHTML,
+		/<div class="sleeveActions"><button type="button" class="btn accent startReading">/,
 	);
 	assert.equal(els.ioStatus.textContent, 'Listened to The Salt Road today. Undo');
 	els.ioStatus.querySelector('.undo')!.dispatch('click');
@@ -988,7 +998,7 @@ test("Listened today on a book's details adds today to its dates listened, and U
 		'2023-06-02',
 		'2025-11-20',
 	]);
-	assert.match(els.results.innerHTML, /class="readToday">\+ Listened today</);
+	assert.match(els.results.innerHTML, /class="btn readToday">\+ Listened today</);
 });
 test("+ Start listening on a book's details keeps where you are in it, until you finish it today or stop", async () => {
 	const {els, get, storage} = await bootBook('The Salt Road');
@@ -1000,7 +1010,18 @@ test("+ Start listening on a book's details keeps where you are in it, until you
 	assert.deepEqual((await stored()).cr, {since: today});
 	assert.equal(els.ioStatus.textContent, 'Listening to The Salt Road now. Undo');
 	assert.doesNotMatch(els.results.innerHTML, /startReading/, 'listening already');
-	assert.match(els.results.innerHTML, new RegExp(`<p class="readingText">Listening now since ${today}</p>`));
+	// the on-air card, since today, after the book's actions and before its liner notes; its timeline starts now
+	const since = get('dateText(Text.today())');
+	assert.match(
+		els.results.innerHTML,
+		new RegExp(
+			`</div></div></div><section class="readingNow"><p class="readingText"><span class="live" aria-hidden="true"></span>Listening now, since ${since}</p><div class="readingControls">`,
+		),
+	);
+	assert.match(
+		els.results.innerHTML,
+		new RegExp(`<ol class="hist"><li class="now"><b>Listening now</b><small>Since ${since}</small></li>`),
+	);
 
 	// the place you have come to, and how far that is by its one edition's length (10h 42m)
 	els.readingAt.value = '3:12:45';
@@ -1008,7 +1029,17 @@ test("+ Start listening on a book's details keeps where you are in it, until you
 	await idle();
 	assert.deepEqual((await stored()).cr, {since: today, at: 11565});
 	assert.equal(els.ioStatus.textContent, 'At 3:12:45 in The Salt Road. Undo');
-	assert.match(els.results.innerHTML, new RegExp(`Listening now since ${today}, at 3:12:45 \\(30%\\)</p>`));
+	// how far that is, on a bar, with the place and the book's length
+	assert.match(
+		els.results.innerHTML,
+		/<div class="scrub" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="30" aria-label="How far you are"><span style="width: 30%"><\/span><\/div><p class="times"><span>3:12:45<\/span><span>30%<\/span><span>10:42:00<\/span><\/p>/,
+	);
+	// a book's card says so too, where it is listed
+	const list = await boot({page: 'books.html', storage, files: null});
+	assert.match(
+		list.els.results.innerHTML,
+		new RegExp(`<div class="reading">Listening now since ${since}, at 3:12:45 \\(30%\\)</div>`),
+	);
 	assert.equal(els.readingAt.value, '3:12:45');
 	els.readingAt.value = 'half way';
 	els.readingSave.dispatch('click');
@@ -1034,7 +1065,7 @@ test("+ Start listening on a book's details keeps where you are in it, until you
 	book = await stored();
 	assert.deepEqual([book.r, book.cr], [['2023-06-02', '2025-11-20'], undefined]);
 	assert.equal(els.ioStatus.textContent, 'Stopped listening to The Salt Road. Undo');
-	assert.match(els.results.innerHTML, /class="startReading">\+ Start listening</);
+	assert.match(els.results.innerHTML, /class="btn accent startReading">\+ Start listening</);
 });
 test('removing a book excludes it from imports, and Export / Import carry the exclusions', async () => {
 	const mine = JSON.stringify([
@@ -1179,18 +1210,35 @@ test('series show which books are missing, and can be filtered to those; one wit
 	assert.equal((els.results.innerHTML.match(/class="srow-title"/g) || []).length, gaps.length); // no Standalone row either
 	assert.equal(els.resultCount.textContent, `${gaps.length} series shown`);
 
-	const {ctx: ctx2, els: els2, get: get2} = await boot();
-	ctx2.openSeries(seriesIdOf(get2, gaps[0]));
-	await idle();
-	assert.match(els2.results.innerHTML, /class="series-note">[^<]*missing #/);
+	// a series' page lists each number it lacks as a row of its own, the first with the series' note
+	const page = await bootSeries(gaps[0], {storage});
+	const missing = whole.get(`CATALOG.missing(${JSON.stringify(gaps[0])})`);
+	assert.deepEqual(
+		[...page.els.results.innerHTML.matchAll(/<li class="track gap"><span class="trackNum">(\d+)<\/span>/g)].map(m =>
+			Number(m[1]),
+		),
+		missing,
+	);
+	assert.match(
+		page.els.results.innerHTML,
+		new RegExp(
+			`<li class="track gap"><span class="trackNum">${missing[0]}</span><span class="coverSlot" aria-hidden="true"></span><div class="trackInfo"><span class="trackTitle">Book ${missing[0]}</span><span class="trackMeta">Not in your catalog</span><span class="trackMeta trackNote">${info[gaps[0]].note.replace(/[()]/g, '\\$&')}</span></div><span class="trackMark"></span></li>`,
+		),
+	);
+	assert.equal(page.els.seriesNote.hidden, true, 'the note is said once, with the missing books');
 
 	// a series without a note shows none, never "undefined"
 	const mine = JSON.stringify([{t: 'Gull Song', a: ['Ann Vale'], s: 'Gull Isle', sn: '1', e: [{n: ['Cy Hale']}]}]);
-	const noNote = await boot({
-		files: {'books.json': mine, 'series-info.json': JSON.stringify({'Gull Isle': {total: 5, status: 'ongoing'}})},
-	});
+	const files = {
+		'books.json': mine,
+		'series-info.json': JSON.stringify({'Gull Isle': {total: 5, status: 'ongoing'}}),
+	};
+	const noNote = await boot({files});
 	assert.match(noNote.els.results.innerHTML, /missing #/);
 	assert.doesNotMatch(noNote.els.results.innerHTML, /undefined/);
+	const gull = await bootSeries('Gull Isle', {storage: noNote.storage, files});
+	assert.equal(gull.els.results.querySelectorAll('.track.gap').length, 4);
+	assert.doesNotMatch(gull.els.results.innerHTML, /trackNote|undefined/);
 });
 test('a series and a book keep their ids in external catalogs, typed as an id or pasted as an address', async () => {
 	const edit = await bootEdit('The Lantern Coast');
@@ -1213,9 +1261,9 @@ test('a series and a book keep their ids in external catalogs, typed as an id or
 		'audible.com': 'B0LANTERN1',
 		hardcover: 'the-lantern-coast-sample',
 	});
-	const series = await boot({storage, hash: '#series=The+Lantern+Coast'});
+	const series = await bootSeries('The Lantern Coast', {storage});
 	assert.match(
-		series.els.results.innerHTML,
+		series.els.seriesLinks.innerHTML,
 		/<a class="authorlink" href="https:\/\/www\.audible\.com\/series\/B0LANTERN1" target="_blank" rel="noopener">Audible ↗<\/a>/,
 	);
 	// something that is neither is refused
@@ -1239,7 +1287,7 @@ test('a series and a book keep their ids in external catalogs, typed as an id or
 	const book = await bootBook(SALT_ROAD, {storage});
 	assert.match(
 		book.els.results.innerHTML,
-		/<dt>Goodreads book<\/dt><dd><a href="https:\/\/www\.goodreads\.com\/work\/editions\/990001" target="_blank" rel="noopener">990001<\/a><\/dd>/,
+		/<a class="cat" href="https:\/\/www\.goodreads\.com\/work\/editions\/990001" target="_blank" rel="noopener"><span class="catIcon cat-goodreads" [^>]*><\/span><span><b>Goodreads book<\/b> 990001<\/span><\/a>/,
 	);
 });
 test("an address pasted into a series', person's or book's id field becomes the id when the field is left", async () => {
@@ -1292,12 +1340,11 @@ test("an address pasted into a series', person's or book's id field becomes the 
 	);
 });
 test('a series is edited on its Edit series page, and removed from its books', async () => {
-	const {ctx, els, get, storage, follow} = await boot();
 	const info = JSON.parse(DEMO_INFO);
 	const [name] = Object.keys(info);
-	assert.equal(els.seriesEdit.hidden, true, 'not in the overview');
-	ctx.openSeries(seriesIdOf(get, name));
-	await idle();
+	const storage = new Map<string, string>();
+	assert.equal((await boot({storage})).els.seriesEdit, undefined, 'not in the overview');
+	const {els, get, follow} = await bootSeries(name, {storage});
 	const id = seriesIdOf(get, name);
 	assert.equal(els.seriesEdit.hidden, false, 'at the top of the page of the series, beside + Add a book');
 	assert.equal(els.seriesEdit.getAttribute('href'), `edit.html#series=${id}`);
@@ -1359,7 +1406,7 @@ test('a series is edited on its Edit series page, and removed from its books', a
 	edit.els.discardBtn.listeners.click[0]();
 	await idle();
 	assert.equal(edit.els.sf_total.value, '7');
-	assert.equal(edit.ctx.location.assigned, 'index.html#series=' + id);
+	assert.equal(edit.ctx.location.assigned, 'series.html#series=' + id);
 
 	// a series with nothing kept about it gets it ("many" is allowed)
 	const bare = demoBooks.map(b => b.s).find(s => s && !(s in info));
@@ -1444,18 +1491,19 @@ test('a series kept by an id alone shows no total or status', async () => {
 		{t: 'Fern 2', a: ['Bo Reed'], s: 'Fern Saga', sn: '2'},
 	]);
 	const files = {'books.json': books, 'series-info.json': JSON.stringify({'Fern Saga': {ext: {goodreads: '90009'}}})};
-	const {ctx, els, get, storage} = await boot({files});
+	const {els, storage} = await boot({files});
 	assert.match(els.results.innerHTML, /Fern Saga<\/a> <span class="srow-owned">2 owned<\/span>/);
-	ctx.openSeries(seriesIdOf(get, 'Fern Saga'));
-	await idle();
-	assert.match(els.results.innerHTML, /<span class="n">[^<]*<\/span> <a [^>]*goodreads/);
+	const series = await bootSeries('Fern Saga', {storage, files: null});
+	assert.equal(series.els.subtitle.textContent, '2 books');
+	assert.match(series.els.seriesLinks.innerHTML, /<a [^>]*goodreads[^>]*>Goodreads ↗<\/a>/);
+	assert.equal(series.els.results.querySelectorAll('.track.gap').length, 0, 'no number known missing');
 	const author = await boot({page: 'author.html', hash: '#a=Bo+Reed', storage, files: null});
 	assert.match(
 		author.readable(author.els.creditBody.innerHTML),
 		/Fern Saga<\/a> <span class="n">2 owned<\/span><\/p>/,
 	);
-	for (const html of [els.results.innerHTML, author.els.creditBody.innerHTML])
-		assert.doesNotMatch(html, /undefined|released total|owned of|class="status/);
+	for (const html of [series.els.main.innerHTML, author.els.creditBody.innerHTML])
+		assert.doesNotMatch(html, /undefined|released|owned of|ongoing|complete|class="status/);
 });
 test('a series no book is in any more stays, and can be removed', async () => {
 	const books = JSON.stringify([
@@ -1467,12 +1515,13 @@ test('a series no book is in any more stays, and can be removed', async () => {
 	await removeBook('Fern 1', {storage, files: null});
 	const home = await boot({storage, files: null});
 	assert.match(home.els.results.innerHTML, /Fern Saga<\/a> <span class="srow-owned">no books yet<\/span>/);
-	home.ctx.openSeries(id);
+	const page = await boot({page: 'series.html', hash: `#series=${id}`, storage, files: null});
 	await idle();
-	assert.match(home.els.results.innerHTML, /No books in Fern Saga yet\.<\/p>$/);
-	assert.equal(home.els.subtitle.textContent, 'No books yet');
-	assert.equal(home.els.seriesEdit.hidden, false, 'it can still be edited, or removed');
-	assert.equal(home.els.seriesEdit.getAttribute('href'), `edit.html#series=${id}`);
+	assert.match(page.els.results.innerHTML, /No books in Fern Saga yet\.<\/p>$/);
+	assert.equal(page.els.subtitle.textContent, 'No books yet');
+	assert.equal(page.els.seriesFan.className, 'fan fan-0', 'no covers to fan out');
+	assert.equal(page.els.seriesEdit.hidden, false, 'it can still be edited, or removed');
+	assert.equal(page.els.seriesEdit.getAttribute('href'), `edit.html#series=${id}`);
 	const edit = await bootEdit('Fern Saga', {storage, files: null});
 	assert.equal(edit.get('DRAFTS.length'), 0);
 	edit.els.seriesRemoveBtn.listeners.click[0]();
@@ -1648,10 +1697,15 @@ test('Merge on a book finds the other book and opens the two on the duplicates p
 	const files = {'books.json': mine};
 	const home = await bootBook('The Ledger', {files});
 	const at = [0, 1, 2].map(i => bookIdAt(home.get, i));
-	home.ctx.toggleMergeSearch(at[2]);
+	// More holds Merge, which opens the search, More staying open
 	assert.match(
 		home.els.results.innerHTML,
-		/class="merge" aria-expanded="true">Merge<\/button><\/div><div class="mergeSearch"><label for="mergeQuery">Find the book to merge it with<\/label><input type="search" id="mergeQuery"/,
+		/<details class="moreMenu"><summary class="btn ghost"><span class="icon i-more" aria-hidden="true"><\/span>More<\/summary><div class="menu"><button type="button" class="merge" aria-expanded="false">Merge with another book<\/button>/,
+	);
+	home.els.results.querySelector('.merge')!.dispatch('click');
+	assert.match(
+		home.els.results.innerHTML,
+		/<details class="moreMenu" open=""><summary [^>]*>.*<\/summary><div class="menu"><button type="button" class="merge" aria-expanded="true">Merge with another book<\/button><\/div><\/details><\/div><div class="mergeSearch"><label for="mergeQuery">Find the book to merge it with<\/label><input type="search" id="mergeQuery"/,
 	);
 	// the book itself is not offered
 	await home.ctx.findMergeBooks(at[2], 'ledger');

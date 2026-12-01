@@ -42,9 +42,11 @@ page on Open Library, Wikidata or Hardcover, or its ISBN.
   **More** holds the rest). **Search** (`/` or Ctrl K) finds a book, series, person or place from any page; the
   sidebar's foot says how old your last backup is and switches between the system's theme, light and dark
   ([Everyday workflows](docs/workflows.md)).
-- _Series_ lists every series and opens each one's books (and edits or removes it, and says where you are with it: listening now,
-  waiting for the next book, paused, ...); _Books_ lists every book, searched,
-  filtered and sorted; a book's title opens its own page, with everything about it and its **Edit** and **Merge**.
+- _Series_ lists every series and opens each one's page: its covers fanned out on a band of its colors, where you are
+  with it (listening now, waiting for the next book, paused, ...), **Edit**, and its books as a tracklist with the
+  numbers you lack in their place; _Books_ lists every book, searched, filtered and sorted; a book's title opens its
+  own page, laid out like a record's sleeve, with everything about it and its **Edit** and **Merge**. Every book has a
+  cover drawn in its series' colors, and the cover another catalog has, when it has one.
   _Import & export_ imports CSVs, runs Hardcover and AudiobookDB, checks the catalog, makes backups and merges them; _Duplicates_
   merges books entered twice; _Stats_ shows how complete the catalog is (what lacks an external id, a length, a release date, ...).
 - _Authors_ gives each author a page with a short bio, links to their website and their Audible, Goodreads
@@ -84,8 +86,8 @@ page on Open Library, Wikidata or Hardcover, or its ISBN.
 This repository is meant to be public, and your catalog never enters it: it lives in your browser.
 
 - The demo data in `sample/` (used by the tests) and every example in the tests and docs are invented.
-- Book covers are loaded from Amazon and Open Library by the books' ASINs and ISBNs; untick _Covers_ to
-  ask neither.
+- Book covers are loaded from Amazon and Open Library by the books' ASINs and ISBNs; untick _Covers from other
+  catalogs_ to ask neither (every book keeps its drawn cover).
 - **Nothing backs up your catalog but you.** Clearing the site's data in the browser deletes it, so keep
   the backups you **Export** somewhere safe.
 

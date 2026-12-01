@@ -1,6 +1,7 @@
-// A book's page (book.html#book=<id>): everything about the book, its + Listened today, + Start listening and where
-// you are in it while you listen to it, and its Edit (the Edit
-// page, edit.html#book=<id>) and Merge. Adding a book is the Edit page's too (edit.html#add), where an address
+// A book's page (book.html#book=<id>): everything about the book, laid out as a record's sleeve (its cover, title
+// and facts; its credits, when you listened to it and where it is elsewhere as liner notes; its editions as a
+// table), its + Listened today, + Start listening and where you are in it while you listen to it, and its Edit (the
+// Edit page, edit.html#book=<id>) and, under More, Merge. Adding a book is the Edit page's too (edit.html#add), where an address
 // from before (book.html#add) goes. The covers and links are book-list.ts's; loading and saving live in store.ts.
 import {Text} from './modules/text.js';
 import {Edition} from './modules/edition.js';
@@ -25,17 +26,20 @@ import {
 	hashOf,
 	setAddress,
 } from './store.js';
-import {showIoStatus, byId, fieldById, spell, spellParts, buildElement, fillElement, joined} from './dom.js';
-import {webLinks} from './id-fields.js';
+import {showIoStatus, byId, fieldById, spell, spellParts, buildElement, fillElement, joined, dateText} from './dom.js';
+import {webLinks, catalogIcon} from './id-fields.js';
 import type {Child} from './dom.js';
 import {
 	authorLinks,
 	nameLinks,
 	narratorLinks,
-	bookNarrators,
 	coverImage,
 	alsoPublishedAs,
-	readingText,
+	seriesLine,
+	seriesOrder,
+	bookCard,
+	bookMinutes,
+	lengthText,
 } from './book-list.js';
 
 // Books and series are known by the ids they are stored under, so a book retitled (here or in another tab)
@@ -185,33 +189,25 @@ const idLink: (catalog: string, kind: 'book' | 'edition', id: string) => Child =
 	return url ? buildElement('a', {href: url, target: '_blank', rel: 'noopener'}, id) : id;
 };
 
+/** An icon of the UI's (public/icons/ui/), beside a button's words. */
+const icon = (name: string): HTMLElement => buildElement('span', {class: `icon i-${name}`, 'aria-hidden': 'true'});
+
 /**
- * An edition's parts as a details list's rows (Edition.parts()), with each id several sites share (an ASIN) linking
- * to the book on its site, and its other external ids to the book there; its description heads it instead.
+ * An edition's ids, each on its own: those several sites share (ASINs) after their site, each linking to the book
+ * on its site ("audible.com SAMPLE0001"), its other external ids after their catalog's name, linking there, and
+ * its ISBN (Edition.parts()).
  */
-function editionRows(ed: Edition): [string, Child][] {
-	const siteIds = (family: string) =>
-		joined(
-			ed.siteIds(family).map(([site, id]) => [site + ' ', idLink(site, 'edition', id)]),
-			', ',
-		);
-	return ed
-		.parts()
-		.filter(([k]) => k !== 'desc')
-		.map(([k, label, value]) => [
-			spell(label),
-			k.startsWith('sites:')
-				? siteIds(k.slice(6))
-				: k === 'n'
-					? narratorLinks(ed.narrators)
-					: k === 'p'
-						? nameLinks(ed.publishers, publisherPageHref)
-						: k === 'links'
-							? joined(webLinks(ed.links, 'weblink'), ' ')
-							: k.startsWith('ext:')
-								? idLink(k.slice(4), 'edition', value)
-								: value,
-		]);
+function editionIds(ed: Edition): HTMLElement[] {
+	return ed.parts().flatMap(([k, label, value]) => {
+		if (k.startsWith('sites:'))
+			return ed
+				.siteIds(k.slice(6))
+				.map(([site, id]) => buildElement('span', {class: 'edId'}, site, ' ', idLink(site, 'edition', id)));
+		if (k.startsWith('ext:'))
+			return [buildElement('span', {class: 'edId'}, spell(label), ' ', idLink(k.slice(4), 'edition', value))];
+		if (k === 'isbn') return [buildElement('span', {class: 'edId'}, spell(label), ' ', value)];
+		return [];
+	});
 }
 
 /**
@@ -222,38 +218,66 @@ function detailList(rows: [string, Child | false | undefined][]): HTMLElement {
 		'dl',
 		{class: 'details'},
 		rows
-			.filter(([, value]) => value)
+			.filter(([, value]) => value && (!Array.isArray(value) || value.length))
 			.map(([label, value]) => [buildElement('dt', {}, label), buildElement('dd', {}, value)]),
 	);
 }
 
 /**
- * A book's Edit and Merge, under its details: viewing a book comes first, so they come last. Edit opens the
- * Edit page for the book; Merge opens a search for the other book (mergeSearch).
+ * A part of the book's page under its heading.
+ * @param cls the section's class
+ */
+function section(cls: string, heading: string, ...children: Child[]): HTMLElement {
+	return buildElement('section', {class: cls}, buildElement('h2', {class: 'sectionHead'}, heading), children);
+}
+
+/**
+ * A book's actions under its title: + Start listening (unless you are), + Listened today (unless you have), Edit
+ * (the Edit page for the book), and More, which holds Merge: it opens a search for the other book (mergeSearch).
  * @param id the book's
  */
-function bookActions(id: string): Child[] {
+function bookActions(id: string, b: Book): Child[] {
 	const searching = MERGE_SEARCH?.id === id;
 	return [
 		buildElement(
 			'div',
-			{class: 'book-actions'},
-			buildElement('a', {class: 'edit', href: editPageHref(id, 'book')}, spell('Edit')),
+			{class: 'sleeveActions'},
+			!b.reading &&
+				buildElement(
+					'button',
+					{type: 'button', class: 'btn accent startReading', onclick: () => startReading(id)},
+					spell('+ Start listening'),
+				),
+			!b.read.includes(Text.today()) &&
+				buildElement(
+					'button',
+					{type: 'button', class: 'btn readToday', onclick: () => readToday(id)},
+					spell('+ Listened today'),
+				),
+			buildElement('a', {class: 'btn edit', href: editPageHref(id, 'book')}, icon('edit'), spell('Edit')),
 			buildElement(
-				'button',
-				{
-					type: 'button',
-					class: 'merge',
-					'aria-expanded': String(searching),
-					onclick: () => toggleMergeSearch(id),
-				},
-				spell('Merge'),
+				'details',
+				{class: 'moreMenu', open: searching},
+				buildElement('summary', {class: 'btn ghost'}, icon('more'), spell('More')),
+				buildElement(
+					'div',
+					{class: 'menu'},
+					buildElement(
+						'button',
+						{
+							type: 'button',
+							class: 'merge',
+							'aria-expanded': String(searching),
+							onclick: () => toggleMergeSearch(id),
+						},
+						spell('Merge with another book'),
+					),
+				),
 			),
 		),
 		searching && mergeSearch(id),
 	];
 }
-
 /**
  * Merge's search for the book to merge with: what is typed finds books as the books page's search does, and
  * each found links to the duplicates page with the two (which checks they are still the same books).
@@ -349,13 +373,209 @@ export async function findMergeBooks(id: string, q: string): Promise<void> {
 }
 
 /**
- * Everything about a book, with each edition's parts, and then its Edit and Merge buttons. Its parts are laid
- * out by styles.css: the cover beside the rest, or across the whole card on a phone.
+ * Everything about a book, laid out as a record's sleeve: its cover beside its series and number, title, authors,
+ * genres, a few facts and what to do with it; then where you are in it while you listen to it; its liner notes
+ * (who made it and where it is set, when you listened to it, and where it is elsewhere), its links, a box set's
+ * books, and its editions as a table, a row each.
  */
-function bookDetails(b: Book): HTMLDivElement {
+function bookDetails(b: Book): HTMLElement {
 	const id = b.id as string;
-	const series = b.series && CATALOG.idFor('series', b.series);
-	const editions = b.editions.map((ed, i) => {
+	return buildElement(
+		'article',
+		{class: 'sleeve', 'data-id': id},
+		buildElement(
+			'div',
+			{class: 'sleeveTop'},
+			coverImage(b, 'large', 'sleeveCover'),
+			buildElement(
+				'div',
+				{class: 'sleeveHead'},
+				b.series && buildElement('p', {class: 'kick'}, seriesLine(b)),
+				buildElement('h1', {class: 'bookTitle'}, b.title),
+				alsoPublishedAs(b.alternativeTitles(ed => SHARED.has(ed))),
+				b.authors.length > 0 && buildElement('p', {class: 'byline'}, authorLinks(b.authors)),
+				b.genres.length > 0 &&
+					buildElement(
+						'p',
+						{class: 'genres'},
+						b.genres.map(g => buildElement('span', {class: 'pill'}, g)),
+					),
+				facts(b),
+				bookActions(id, b),
+			),
+		),
+		b.reading && readingNow(id, b),
+		buildElement('div', {class: 'liner'}, credits(b), listened(b), elsewhere(b)),
+		b.links.length > 0 &&
+			section(
+				'bookLinks',
+				spell('Links'),
+				buildElement('p', {class: 'weblinks'}, joined(webLinks(b.links, 'weblink'), ' ')),
+			),
+		boxSetBooks(b),
+		editionsTable(b),
+	);
+}
+
+/**
+ * A few facts about a book, each a large value over its label: its length, how many editions, how often you
+ * listened to it and when last, and the year it was first released; false when none is known.
+ */
+function facts(b: Book): HTMLElement | false {
+	const minutes = bookMinutes(b);
+	const dates = [...b.read].sort();
+	const released = b.editions
+		.map(ed => ed.released)
+		.filter(Boolean)
+		.sort()[0];
+	const items: [string, string][] = [];
+	if (minutes !== null) items.push([spell('Length'), lengthText(minutes)]);
+	if (b.editions.length)
+		items.push([spell(b.editions.length > 1 ? 'Editions' : 'Edition'), String(b.editions.length)]);
+	if (dates.length) {
+		const last = dateText(dates[dates.length - 1], 'short');
+		items.push(
+			dates.length === 1
+				? [spell('Listened {date}', {date: last}), spell('Once')]
+				: [
+						spell('Last {date}', {date: last}),
+						dates.length === 2 ? spell('Twice') : spell('{count} times', {count: dates.length}),
+					],
+		);
+	}
+	if (released) items.push([spell('First released'), (released as string).slice(0, 4)]);
+	return (
+		items.length > 0 &&
+		buildElement(
+			'dl',
+			{class: 'facts'},
+			items.map(([label, value]) =>
+				buildElement('div', {}, buildElement('dt', {}, label), buildElement('dd', {}, value)),
+			),
+		)
+	);
+}
+
+/**
+ * Who made a book, and where its story is set: its authors, every edition's narrators and publishers, and its
+ * places with what each is within.
+ */
+function credits(b: Book): HTMLElement {
+	const narrators = [...new Set(b.editions.flatMap(ed => ed.narrators))];
+	const publishers = [...new Set(b.editions.flatMap(ed => ed.publishers))];
+	const rows: [string, Child | false][] = [
+		[spell('Written by'), b.authors.length > 0 && authorLinks(b.authors)],
+		[spell('Narrated by'), narrators.length > 0 && narratorLinks(narrators)],
+		[spell('Published by'), publishers.length > 0 && nameLinks(publishers, publisherPageHref)],
+		[
+			spell('Set in'),
+			b.places.length > 0 &&
+				joined(
+					b.places.map(name => placeLink(name)),
+					', ',
+				),
+		],
+	];
+	return section(
+		'credits',
+		spell('Credits'),
+		rows.some(([, value]) => value)
+			? detailList(rows)
+			: buildElement('p', {class: 'hint'}, spell('No credits yet: add them with Edit.')),
+	);
+}
+
+/**
+ * When you listened to a book, newest first, as a timeline, with now on top while you listen to it.
+ */
+function listened(b: Book): HTMLElement {
+	const r = b.reading;
+	const items: Child[] = [
+		r &&
+			buildElement(
+				'li',
+				{class: 'now'},
+				buildElement('b', {}, spell('Listening now')),
+				r.since && buildElement('small', {}, spell('Since {date}', {date: dateText(r.since)})),
+			),
+		...[...b.read]
+			.sort()
+			.reverse()
+			.map(date => buildElement('li', {}, buildElement('b', {}, dateText(date)))),
+	];
+	return section(
+		'listened',
+		spell('Listened'),
+		items.some(Boolean)
+			? buildElement('ol', {class: 'hist'}, items)
+			: buildElement('p', {class: 'hint'}, spell('No date listened.')),
+	);
+}
+
+/**
+ * Where a book is in other catalogs: its own ids and its editions' (each once), each a chip with its catalog's
+ * mark (only the mark: viewing a book asks no other site for anything), linking to its page there.
+ */
+function elsewhere(b: Book): HTMLElement | false {
+	const seen: Set<string> = new Set();
+	const chips: HTMLElement[] = [];
+	const chip = (key: string, kind: 'book' | 'edition', id: string) => {
+		if (seen.has(`${kind} ${key} ${id}`)) return;
+		seen.add(`${kind} ${key} ${id}`);
+		const url = ExternalCatalog.url(key, kind, id);
+		const name = ExternalCatalog.name(key);
+		const inner = [
+			catalogIcon(key, false),
+			buildElement(
+				'span',
+				{},
+				buildElement('b', {}, kind === 'book' ? spell('{site} book', {site: name}) : name),
+				' ',
+				id,
+			),
+		];
+		chips.push(
+			url
+				? buildElement('a', {class: 'cat', href: url, target: '_blank', rel: 'noopener'}, inner)
+				: buildElement('span', {class: 'cat'}, inner),
+		);
+	};
+	for (const [key, value] of Object.entries(ExternalCatalog.order(b.external) || {})) chip(key, 'book', value);
+	for (const ed of b.editions) for (const [key, value] of ed.externalList()) chip(key, 'edition', value);
+	return chips.length > 0 && section('elsewhere', spell('Elsewhere'), buildElement('div', {class: 'cats'}, chips));
+}
+
+/**
+ * A box set's books (those its edition is also on), as cards in series order; false for a book that is no box set.
+ */
+function boxSetBooks(b: Book): HTMLElement | false {
+	if (!b.isCollection()) return false;
+	const books = [...new Set(b.editions.flatMap(ed => SHARED.get(ed) || []))]
+		.filter(other => !other.isCollection())
+		.sort(seriesOrder);
+	return (
+		books.length > 0 &&
+		section(
+			'boxSet',
+			spell('In this box set'),
+			buildElement(
+				'div',
+				{class: 'cards'},
+				books.map(other => bookCard(other)),
+			),
+		)
+	);
+}
+
+/**
+ * A book's editions as a table, a row each: its name (its description, else its number), the title it was released
+ * under, the other books it is also on (a box set's) and its links; who narrated and published it, when it was
+ * released, its length, and its ids. On a phone each row is a card of label and value (styles.css).
+ */
+function editionsTable(b: Book): HTMLElement | false {
+	if (!b.editions.length) return false;
+	const head = ['Edition', 'Narrated by', 'Published by', 'Released', 'Length', 'Ids'].map(label => spell(label));
+	const rows = b.editions.map((ed, i) => {
 		const also = (SHARED.get(ed) || []).map(other =>
 			buildElement(
 				'a',
@@ -363,98 +583,52 @@ function bookDetails(b: Book): HTMLDivElement {
 				other.title + (other.number ? ` #${other.number}` : ''),
 			),
 		);
+		const cells: Child[] = [
+			[
+				buildElement(
+					'b',
+					{},
+					ed.description || (b.editions.length > 1 ? spell('Edition {n}', {n: i + 1}) : spell('Edition')),
+				),
+				ed.title && buildElement('small', {}, spellParts('Released as {title}', {title: ed.title})),
+				also.length > 0 &&
+					buildElement('small', {}, spellParts('Also in this edition: {books}', {books: joined(also, ', ')})),
+				ed.links.length > 0 && buildElement('small', {}, joined(webLinks(ed.links, 'weblink'), ' ')),
+			],
+			ed.narrators.length > 0 && narratorLinks(ed.narrators),
+			ed.publishers.length > 0 && nameLinks(ed.publishers, publisherPageHref),
+			ed.released && dateText(ed.released, 'short'),
+			ed.minutes !== undefined && Number.isInteger(ed.minutes) && lengthText(ed.minutes),
+			editionIds(ed),
+		];
 		return buildElement(
-			'div',
-			{class: 'edition'},
-			buildElement(
-				'h3',
-				{},
-				b.editions.length > 1 ? spell('Edition {n}', {n: i + 1}) : spell('Edition'),
-				ed.description && ': ' + ed.description,
+			'tr',
+			{},
+			cells.map((cell, c) =>
+				buildElement(
+					c ? 'td' : 'th',
+					{'data-label': head[c], ...(c ? {class: c === 3 || c === 4 ? 'n' : undefined} : {scope: 'row'})},
+					cell,
+				),
 			),
-			detailList([...editionRows(ed), [spell('Also in this edition'), also.length > 0 && joined(also, ', ')]]),
 		);
 	});
-	return buildElement(
-		'div',
-		{class: 'book book-details', 'data-id': id},
-		buildElement('div', {class: 'num'}, b.number || '•'),
+	return section(
+		'editions',
+		spell(b.editions.length > 1 ? 'Editions' : 'Edition'),
 		buildElement(
-			'div',
-			{class: 'head'},
-			buildElement('h1', {class: 'title'}, b.title),
-			alsoPublishedAs(b.alternativeTitles(ed => SHARED.has(ed))),
+			'table',
+			{class: 'edTable'},
 			buildElement(
-				'div',
-				{class: 'meta'},
-				joined([authorLinks(b.authors), bookNarrators(b)].filter(Boolean), ' — '),
-			),
-		),
-		coverImage(b, 'large'),
-		buildElement(
-			'div',
-			{class: 'info'},
-			detailList([
-				[
-					spell('Series'),
-					series && [
-						buildElement('a', {href: seriesPageHref(series)}, b.series),
-						b.number && ` #${b.number}`,
-					],
-				],
-				[
-					spell('Listened'),
-					joined(
-						[
-							b.read.length > 0 && b.read.join(', '),
-							!b.read.includes(Text.today()) &&
-								buildElement(
-									'button',
-									{type: 'button', class: 'readToday', onclick: () => readToday(id)},
-									spell('+ Listened today'),
-								),
-							!b.reading &&
-								buildElement(
-									'button',
-									{type: 'button', class: 'startReading', onclick: () => startReading(id)},
-									spell('+ Start listening'),
-								),
-						].filter(x => x !== false),
-						' ',
-					),
-				],
-				[
-					spell('Genres'),
-					b.genres.length > 0 &&
-						buildElement(
-							'span',
-							{class: 'genres'},
-							b.genres.map(g => buildElement('span', {class: 'tag'}, g)),
-						),
-				],
-				[
-					spell(b.places.length > 1 ? 'Places' : 'Place'),
-					b.places.length > 0 &&
-						joined(
-							b.places.map(name => placeLink(name)),
-							', ',
-						),
-				],
-				...Object.entries(ExternalCatalog.order(b.external) || {}).map(
-					([key, value]) =>
-						[spell('{site} book', {site: ExternalCatalog.name(key)}), idLink(key, 'book', value)] as [
-							string,
-							Child,
-						],
+				'thead',
+				{},
+				buildElement(
+					'tr',
+					{},
+					head.map(label => buildElement('th', {scope: 'col'}, label)),
 				),
-				[
-					spell(b.links.length > 1 ? 'Links' : 'Link'),
-					b.links.length > 0 && joined(webLinks(b.links, 'weblink'), ' '),
-				],
-			]),
-			b.reading && readingNow(id, b),
-			editions,
-			bookActions(id),
+			),
+			buildElement('tbody', {}, rows),
 		),
 	);
 }
@@ -494,38 +668,78 @@ export function readToday(id: string) {
 }
 
 /**
- * A book you are listening to now, on its details: since when and where you are, a field for the place you have
- * come to, and what to do when you finish it or stop.
+ * A book you are listening to now, on its page, as the on-air card: since when, how far you are (a bar, the place
+ * and the length, when its length is known), a field for the place you have come to, and what to do when you
+ * finish it or stop.
  */
 function readingNow(id: string, b: Book): HTMLElement {
+	const r = b.reading;
 	const at = buildElement('input', {
 		id: 'readingAt',
 		type: 'text',
 		autocomplete: 'off',
 		placeholder: spell('h:mm:ss'),
 	});
-	at.value = b.reading?.at === undefined ? '' : Text.formatTimecode(b.reading.at);
+	at.value = r?.at === undefined ? '' : Text.formatTimecode(r.at);
+	const progress = b.progress();
+	const minutes = bookMinutes(b);
+	const percent = progress === null ? 0 : Math.floor(progress * 100);
+	const place = r?.at === undefined ? '' : Text.formatTimecode(r.at);
 	return buildElement(
-		'div',
+		'section',
 		{class: 'readingNow'},
-		buildElement('p', {class: 'readingText'}, readingText(b)),
+		buildElement(
+			'p',
+			{class: 'readingText'},
+			buildElement('span', {class: 'live', 'aria-hidden': 'true'}),
+			r?.since ? spell('Listening now, since {date}', {date: dateText(r.since)}) : spell('Listening now'),
+		),
+		progress !== null &&
+			minutes !== null && [
+				buildElement(
+					'div',
+					{
+						class: 'scrub',
+						role: 'progressbar',
+						'aria-valuemin': 0,
+						'aria-valuemax': 100,
+						'aria-valuenow': percent,
+						'aria-label': spell('How far you are'),
+					},
+					buildElement('span', {style: `width: ${percent}%`}),
+				),
+				buildElement(
+					'p',
+					{class: 'times'},
+					buildElement('span', {}, place),
+					buildElement('span', {}, spell('{percent}%', {percent})),
+					buildElement('span', {}, Text.formatTimecode(minutes * 60)),
+				),
+			],
+		progress === null && place && buildElement('p', {class: 'times'}, spell('At {at}', {at: place})),
 		buildElement(
 			'div',
 			{class: 'readingControls'},
 			buildElement('label', {for: 'readingAt'}, spell('Place in the book'), ' ', at),
 			buildElement(
 				'button',
-				{type: 'button', id: 'readingSave', class: 'readingButton', onclick: () => saveReadingPlace(id)},
+				{type: 'button', id: 'readingSave', class: 'btn readingButton', onclick: () => saveReadingPlace(id)},
 				spell('Save place'),
 			),
 			buildElement(
 				'button',
-				{type: 'button', id: 'readingDone', class: 'readingButton', onclick: () => finishReading(id)},
+				{
+					type: 'button',
+					id: 'readingDone',
+					class: 'btn primary readingButton',
+					onclick: () => finishReading(id),
+				},
+				icon('check'),
 				spell('Finished today'),
 			),
 			buildElement(
 				'button',
-				{type: 'button', id: 'readingStop', class: 'readingButton', onclick: () => stopReading(id)},
+				{type: 'button', id: 'readingStop', class: 'btn ghost readingButton', onclick: () => stopReading(id)},
 				spell('Stop listening'),
 			),
 		),

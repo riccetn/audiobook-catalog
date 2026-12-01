@@ -5728,6 +5728,98 @@ test("a book's cover is looked for by its ASINs first, then its Open Library edi
 	assert.equal(Cover.isCover(160, 160), true);
 });
 
+test("a drawn cover: its palette by its series (so a series' books match), else by the book, its circle by its number", () => {
+	// FNV-1a: the same text always gives the same number, here and in every browser
+	assert.equal(Cover.hash(''), 0x811c9dc5);
+	assert.equal(Cover.hash('a'), 0xe40c292c);
+	assert.equal(Cover.hash('foobar'), 0xbf9cf968);
+	const book = {id: 'b1', title: 'The Salt Road', author: 'Marisol Quenby', series: 'series-7', number: '1'};
+	const drawn = Cover.drawn(book);
+	const palette = Cover.palette('series-7');
+	assert.deepEqual(drawn, {
+		bg: palette.bg,
+		fg: palette.fg,
+		motif: palette.motif,
+		x: 72,
+		y: 30,
+		number: '1',
+		title: 'The Salt Road',
+		author: 'Marisol Quenby',
+	});
+	assert.deepEqual(Cover.drawn(book), drawn, 'stable');
+	assert.ok(Cover.PALETTES.includes(palette));
+	assert.equal(palette, Cover.PALETTES[Cover.hash('series-7') % Cover.PALETTES.length]);
+	// the series' other books share its palette; the circle moves with the number (mod 6), a range's by its first
+	const others = ['2', '3', '7', '2-3', '2.5'].map(number => Cover.drawn({...book, id: 'b' + number, number}));
+	assert.ok(others.every(d => d.bg === drawn.bg && d.fg === drawn.fg && d.motif === drawn.motif));
+	assert.deepEqual(
+		others.map(d => [d.x, d.y]),
+		[
+			[30, 62],
+			[66, 70],
+			[72, 30],
+			[30, 62],
+			[30, 62],
+		],
+	);
+	assert.equal(others[3].number, '2-3', 'the number shown as it is');
+	// a book in no series: by its own id, its circle by it too; no number, no author when it has none
+	const standalone = Cover.drawn({id: 'lone-book', title: 'Untold'});
+	assert.equal(standalone.bg, Cover.palette('lone-book').bg);
+	assert.deepEqual(
+		[standalone.x, standalone.y],
+		Cover.POSITIONS[(Cover.hash('lone-book') >>> 8) % Cover.POSITIONS.length],
+	);
+	assert.deepEqual([standalone.number, standalone.author], ['', '']);
+	// books spread over the palettes
+	const used = new Set(Array.from({length: 200}, (_, i) => Cover.palette(`series-${i}`).name));
+	assert.equal(used.size, Cover.PALETTES.length);
+});
+
+test("every drawn cover palette's type reads on its ground at 4.5:1 or more", () => {
+	const luminance = (hex: string) => {
+		const [r, g, b] = [1, 3, 5].map(i => {
+			const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+			return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+		});
+		return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	};
+	const contrast = (a: string, b: string) => {
+		const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+		return (hi + 0.05) / (lo + 0.05);
+	};
+	assert.equal(Cover.PALETTES.length, 10);
+	assert.deepEqual(
+		Cover.PALETTES.map(p => p.name),
+		['sea', 'ochre', 'copper', 'teal', 'coal', 'plum', 'moss', 'rose', 'cobalt', 'sand'],
+	);
+	for (const p of Cover.PALETTES) {
+		assert.match(`${p.bg}${p.fg}${p.motif}`, /^(#[0-9a-f]{6}){3}$/, p.name);
+		assert.ok(contrast(p.fg, p.bg) >= 4.5, `${p.name}: ${contrast(p.fg, p.bg).toFixed(2)}`);
+		// the type over the circle and over the band along the foot reads too
+		assert.ok(contrast(p.fg, p.motif) >= 3, `${p.name} on its circle`);
+	}
+});
+
+test('dates in words: as much of a date as is kept, in the language asked for', () => {
+	assert.equal(Text.dateInWords('2023-06-02', ['en-US']), 'June 2, 2023');
+	assert.equal(Text.dateInWords('2023-06-02', ['en-GB']), '2 June 2023');
+	assert.equal(Text.dateInWords('2023-06-02', ['en-US'], 'short'), 'Jun 2, 2023');
+	assert.equal(Text.dateInWords('2024-02', ['en-US']), 'February 2024');
+	assert.equal(Text.dateInWords('2024-02', ['sv-SE']), 'februari 2024');
+	assert.equal(Text.dateInWords('2022', ['en-US']), '2022');
+	assert.equal(Text.dateInWords('0099', ['en-US']), '99', 'a year below 100 is that year');
+	// a language no browser has is passed over; what is no date is given back as it is
+	assert.equal(Text.dateInWords('2024-02', ['not a language!', 'en-US']), 'February 2024');
+	assert.equal(Text.dateInWords('someday', ['en-US']), 'someday');
+	assert.equal(
+		Text.listInWords(['2022', 'June 2, 2023', 'February 2024'], ['en-US']),
+		'2022, June 2, 2023, and February 2024',
+	);
+	assert.equal(Text.listInWords(['a', 'b'], ['en-GB']), 'a and b');
+	assert.equal(Text.listInWords(['a'], ['en-GB']), 'a');
+});
+
 test("a series' site, from before authors and publishers kept their own, goes to its one author or publisher, else its note", () => {
 	const books = [
 		{t: 'One', a: ['Ann Vale'], s: 'Solo', sn: '1', e: [{ext: {'audible.com': 'B1'}, p: ['Gull Audio']}]},

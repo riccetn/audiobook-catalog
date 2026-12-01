@@ -22,8 +22,7 @@
 		/* the on-air dots stay still; the spinner still turns, slowly, as it says something is going on */
 		.live,
 		.status.mine-reading::before,
-		.book .reading::before,
-		.book-details .readingText::before {
+		.book .reading::before {
 			animation: none !important;
 		}
 		.spinner {

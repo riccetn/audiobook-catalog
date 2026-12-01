@@ -20,7 +20,6 @@ import {
 	valueFromPageHash,
 	idFromAddress,
 	editPageHref,
-	bookPageHref,
 	seriesPageHref,
 	setAddress,
 } from './store.js';
@@ -35,7 +34,7 @@ import {
 } from './id-fields.js';
 import {lookupIdFields} from './connections.js';
 import {CREDIT_KINDS} from './credit-kinds.js';
-import {nameLinks, authorLinks, statusTag, totalText} from './book-list.js';
+import {bookCard, statusTag, totalText} from './book-list.js';
 import type {CreditKind} from './credit-kinds.js';
 import type {Book} from './modules/book.js';
 import type {Child, FormField} from './dom.js';
@@ -47,7 +46,6 @@ let EDITING: string | null = null; // the id of whom the form is editing, or nul
 let REMOVING: string | null = null; // whom Remove was pressed for once, which a second press removes
 let JOINING: string | null = null; // the name of another one Save was pressed once to rename them to, which a second press joins
 
-const bookHref = (b: Book) => bookPageHref(b.id || '');
 const seriesHref = (name: string) => seriesPageHref(CATALOG.idFor('series', name));
 /** @returns what the catalog keeps about the page's kind, by id */
 const kept = (): Map<string, Contributor> => CATALOG[KIND.infoKey];
@@ -94,37 +92,6 @@ async function loadShown() {
 	const named = valueFromPageHash(location.hash, KIND.hashKey);
 	if (CATALOG.nameOf(KIND.infoKey, id) === undefined && named !== null && idFromAddress(KIND.infoKey, named) === null)
 		SHOWN = CATALOG.idFor(KIND.infoKey, named);
-}
-
-/**
- * A book on someone's page: its number in the series, its title (a link to it in the catalog), and on an
- * author's page who else wrote it; on a narrator's or publisher's page its authors, and for a narrator who
- * else reads the editions they read.
- */
-function creditBookLine(b: Book, name: string): HTMLLIElement {
-	const isAuthor = KIND === CREDIT_KINDS.author;
-	const others = isAuthor
-		? b.authors.filter(x => x !== name)
-		: KIND === CREDIT_KINDS.narrator
-			? [...new Set(b.editions.filter(ed => ed.narrators.includes(name)).flatMap(ed => ed.narrators))].filter(
-					x => x !== name,
-				)
-			: [];
-	return buildElement(
-		'li',
-		{},
-		b.number && [buildElement('span', {class: 'num'}, '#' + b.number), ' '],
-		buildElement('a', {href: bookHref(b)}, b.title),
-		!isAuthor &&
-			b.authors.length > 0 && [
-				' ',
-				buildElement('span', {class: 'with'}, spellParts('by {authors}', {authors: authorLinks(b.authors)})),
-			],
-		others.length > 0 && [
-			' ',
-			buildElement('span', {class: 'with'}, spellParts('with {others}', {others: nameLinks(others, KIND.href)})),
-		],
-	);
 }
 
 /** How many books: "3 books", with the box sets kept beside their titles apart, "3 books + 1 box set". */
@@ -239,9 +206,9 @@ function renderCreditPage(id: string) {
 				seriesHeading(s),
 				missingNote(s),
 				buildElement(
-					'ul',
-					{class: 'author-books'},
-					s.books.map(b => creditBookLine(b, name)),
+					'div',
+					{class: 'cards'},
+					s.books.map(b => bookCard(b)),
 				),
 			),
 		),
@@ -259,9 +226,9 @@ function renderCreditPage(id: string) {
 					buildElement('span', {class: 'n'}, booksText(titles)),
 				),
 				buildElement(
-					'ul',
-					{class: 'author-books'},
-					titles.map(b => creditBookLine(b, name)),
+					'div',
+					{class: 'cards'},
+					titles.map(b => bookCard(b)),
 				),
 			),
 		);

@@ -404,6 +404,10 @@
 		display: inline-flex;
 		gap: 6px;
 	}
+	/* a cover a catalog's ids would add is only shown when it is there to see */
+	.editCovers .cover.missing {
+		display: none;
+	}
 	.editExcluded {
 		margin: 10px 0;
 		color: var(--ink-2);

@@ -1,5 +1,5 @@
-/* The lists the pages show: series, authors, narrators, publishers and places as cards (.srow), and books grouped
-   under their series' headings as a tracklist: a row per book, its number in the margin, fine lines between. */
+/* The lists the pages show: series, authors, narrators, publishers and places as cards (.srow), and books as cards
+   (.book, each its cover and what tells it apart), grouped under their series' headings. */
 @layer components {
 	/* ---------------------------------------------------------------- cards of series, people and places */
 	/* A list of cards fills the column in as many as fit side by side. */
@@ -113,35 +113,32 @@
 		font-size: var(--text-meta);
 	}
 
-	/* ---------------------------------------------------------------- books, a row each */
+	/* ---------------------------------------------------------------- books as cards */
+	/* A list's books, as many side by side as fit: each its square cover, then what tells it apart, fine lines
+	   between. */
+	.cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+		column-gap: 28px;
+	}
 	.book {
 		display: flex;
 		align-items: flex-start;
 		gap: 14px;
-		padding: 12px 4px;
-		border-top: 1px solid var(--line);
-	}
-	.book:last-child {
+		min-width: 0;
+		padding: 12px 0;
 		border-bottom: 1px solid var(--line);
-	}
-	/* the book's number in the series, in the margin like a track's (large enough for the faint ink to read) */
-	.book .num {
-		flex: none;
-		width: 30px;
-		color: var(--ink-3);
-		font: 800 20px/1.15 var(--font-display);
-		font-stretch: 90%;
-		font-variant-numeric: tabular-nums;
-		text-align: center;
 	}
 	.book .info {
 		flex: 1;
 		min-width: 0;
+		padding-top: 2px;
 	}
 	.book .title {
 		font-size: var(--text-body);
 		font-weight: 600;
-		line-height: 1.4;
+		line-height: 1.35;
+		overflow-wrap: anywhere;
 	}
 	.book .title a {
 		color: inherit;
@@ -192,45 +189,6 @@
 	.alsoTitled {
 		color: var(--ink-2);
 		font-size: var(--text-meta);
-	}
-
-	/* ---------------------------------------------------------------- an author's or a place's books */
-	.author-books {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.author-books li {
-		padding: 10px 4px;
-		border-top: 1px solid var(--line);
-		font-size: var(--text-ui);
-		overflow-wrap: anywhere;
-	}
-	.author-books li:last-child {
-		border-bottom: 1px solid var(--line);
-	}
-	.author-books .num {
-		display: inline-block;
-		min-width: 2.4rem;
-		color: var(--ink-2);
-		font: 800 15px/1 var(--font-display);
-		font-stretch: 90%;
-		font-variant-numeric: tabular-nums;
-	}
-	.author-books a {
-		color: inherit;
-		font-weight: 500;
-		text-decoration: none;
-	}
-	.author-books a:hover {
-		text-decoration: underline;
-	}
-	.author-books .with {
-		color: var(--ink-2);
-		font-size: var(--text-meta);
-	}
-	.author-books .with a {
-		font-weight: 400;
 	}
 
 	/* ---------------------------------------------------------------- places as a tree */

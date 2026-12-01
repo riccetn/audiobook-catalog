@@ -1,0 +1,24 @@
+{% layout 'layout' nav: 'index.html' script: 'series.js' %}
+	<div class="crumb show" id="crumb">
+		<a href="index.html">&larr; All series</a>
+	</div>
+	<header class="seriesBand" id="seriesBand">
+		<div class="fan" id="seriesFan"></div>
+		<div class="bandText">
+			<h1 class="pageTitle" id="pageTitle">Series</h1>
+			<p class="bandBy" id="seriesAuthors" hidden></p>
+			<p class="sub" id="subtitle">Loading&hellip;</p>
+			<div class="bandActions">
+				<span class="seriesReading pill" id="seriesReadingBox" title="Where you are with the series" hidden><span class="dot" aria-hidden="true"></span><label class="visuallyHidden" for="seriesReading">Your listening</label><select id="seriesReading"></select><span class="icon i-down" aria-hidden="true"></span></span>
+				<a class="btn" id="seriesEdit" href="edit.html" title="Edit the series and its books" hidden><span class="icon i-edit" aria-hidden="true"></span>Edit</a>
+				<a class="addbtn" id="toggleAdd" href="edit.html#add">+ Add a book</a>
+			</div>
+			<p class="bandLinks" id="seriesLinks" hidden></p>
+			<p class="bandNote" id="seriesNote" hidden></p>
+		</div>
+	</header>
+	<div id="bgTask" class="bgTask" role="status" aria-live="polite"></div>
+	<p id="ioStatus" class="ioStatus" role="status"></p>
+
+	<div id="results"></div>
+	<p class="listFoot"><label class="coversToggle" title="Covers are fetched from other catalogs by the ids the books have there, and their ISBNs; every book has its drawn cover without them"><input type="checkbox" id="showCovers" checked> Covers from other catalogs</label></p>

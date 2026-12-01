@@ -7,7 +7,7 @@ Everything is edited in place, and nothing is saved until you press **Review & s
 **Edit their books** on an author's page opens the same page for every book by them (`edit.html#author=<id>`),
 each with its series and number among its fields; the author's own name, bio and links stay in their form.
 
-**Edit** at the end of a book's page opens it for that book alone (`edit.html#book=<id>`), with its series and number
+**Edit** under a book's title on its page opens it for that book alone (`edit.html#book=<id>`), with its series and number
 among its fields, and `+ Add a book` (on _Books_ and on a series' page) for a new one (`edit.html#add`). See
 [One book](#one-book).
 

@@ -14,8 +14,8 @@ and so do the addresses from when the list showed each author too (`authors.html
 - their books outside a series.
 
 The series and titles come from the books: a book is listed for each of its authors, so a book
-written by two authors is on both pages, with a link to the other one. Each title and series links back
-to it in the catalog.
+written by two authors is on both pages, with a link to the other one. Each book is a card, as on _Books_ (its cover,
+title, authors, narrators and dates listened), and each title and series links back to it in the catalog.
 
 **Edit their books**, beside **Edit** at the end of the page, opens every book by them on one page, with what
 the other catalogs you set up have for them ([Editing books and series](editing-series.md)).

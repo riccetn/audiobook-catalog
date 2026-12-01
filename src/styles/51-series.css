@@ -1,0 +1,315 @@
+/* A series' page (series.html, series.ts): a band tinted with the series' palette (--tint, its covers' ground, mixed
+   into the surface lightly enough that the text on it reads), its covers fanned out beside its name; then its books
+   as a tracklist: a row each with its number, its small cover, its title, length and dates, and a check once you
+   have listened to it; a dashed row for each number you don't have. */
+@layer pages {
+	.seriesBand {
+		--tint: var(--ink-3);
+		display: grid;
+		grid-template-columns: 300px minmax(0, 1fr);
+		align-items: center;
+		gap: 16px 36px;
+		margin: 0 0 22px;
+		padding: 26px 32px 28px;
+		border-radius: var(--radius-xl);
+		background: linear-gradient(
+			to right,
+			color-mix(in oklab, var(--tint) 26%, var(--surface)),
+			color-mix(in oklab, var(--tint) 10%, var(--surface)) 55%
+		);
+	}
+	/* the Standalone books are no series: a quiet band, without covers' colors */
+	.seriesBand:not([style]) {
+		background: var(--surface);
+	}
+	.seriesBand:has(.fan-0) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.bandText {
+		min-width: 0;
+	}
+	.bandText .pageTitle {
+		margin-bottom: 6px;
+		font-size: clamp(30px, 4vw, 44px);
+		overflow-wrap: anywhere;
+	}
+	.bandBy {
+		margin: 0 0 2px;
+		font-size: 16px;
+	}
+	.bandBy a,
+	.bandLinks a {
+		color: var(--ink);
+		text-decoration: underline;
+		text-decoration-color: color-mix(in oklab, var(--ink) 30%, transparent);
+		text-underline-offset: 3px;
+	}
+	.bandText .sub {
+		margin-bottom: 14px;
+	}
+	.bandActions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+	.bandLinks {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 12px;
+		margin: 14px 0 0;
+		font-size: var(--text-meta);
+	}
+	.bandNote {
+		margin: 12px 0 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+
+	/* where you are with it: a pill in its hue, which is the field itself */
+	.seriesReading.pill {
+		position: relative;
+		min-height: 32px;
+		padding: 0 10px 0 12px;
+		background-color: var(--card);
+		box-shadow: 0 0 0 1px var(--line);
+		font-size: var(--text-meta);
+	}
+	.seriesReading.pill.reading,
+	.seriesReading.pill.waiting,
+	.seriesReading.pill.paused,
+	.seriesReading.pill.planned,
+	.seriesReading.pill.finished,
+	.seriesReading.pill.dropped {
+		background: color-mix(in oklab, var(--c) 15%, var(--card));
+		box-shadow: 0 0 0 1px color-mix(in oklab, var(--c) 35%, transparent);
+	}
+	.seriesReading:not(.reading, .waiting, .paused, .planned, .finished, .dropped) .dot {
+		display: none;
+	}
+	.seriesReading select {
+		/* as wide as the choice it shows, where the browser can */
+		field-sizing: content;
+		appearance: none;
+		min-height: 32px;
+		margin: 0 -26px 0 0;
+		padding: 0 26px 0 0;
+		border: 0;
+		background: none;
+		box-shadow: none;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+	.seriesReading select:focus-visible {
+		outline: none;
+	}
+	.seriesReading:focus-within {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.seriesReading .icon {
+		width: 14px;
+		height: 14px;
+		pointer-events: none;
+	}
+
+	/* its covers, fanned out: the middle one on top */
+	.fan {
+		position: relative;
+		width: 300px;
+		height: 210px;
+	}
+	.fan .cover.fanned {
+		position: absolute;
+		top: 22px;
+		left: 80px;
+		width: 140px;
+		border-radius: var(--radius);
+		box-shadow: 0 14px 26px -12px rgb(0 0 0 / 0.65);
+	}
+	.fan-1 .cover.fanned {
+		top: 10px;
+		left: 65px;
+		width: 170px;
+	}
+	.fan-2 .cover.fanned:nth-child(1) {
+		transform: translateX(-44px) rotate(-6deg) scale(0.94);
+	}
+	.fan-2 .cover.fanned:nth-child(2) {
+		transform: translateX(44px) rotate(6deg) scale(0.94);
+	}
+	.fan-3 .cover.fanned:nth-child(1) {
+		transform: translateX(-76px) rotate(-9deg) scale(0.86);
+	}
+	.fan-3 .cover.fanned:nth-child(2) {
+		z-index: 1;
+	}
+	.fan-3 .cover.fanned:nth-child(3) {
+		transform: translateX(76px) rotate(9deg) scale(0.86);
+	}
+	.fan-0 {
+		display: none;
+	}
+
+	/* the tracklist */
+	.tracklist {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.track {
+		display: grid;
+		grid-template-columns: 2.6em 44px minmax(0, 1fr) 24px;
+		align-items: center;
+		gap: 14px;
+		padding: 10px 4px;
+		border-bottom: 1px solid var(--line);
+	}
+	.tracklist.plain .track {
+		grid-template-columns: 44px minmax(0, 1fr) 24px;
+	}
+	.trackNum {
+		color: var(--ink-3);
+		font: 800 18px / 1 var(--font-display);
+		font-stretch: 90%;
+		font-variant-numeric: tabular-nums;
+		text-align: center;
+	}
+	.tracklist.sets .trackNum {
+		font-size: 14px;
+		letter-spacing: -0.02em;
+	}
+	.trackInfo {
+		min-width: 0;
+	}
+	.trackTitle {
+		display: block;
+		color: var(--ink);
+		font-size: var(--text-body);
+		font-weight: 600;
+		line-height: 1.35;
+		text-decoration: none;
+		overflow-wrap: anywhere;
+	}
+	a.trackTitle:hover {
+		text-decoration: underline;
+	}
+	.trackMeta {
+		display: block;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.trackMeta a {
+		color: inherit;
+		text-decoration: none;
+	}
+	.trackMeta a:hover {
+		color: var(--ink);
+		text-decoration: underline;
+	}
+	.trackMark {
+		display: grid;
+		place-items: center;
+		color: var(--green);
+	}
+	.trackMark .icon {
+		width: 18px;
+		height: 18px;
+	}
+	/* the book you are listening to: in the accent, its on-air dot at the end */
+	.track.on .trackNum,
+	.track.on .trackTitle {
+		color: var(--accent-text);
+	}
+	/* a number you don't have: dashed, its words quieter */
+	.track.gap {
+		border-bottom-style: dashed;
+	}
+	.track.gap .trackNum {
+		justify-self: center;
+		width: 28px;
+		height: 28px;
+		border: 1.5px dashed var(--ink-3);
+		border-radius: 6px;
+		font-size: 13px;
+		line-height: 25px;
+	}
+	.coverSlot {
+		width: 44px;
+		aspect-ratio: 1;
+		border: 1.5px dashed var(--line);
+		border-radius: 5px;
+	}
+	.track.gap .trackTitle {
+		color: var(--ink-2);
+		font-weight: 500;
+	}
+	.trackHead {
+		margin: 30px 0 4px;
+		font: 700 17px / 1.2 var(--font-display);
+		font-stretch: 92%;
+	}
+	.listFoot {
+		margin: 24px 0 0;
+	}
+
+	/* a phone: the band's covers above its words, all centered */
+	@media (max-width: 720px) {
+		.seriesBand {
+			grid-template-columns: minmax(0, 1fr);
+			justify-items: center;
+			gap: 8px;
+			margin-inline: calc(-1 * var(--gutter));
+			padding: 16px var(--gutter) 22px;
+			border-radius: 0;
+			background: linear-gradient(
+				to bottom,
+				color-mix(in oklab, var(--tint) 30%, var(--surface)),
+				color-mix(in oklab, var(--tint) 10%, var(--surface)) 62%
+			);
+			text-align: center;
+		}
+		.bandActions,
+		.bandLinks {
+			justify-content: center;
+		}
+		.fan {
+			width: 240px;
+			height: 160px;
+		}
+		.fan .cover.fanned {
+			top: 12px;
+			left: 65px;
+			width: 110px;
+		}
+		.fan-1 .cover.fanned {
+			top: 4px;
+			left: 55px;
+			width: 130px;
+		}
+		.fan-2 .cover.fanned:nth-child(1) {
+			transform: translateX(-36px) rotate(-6deg) scale(0.94);
+		}
+		.fan-2 .cover.fanned:nth-child(2) {
+			transform: translateX(36px) rotate(6deg) scale(0.94);
+		}
+		.fan-3 .cover.fanned:nth-child(1) {
+			transform: translateX(-60px) rotate(-9deg) scale(0.86);
+		}
+		.fan-3 .cover.fanned:nth-child(3) {
+			transform: translateX(60px) rotate(9deg) scale(0.86);
+		}
+		.track {
+			grid-template-columns: 2.2em 40px minmax(0, 1fr) 20px;
+			gap: 12px;
+		}
+		.tracklist.plain .track {
+			grid-template-columns: 40px minmax(0, 1fr) 20px;
+		}
+		.track .cover.track,
+		.coverSlot {
+			width: 40px;
+		}
+	}
+}

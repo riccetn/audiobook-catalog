@@ -39,7 +39,7 @@ import {
 	hashText,
 } from './store.js';
 import {spell, plural, byId, fieldById, buildElement, fillElement, showIoStatus, markNav} from './dom.js';
-import {externalFields, linksField, fillExternalFields, readExternalFields} from './id-fields.js';
+import {externalFields, linksField, fillExternalFields, readExternalFields, catalogIcon} from './id-fields.js';
 import {lookupIdFields, lookupBookId, keyedClients, savedServer, fetchViaProxy} from './connections.js';
 import {coverImage, editionText, totalText, readingOptions, READING_CHOICES} from './book-list.js';
 import {comboField, newNames, refreshNewNotes} from './combo-box.js';
@@ -796,39 +796,6 @@ function outLink(href: string, text: string, catalog: string): HTMLAnchorElement
 	);
 }
 
-/**
- * A small icon for an external catalog (`catalog`, its key or any of its sites'): its site's favicon (the one its
- * group names, where the site's own is broken), else (when that can't be loaded) its group's mark in its color
- * (any site of a group has the group's), which CSS draws.
- */
-export function catalogIcon(catalog: string): HTMLElement {
-	const of = ExternalCatalog.groupOf(catalog);
-	const group = of?.key || catalog;
-	const home = ExternalCatalog.home(catalog);
-	const src = of?.favicon || (home && `${home}/favicon.ico`);
-	const icon = buildElement('span', {
-		class: src ? `catIcon cat-${group} favicon` : `catIcon cat-${group}`,
-		'data-mark': of?.mark || group.slice(0, 2),
-		...(of ? {style: `--cat: ${of.color}`} : {}),
-		'aria-hidden': 'true',
-	});
-	if (src)
-		fillElement(
-			icon,
-			buildElement('img', {
-				src,
-				alt: '',
-				referrerpolicy: 'no-referrer',
-				decoding: 'async',
-				onerror: () => {
-					icon.classList.remove('favicon');
-					fillElement(icon);
-				},
-			}),
-		);
-	return icon;
-}
-
 /** The icon of the catalog `label` names in this run (by its place), when it is one of them. */
 function iconOfLabel(label: string): HTMLElement[] {
 	const at = RUN ? RUN.labels.indexOf(label) : -1;
@@ -1204,12 +1171,9 @@ function editionMarks(d: Draft, j: number): HTMLElement[] {
 function coverPreviews(before: Book, after: Book): HTMLElement[] {
 	const before_ = new Set(before.editions.flatMap(ed => Object.values(ed.covers)));
 	const added = after.editions.flatMap(ed => Object.entries(ed.covers).filter(([, v]) => !before_.has(v)));
-	const images = added
-		.map(([catalog, key]) => {
-			const only = Book.fromJSON({t: after.title, a: after.authors, e: [{img: {[catalog]: key}}]});
-			return coverImage(only, 'small');
-		})
-		.filter((cover): cover is HTMLElement => cover !== null);
+	const images = added.map(([catalog, key]) =>
+		coverImage(Book.fromJSON({t: after.title, a: after.authors, e: [{img: {[catalog]: key}}]}), 'small'),
+	);
 	return images.length ? [buildElement('span', {class: 'editCovers'}, ...images)] : [];
 }
 

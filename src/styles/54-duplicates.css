@@ -49,8 +49,16 @@
 		margin-right: 6px;
 	}
 	.dup-label {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-bottom: 6px;
 		color: var(--ink-2);
 		font-size: var(--text-small);
+	}
+	/* each book's cover beside its entry's label */
+	.dup-label .cover.card {
+		width: 48px;
 	}
 	.dup-extra {
 		margin-top: 4px;
