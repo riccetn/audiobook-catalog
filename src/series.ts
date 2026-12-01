@@ -1,6 +1,7 @@
 // The series page (index.html): every series, and a series' own page (its books, and editing or removing it).
 // The book cards and lists are book-list.ts's; loading and saving live in store.ts.
 import {Series} from './modules/series.js';
+import type {SeriesReading} from './modules/series.js';
 import {CatalogRecords} from './modules/catalog-records.js';
 import type {SeriesRecord} from './modules/catalog-records.js';
 import type {CatalogReader} from './modules/catalog-database.js';
@@ -19,8 +20,9 @@ import {
 	hashText,
 	hashOf,
 	setAddress,
+	persist,
 } from './store.js';
-import {byId, fieldById, spell, plural, buildElement, fillElement, joined} from './dom.js';
+import {byId, fieldById, spell, plural, buildElement, fillElement, joined, showIoStatus} from './dom.js';
 import type {Child} from './dom.js';
 import {
 	BookList,
@@ -28,6 +30,8 @@ import {
 	bookGroups,
 	readOrdered,
 	statusTag,
+	readingTag,
+	readingOptions,
 	seriesLinks,
 	totalText,
 	watchCoversBox,
@@ -47,7 +51,9 @@ export let SERIES_FILTER: string | null = null; // the id of the series shown, S
  */
 export type Overview = {series: SeriesRecord[]; authors: Map<string, string>; standalone: number};
 let OVERVIEW: Overview = {series: [], authors: new Map(), standalone: 0};
-const FILTERS = ['missingFilter']; // what folds away on a phone
+const FILTERS = ['missingFilter', 'readingFilter']; // what folds away on a phone
+// The reading filter's value for the series with no reading status (where you are with them).
+const NO_READING = 'none';
 const LIST = new BookList(() => true);
 export let TOTAL_BOOKS = 0;
 
@@ -137,6 +143,7 @@ export function render() {
 	// a series shown on its own is edited from beside its + Add a book; the Standalone books are no series
 	const editBtn = byId('seriesEdit');
 	editBtn.hidden = true;
+	byId('seriesReadingBox').hidden = true;
 	if (!TOTAL_BOOKS && !CATALOG.books.length) {
 		showEmptyCatalog();
 		return;
@@ -168,6 +175,8 @@ export function render() {
 	if (name !== null) {
 		editBtn.hidden = false;
 		editBtn.setAttribute('href', editPageHref(SERIES_FILTER));
+		byId('seriesReadingBox').hidden = false;
+		fieldById('seriesReading').value = CATALOG.seriesInfo(name)?.reading ?? '';
 	}
 
 	const books = LIST.books().filter(b => (SERIES_FILTER === STANDALONE ? !b.series : b.series === name));
@@ -216,6 +225,7 @@ const seriesInfoOf = (rec: SeriesRecord): Series | undefined =>
 		? new Series(rec.name, {
 				total: rec.total,
 				status: rec.status,
+				reading: rec.reading,
 				note: rec.note,
 				external: rec.external,
 				links: rec.links,
@@ -240,13 +250,16 @@ function renderOverview() {
 		);
 	const onlyMissing = fieldById('missingFilter').value === 'missing';
 	if (onlyMissing) rows = rows.filter(({rec}) => (rec.missing || []).length);
+	const reading = fieldById('readingFilter').value;
+	if (reading) rows = rows.filter(({rec}) => (rec.reading ?? NO_READING) === reading);
+	const filtered = onlyMissing || !!reading;
 
 	byId('subtitle').textContent = spell('{series} series across {books} audiobooks — open a series to see its books', {
 		series: OVERVIEW.series.length,
 		books: TOTAL_BOOKS,
 	});
 	// the Standalone row is a row too, so the count names it rather than leave a row uncounted
-	const showStandalone = !onlyMissing && (!q || 'standalone'.includes(q));
+	const showStandalone = !filtered && (!q || 'standalone'.includes(q));
 	byId('resultCount').textContent = showStandalone
 		? spell('{count} series and the standalone books shown', {count: rows.length})
 		: spell('{count} series shown', {count: rows.length});
@@ -257,7 +270,13 @@ function renderOverview() {
 			buildElement(
 				'p',
 				{class: 'empty'},
-				spell(onlyMissing ? 'No series with missing books.' : 'No series match your search.'),
+				spell(
+					onlyMissing && !reading
+						? 'No series with missing books.'
+						: filtered
+							? 'No series match your filters.'
+							: 'No series match your search.',
+				),
 			),
 		);
 	}
@@ -296,7 +315,7 @@ function renderOverview() {
 							', ',
 						),
 					),
-					info && [statusTag(info.status), seriesLinks(info)],
+					info && [statusTag(info.status), readingTag(info.reading), seriesLinks(info)],
 					missing &&
 						missing.length > 0 && [
 							' ',
@@ -335,6 +354,7 @@ function renderOverview() {
 // What is shown lives in the address after the #, so a series or a search can be linked to, bookmarked and
 // reloaded, and the browser's back and forward buttons step through what you looked at:
 //   (nothing)   every series     #q=gull&missing   ...searched, only series with gaps
+//   #reading=waiting              only the series you are waiting for the next book of (none: those with no reading status)
 //   #series=<id>, #standalone    a series' books
 // A series is named by the id it is stored under, so a link holds when it is renamed; an address from
 // before, with its name, is still understood. This page showed all books and each book's details too,
@@ -354,7 +374,7 @@ export function movedAddress(hash: string): string | null {
 /**
  * The address's #... -> what it shows; anything it does not understand is ignored.
  */
-function stateFromHash(hash: string | null): {series: string | null; q: string; missing: boolean} {
+function stateFromHash(hash: string | null): {series: string | null; q: string; missing: boolean; reading: string} {
 	const p = hashParts(hash);
 	const series = hashText(p, 'series');
 	// by id, or by a name as addresses had them before (loadView finds the id then)
@@ -362,8 +382,12 @@ function stateFromHash(hash: string | null): {series: string | null; q: string; 
 		series: p.has('standalone') ? STANDALONE : series ? (idFromAddress('series', series) ?? series) : null,
 		q: hashText(p, 'q'),
 		missing: p.get('missing') === true,
+		reading: readingFilterValue(hashText(p, 'reading')),
 	};
 }
+
+/** @returns the reading filter's value an address's `reading` names: '' for one it doesn't have */
+const readingFilterValue = (value: string): string => (Series.isReading(value) || value === NO_READING ? value : '');
 
 /** @returns the address of what is shown now */
 function addressNow(): string {
@@ -375,6 +399,7 @@ function addressNow(): string {
 				: [
 						['q', fieldById('q').value.trim()],
 						['missing', fieldById('missingFilter').value === 'missing'],
+						['reading', fieldById('readingFilter').value],
 					],
 	);
 }
@@ -406,16 +431,59 @@ function showAddress() {
 	// the address's search is trimmed; leave the box alone when it already says that, or a space being typed is lost
 	if (box.value.trim() !== st.q) box.value = st.q;
 	fieldById('missingFilter').value = st.missing ? 'missing' : '';
+	fieldById('readingFilter').value = st.reading;
 	SERIES_FILTER = st.series;
 	showView();
 }
 addEventListener('popstate', showAddress);
 addEventListener('hashchange', showAddress);
 
-byId('missingFilter').addEventListener('change', () => {
-	setAddress('push', addressNow());
-	showView();
-});
+for (const filter of ['missingFilter', 'readingFilter'])
+	byId(filter).addEventListener('change', () => {
+		setAddress('push', addressNow());
+		showView();
+	});
+fillElement(byId('readingFilter'), readingOptions(spell('Any reading'), [[NO_READING, spell('No reading status')]]));
+fillElement(byId('seriesReading'), readingOptions(spell('not set')));
+byId('seriesReading').addEventListener('change', () => setReading(fieldById('seriesReading').value));
+
+/** What the series' page says when you say where you are with it. */
+const READING_SAVED: Record<SeriesReading, string> = {
+	reading: 'Reading {series} now.',
+	waiting: 'Waiting for the next book of {series}.',
+	paused: 'Paused {series}, to come back to it.',
+	planned: 'Meaning to start {series}.',
+	finished: 'Finished {series}.',
+	dropped: 'Dropped {series}.',
+};
+
+/**
+ * Where you are with the series shown, as its picker on the series' page says ('' for not set): saved at once,
+ * with Undo.
+ */
+export function setReading(value: string) {
+	const id = SERIES_FILTER;
+	const name = shownSeriesName();
+	if (id === null || name === null) return;
+	const reading = Series.isReading(value) ? value : undefined;
+	const before = CATALOG.series.get(id)?.reading;
+	if (reading === before) return;
+	const put = (to: SeriesReading | undefined) => {
+		const info = CATALOG.series.get(id) || new Series(name);
+		info.reading = to;
+		// a series left with no info keeps none, as the Edit page leaves it
+		if (Object.keys(info.toJSON()).length) CATALOG.series.set(id, info);
+		else CATALOG.series.delete(id);
+		persist();
+		refreshView();
+	};
+	put(reading);
+	showIoStatus(
+		spell(reading ? READING_SAVED[reading] : 'No reading status for {series}.', {series: name}),
+		false,
+		() => put(before),
+	);
+}
 watchSearchAndFilters(addressNow, showView);
 watchCoversBox(() => render());
 
@@ -435,6 +503,7 @@ export const READY = MOVED
 				const st = stateFromHash(location.hash);
 				fieldById('q').value = st.q;
 				fieldById('missingFilter').value = st.missing ? 'missing' : '';
+				fieldById('readingFilter').value = st.reading;
 				SERIES_FILTER = st.series;
 				const drawn = showView();
 				setAddress('replace', addressNow());

@@ -36,7 +36,8 @@ page on Open Library, Wikidata or Hardcover, or its ISBN.
 
 ## Using it
 
-- _Series_ lists every series and opens each one's books (and edits or removes it); _Books_ lists every book, searched,
+- _Series_ lists every series and opens each one's books (and edits or removes it, and says where you are with it: reading it now,
+  waiting for the next book, paused, ...); _Books_ lists every book, searched,
   filtered and sorted; a book's title opens its own page, with everything about it and its **Edit** and **Merge**.
   _Import & export_ imports CSVs, runs Hardcover and AudiobookDB, checks the catalog, makes backups and merges them; _Duplicates_
   merges books entered twice; _Stats_ shows how complete the catalog is (what lacks an external id, a length, a release date, ...).
@@ -52,7 +53,7 @@ page on Open Library, Wikidata or Hardcover, or its ISBN.
 
 ## Documentation
 
-- [Everyday workflows](docs/workflows.md): editing, series info, missing books, removing and merging
+- [Everyday workflows](docs/workflows.md): editing, series info, where you are with a series, missing books, removing and merging
 - [Editing books and series](docs/editing-series.md): a book, a new book, or a series' or an author's books on one page, with what the other catalogs have for them, filling a book in from a catalog, and merging, splitting and removing editions
   books, a book's details, ISBNs, dates read, the book you are reading now and where you are in it, links to other pages about a book, an edition or a series
 - [Authors](docs/authors.md): author pages with a bio, links, and their series and titles

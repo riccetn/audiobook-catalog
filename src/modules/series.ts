@@ -1,5 +1,5 @@
-// A series: what you keep about it (its series info: how many books are out, whether it is complete, a
-// note, its ids in external catalogs and links to other pages about it), and what goes for every series: names that are spelled differently but are one
+// A series: what you keep about it (its series info: how many books are out, whether it is complete, where you
+// are with it (reading it now, waiting for the next book, ...), a note, its ids in external catalogs and links to other pages about it), and what goes for every series: names that are spelled differently but are one
 // series, numbers and box sets' ranges ("4-6"), and a series written into a title ("Title (Series, #3)").
 import {Text, PhraseError} from './text.js';
 import {ExternalCatalog} from './external-catalog.js';
@@ -8,6 +8,11 @@ import type {Book} from './book.js';
 import type {Unchecked} from './text.js';
 
 export type SeriesStatus = 'ongoing' | 'complete';
+/**
+ * Where you are with a series (its `status` is whether its author means to write more): reading it now, waiting
+ * for its next book, paused (to come back to it), meaning to start it, finished with it, or dropped.
+ */
+export type SeriesReading = 'reading' | 'waiting' | 'paused' | 'planned' | 'finished' | 'dropped';
 
 // "Title: Series, Book 3" (also "Volume 3", "Vol. 3", "#3" or "Book Three"). The title takes the last
 // colon, so a subtitle stays with it; a series name with a colon in it loses its first part.
@@ -51,8 +56,10 @@ const rangeText: (text: string) => string = text => text.replace(/\s*[-–]\s*/,
 /** A series, by its name (as the books' `series` have it), with what you keep about it. */
 export class Series {
 	static STATUSES: SeriesStatus[] = ['ongoing', 'complete'];
+	// Where you may be with a series, in the order the pages offer them.
+	static READINGS: SeriesReading[] = ['reading', 'waiting', 'paused', 'planned', 'finished', 'dropped'];
 	// The keys of a series' entry in the stored series info, in order.
-	static KEYS = ['total', 'status', 'note', 'ext', 'links'];
+	static KEYS = ['total', 'status', 'reading', 'note', 'ext', 'links'];
 	// A series number: "3", "2.5", or a box set's range "4-6" (bounds() reads one).
 	static NUMBER = /^(\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?$/;
 	// A box set of more than BOX_MAX titles is taken for a typo.
@@ -64,6 +71,8 @@ export class Series {
 	/** the number of books released so far */
 	total: number | 'many' | undefined;
 	status: SeriesStatus | undefined;
+	/** where you are with it (not known: undefined) */
+	reading: SeriesReading | undefined;
 	note: string | undefined;
 	/** its ids by external catalog: {"goodreads": "123", "hardcover": "the-lantern-coast"} */
 	external: Record<string, string>;
@@ -77,12 +86,14 @@ export class Series {
 		{
 			total,
 			status,
+			reading,
 			note,
 			external = {},
 			links = [],
 		}: {
 			total?: number | 'many';
 			status?: SeriesStatus;
+			reading?: SeriesReading;
 			note?: string;
 			external?: Record<string, string>;
 			links?: string[];
@@ -91,6 +102,7 @@ export class Series {
 		this.name = name;
 		this.total = total;
 		this.status = status;
+		this.reading = reading;
 		this.note = note;
 		this.external = {...external};
 		this.links = [...links];
@@ -109,6 +121,7 @@ export class Series {
 		for (const [k, v] of Object.entries(json)) {
 			if (k === 'total' && (typeof v === 'number' || v === 'many')) series.total = v;
 			else if (k === 'status' && Series.STATUSES.includes(v)) series.status = v;
+			else if (k === 'reading' && Series.isReading(v)) series.reading = v;
 			else if (k === 'note' && typeof v === 'string') series.note = v;
 			else if (k === 'ext' && ExternalCatalog.isIds(v)) series.external = {...v};
 			else if (k === 'links' && Array.isArray(v) && v.length && v.every(x => typeof x === 'string' && x.trim()))
@@ -118,11 +131,17 @@ export class Series {
 		return series;
 	}
 
+	/** @returns whether `value` is where you may be with a series (READINGS) */
+	static isReading(value: unknown): value is SeriesReading {
+		return (Series.READINGS as unknown[]).includes(value);
+	}
+
 	/** @returns the entry as the stored series info keeps it */
 	toJSON(): Record<string, unknown> {
 		const fields: Record<string, unknown> = {
 			total: this.total,
 			status: this.status,
+			reading: this.reading,
 			note: this.note,
 			ext: ExternalCatalog.order(this.external) || undefined,
 			links: this.links.length ? [...this.links] : undefined,

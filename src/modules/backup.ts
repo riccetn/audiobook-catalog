@@ -1,4 +1,4 @@
-// A backup of the catalog. Export writes version 7 (write()): the records IndexedDB keeps, by store and uid,
+// A backup of the catalog. Export writes version 8 (write()): the records IndexedDB keeps, by store and uid,
 // without their derived fields (version 2 is the same without editions' titles, so it reads as it is). Version 1, which has no `version`, is the catalog by name ({books, seriesInfo,
 // authors, narrators, publishers, places, excluded, notDuplicates, ids}, as Catalog.toJSON() writes it), which
 // BackupV1 reads (also the old data/ files picked together, and backups from before some parts existed).
@@ -76,13 +76,13 @@ export interface BackupInit {
 	excluded?: string[] | null;
 	/** the "Not duplicates" marks, as text */
 	notDuplicates?: string[] | null;
-	/** the marks as the catalog keeps them, by the ids of their books, from a version 2 to 7 backup */
+	/** the marks as the catalog keeps them, by the ids of their books, from a version 2 to 8 backup */
 	marks?: Mark[] | null;
 	/** the ids of series and people by name (`ids`), from a backup that has them */
 	nameIds?: NameIds | null;
 }
 /**
- * A version 7 backup, as write() gives it: a field per store, each the store's records by their uid, without
+ * A version 8 backup, as write() gives it: a field per store, each the store's records by their uid, without
  * the uid; the exclusions, which have none, are a sorted list of their entries.
  */
 export type BackupJSON = {version: number; exclusions: string[]} & Record<
@@ -94,7 +94,7 @@ export type BackupStore = Exclude<StoreName, 'credits' | 'exclusions'>;
 
 const isText: (v: unknown) => boolean = v => typeof v === 'string' && !!v.trim();
 const isTextList: (v: unknown) => boolean = v => Array.isArray(v) && v.every(isText);
-// What each field of a version 2 to 7 backup's records must be, and what to call it when it isn't. The records
+// What each field of a version 2 to 8 backup's records must be, and what to call it when it isn't. The records
 // are stored as they are, so a value that is none of these is refused rather than kept aside.
 const SHAPES: Record<string, [(v: unknown) => boolean, string]> = {
 	title: [isText, 'a text'],
@@ -127,6 +127,16 @@ const SHAPES: Record<string, [(v: unknown) => boolean, string]> = {
 	total: [v => typeof v === 'number' || v === 'many', 'a number or "many"'],
 	status: [v => Series.STATUSES.includes(v as any), Series.STATUSES.join(' or ')],
 };
+// A field whose name a store shares with another's but holds something else there: a series' `reading` is where
+// you are with it, a book's the place you are at in it.
+const STORE_SHAPES: Partial<Record<BackupStore, Record<string, [(v: unknown) => boolean, string]>>> = {
+	series: {
+		reading: [
+			Series.isReading,
+			`${Series.READINGS.slice(0, -1).join(', ')} or ${Series.READINGS[Series.READINGS.length - 1]}`,
+		],
+	},
+};
 // The kinds a store's records may have.
 const KINDS: Partial<Record<BackupStore, string[]>> = {
 	contributors: ['author', 'narrator', 'publisher'],
@@ -138,7 +148,7 @@ const LISTS: Partial<Record<BackupStore, string[]>> = {
 	editions: ['narratorIds', 'publisherIds'],
 };
 
-/** A version 2 to 7 backup that isn't one: its message says what is wrong, for Restore and Merge to show. */
+/** A version 2 to 8 backup that isn't one: its message says what is wrong, for Restore and Merge to show. */
 export class UnreadableBackup extends PhraseError {}
 
 /** A backup the page can't read because a newer version of it wrote it. */
@@ -164,8 +174,9 @@ export class Backup {
 	// Version 5 added links to books, editions and series (`links`), which version 4 is without, so it needs no step.
 	// Version 6 added places (`places`, and books' `placeIds`), which version 5 is without, so it needs no step.
 	// Version 7 added the book you are reading now (books' `reading`), which version 6 is without, so it needs no step.
+	// Version 8 added where you are with a series (series' `reading`), which version 7 is without, so it needs no step.
 	// A later version adds a step that brings an older backup up to it, so every older one still reads.
-	static VERSION = 7;
+	static VERSION = 8;
 	// What a backup keeps of each store's records, in this order, beside the uid the record is
 	// under. The rest of a record is derived (CatalogRecords.DERIVED) and is worked out again when it is
 	// saved; a book's position is its place in the backup. The exclusions are a list of their entries, sorted.
@@ -196,7 +207,7 @@ export class Backup {
 			'links',
 			'covers',
 		],
-		series: ['name', 'total', 'status', 'note', 'external', 'links'],
+		series: ['name', 'total', 'status', 'reading', 'note', 'external', 'links'],
 		contributors: ['kind', 'name', 'bio', 'url', 'external', 'links'],
 		places: ['name', 'parentIds', 'creatorIds', 'owner', 'note', 'external', 'links'],
 		marks: ['kind', 'bookIds', 'editionIds', 'key'],
@@ -239,7 +250,7 @@ export class Backup {
 	}
 
 	/**
-	 * The catalog as Export writes it: version 7, the records IndexedDB keeps (CatalogRecords.fromCatalog),
+	 * The catalog as Export writes it: version 8, the records IndexedDB keeps (CatalogRecords.fromCatalog),
 	 * each store's by its key, with only the fields in FIELDS. Gives an id to whatever in the catalog has none.
 	 */
 	static write(catalog: Catalog): BackupJSON {
@@ -266,7 +277,7 @@ export class Backup {
 	}
 
 	/**
-	 * Read a backup exported from the page: version 2 to 7 (write(), readRecords()), or one without a `version`,
+	 * Read a backup exported from the page: version 2 to 8 (write(), readRecords()), or one without a `version`,
 	 * from before (BackupV1.read() says what it takes; what a backup predates is null, so callers leave theirs
 	 * alone). A backup of a version after this page's throws NewerBackup. Throws when it is none of these, or
 	 * a part of it is not what it should be.
@@ -285,7 +296,7 @@ export class Backup {
 	}
 
 	/**
-	 * Read a version 2 to 7 backup (write()): its records are put together as the stored ones are (CatalogRecords.toCatalog).
+	 * Read a version 2 to 8 backup (write()): its records are put together as the stored ones are (CatalogRecords.toCatalog).
 	 * Throws when a record is not an object, has a field FIELDS doesn't list or one that is not what SHAPES says,
 	 * or when they don't fit together (a book lists an edition, author or series the backup has no record of, two series have one name).
 	 */
@@ -306,7 +317,7 @@ export class Backup {
 	}
 
 	/**
-	 * A version 2 to 7 backup's records, as IndexedDB keeps them (no derived fields or credits; a book's
+	 * A version 2 to 8 backup's records, as IndexedDB keeps them (no derived fields or credits; a book's
 	 * position is its place in the backup), checked as readRecords() says. What syncing compares (CatalogSync).
 	 */
 	static records(data: Record<string, unknown>): RecordSet {
@@ -339,7 +350,7 @@ export class Backup {
 							id: Text.repr(id),
 							field: Text.repr(field),
 						});
-					const shape = SHAPES[field];
+					const shape = STORE_SHAPES[store]?.[field] ?? SHAPES[field];
 					if (shape && !shape[0](v))
 						throw new PhraseError('{store} {id}: {field} is not {shape}', {
 							store,

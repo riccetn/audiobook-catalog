@@ -231,6 +231,10 @@ h1 {
 	font-size: 0.9rem;
 	max-width: 150px;
 }
+/* where you are with the series: its choices are longer than the other filters' */
+.controls #readingFilter {
+	max-width: 220px;
+}
 .controls input:focus,
 .controls select:focus,
 button:focus {
@@ -1142,6 +1146,18 @@ a.iconbtn2[hidden] {
 	background: rgba(63, 93, 75, 0.18);
 	color: var(--moss);
 }
+/* Where you are with a series: outlined, so it reads apart from whether the series is complete. */
+.status.mine {
+	background: none;
+	border: 1px solid currentColor;
+	color: var(--ink-soft);
+}
+.status.mine-reading {
+	color: var(--moss);
+}
+.status.mine-waiting {
+	color: var(--gold-ink);
+}
 .series-note {
 	font-size: 0.78rem;
 	color: var(--ink-soft);
@@ -1237,6 +1253,17 @@ a.iconbtn2[hidden] {
 	font-size: 0.82rem;
 	color: var(--ink-soft);
 	cursor: pointer;
+}
+/* where you are with a series, on its page */
+.seriesReading {
+	display: flex;
+	align-items: center;
+	gap: 0.3rem;
+	font-size: 0.82rem;
+	color: var(--ink-soft);
+}
+.seriesReading[hidden] {
+	display: none;
 }
 .rowbtns .coversToggle input {
 	flex: none;

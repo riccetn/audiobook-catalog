@@ -143,7 +143,8 @@ book's **Edit** for that book. See [Editing books and series](editing-series.md)
 splitting and removing editions there.
 Nothing is saved until you press **Review & save**, which lists every change, and then **Save**.
 
-The series' own fields are how many books are released, whether it is ongoing or complete (or unknown), the note and
+The series' own fields are how many books are released, whether it is ongoing or complete (or unknown), your reading status
+(where you are with it: reading it now, waiting for the next book, ...), the note and
 the series' ids on Audible, Goodreads, Hardcover, AudiobookDB, ISFDB, BookBrainz and Wikidata (the id, or the address of the series'
 page there, `https://www.audible.com/series/…/B0…`, `https://www.goodreads.com/series/90001`,
 `https://hardcover.app/series/the-lantern-coast`, which Hardcover is asked to turn into the series' number; the series links to each).
@@ -162,6 +163,24 @@ the _Series_ page and the series' own page list the numbers you don't own (for e
 "missing #3, #5–7"). A boxed set (`"4-6"`) counts for every number in it, but not as one more book owned; a
 novella such as `"2.5"` doesn't count for book 2. Pick **Series with missing books** on _Series_ to see only
 those series. Series whose total is `"many"`, or that have no release info, are left out.
+
+**Keep track of where you are with a series**: a series' _Status_ says whether its author means to write more
+(ongoing or complete); **Your reading** beside **Edit** on the series' page says where you are with it:
+
+| Your reading              | for a series you are                         |
+| ------------------------- | -------------------------------------------- |
+| Reading it now            | listening to now                             |
+| Waiting for the next book | caught up with, waiting for its next release |
+| Paused, to come back to   | stopped for now, meaning to get back to      |
+| Meaning to start it       | yet to start                                 |
+| Finished it               | done with                                    |
+| Dropped it                | not going on with                            |
+
+Picking one saves it at once (with **Undo** in the status line); _not set_ takes it off. It is also a field of the
+series on its _Edit series_ page. _Series_ shows it as an outlined tag beside the series' status (_reading now_,
+_waiting for more_, _paused_, _to read_, _finished_, _dropped_), and its filter (beside **Series with missing books**)
+shows the series with one of them, or with none (**No reading status**). **Check** warns about a series you are
+waiting for more of that is complete. It is yours alone: imports, comparisons and the other catalogs never set or send it.
 
 The status line says what an action did for a few seconds; an error (one starting _Not saved_, say) stays
 until the next message or until you press **Dismiss** beside it. Screen readers read it out.
@@ -224,7 +243,8 @@ searching for an ASIN, a Goodreads id or a publisher works too.
 
 **Link to a series, a book or a search**: the address after the `#` says what a page shows, so
 you can bookmark it, share it with yourself or reload it: `index.html#series=…` (a series, from its name in the
-list), `index.html#standalone`, `index.html#q=coast&missing` (the series searched, only those with gaps),
+list), `index.html#standalone`, `index.html#q=coast&missing` (the series searched, only those with gaps), `index.html#reading=waiting` (the series
+you are waiting for the next book of; `reading=none` for those with no reading status),
 `book.html#book=…` (a book's page: its title on its card links here, as do the other titles of a
 box set on theirs), and on _Books_ the search, filters and order: `books.html#q=quenby&genre=Fantasy&read=2023`
 (`read=undated` for books with no date read). The browser's back and forward buttons step through what

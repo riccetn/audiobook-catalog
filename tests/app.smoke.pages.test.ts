@@ -173,6 +173,74 @@ test("a series' page says how much of that series you own, and the Standalone pa
 	);
 	assert.equal(await shown('#standalone'), '3 standalone books');
 });
+test("a series' page says where you are with it, saved at once with Undo; the list shows it and filters by it", async () => {
+	const {els, get, follow, storage} = await boot();
+	await idle();
+	const lantern = seriesIdOf(get, 'The Lantern Coast');
+	assert.equal(els.seriesReadingBox.hidden, true, 'not on the list of every series');
+	follow(`#series=${lantern}`);
+	await idle();
+	assert.equal(els.seriesReadingBox.hidden, false);
+	assert.equal(els.seriesReading.value, '', 'not set');
+	assert.match(els.seriesReading.innerHTML, /<option value="waiting">Waiting for the next book<\/option>/);
+	els.seriesReading.value = 'waiting';
+	els.seriesReading.listeners.change[0]();
+	await idle();
+	assert.equal(els.ioStatus.textContent, 'Waiting for the next book of The Lantern Coast. Undo');
+	assert.match(
+		els.results.innerHTML,
+		/<span class="status mine mine-waiting" title="Waiting for the next book">waiting for more<\/span>/,
+	);
+	// kept beside what it had: the series' own status is another thing
+	assert.deepEqual((await kept(storage)).seriesInfo['The Lantern Coast'], {
+		total: 5,
+		status: 'ongoing',
+		reading: 'waiting',
+		note: 'book 5 is announced (fictional demo data)',
+		ext: {goodreads: '90001', hardcover: 'the-lantern-coast-sample'},
+	});
+	// a series with nothing kept about it gets it, and Undo takes it off again
+	const orchard = seriesIdOf(get, 'The Orchard Cycle');
+	follow(`#series=${orchard}`);
+	await idle();
+	els.seriesReading.value = 'paused';
+	els.seriesReading.listeners.change[0]();
+	await idle();
+	assert.deepEqual((await kept(storage)).seriesInfo['The Orchard Cycle'], {reading: 'paused'});
+	els.ioStatus.querySelector('.undo')!.dispatch('click');
+	await idle();
+	assert.equal((await kept(storage)).seriesInfo['The Orchard Cycle'], undefined, 'nothing kept about it again');
+	assert.equal(els.seriesReading.value, '');
+
+	// the list of every series shows it, and its filter (kept in the address) finds the series
+	const list = await boot({storage});
+	assert.match(
+		list.els.results.innerHTML,
+		/<span class="status ongoing">ongoing<\/span> <span class="status mine mine-waiting"/,
+	);
+	list.els.readingFilter.value = 'waiting';
+	list.els.readingFilter.listeners.change[0]();
+	await idle();
+	assert.deepEqual(
+		[...list.els.results.innerHTML.matchAll(/class="srow-title"[^>]*>([^<]+)</g)].map(m => m[1]),
+		['The Lantern Coast'],
+		'no Standalone row either',
+	);
+	assert.equal(list.els.filtersBtn.textContent, 'Filters · 1');
+	assert.equal(list.ctx.location.hash, '#reading=waiting');
+	list.els.readingFilter.value = 'none';
+	list.els.readingFilter.listeners.change[0]();
+	await idle();
+	assert.deepEqual(
+		[...list.els.results.innerHTML.matchAll(/class="srow-title"[^>]*>([^<]+)</g)].map(m => m[1]),
+		['Halloway &amp; Finch', 'The Orchard Cycle'],
+	);
+	const finished = await boot({storage, hash: '#reading=finished'});
+	assert.equal(finished.els.readingFilter.value, 'finished');
+	assert.match(finished.els.results.innerHTML, /No series match your filters\./);
+	const unknown = await boot({storage, hash: '#reading=listening'});
+	assert.equal(unknown.els.readingFilter.value, '', "a reading it doesn't know filters nothing");
+});
 test('search narrows the books page', async () => {
 	const {ctx, els} = await boot({page: 'books.html'});
 	// says what the catalog holds, not where it came from

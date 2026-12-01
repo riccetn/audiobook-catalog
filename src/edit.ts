@@ -41,7 +41,7 @@ import {
 import {spell, plural, byId, fieldById, buildElement, fillElement, showIoStatus} from './dom.js';
 import {externalFields, linksField, fillExternalFields, readExternalFields} from './id-fields.js';
 import {lookupIdFields, lookupBookId, keyedClients, savedServer, fetchViaProxy} from './connections.js';
-import {coverImage, editionText, totalText} from './book-list.js';
+import {coverImage, editionText, totalText, readingOptions, READING_CHOICES} from './book-list.js';
 import {comboField, newNames, refreshNewNotes} from './combo-box.js';
 import type {NewNote} from './combo-box.js';
 import type {Child, FormField} from './dom.js';
@@ -2225,6 +2225,12 @@ function seriesChanges(name: string): string[] {
 	const status = fieldById('sf_status').value,
 		wasStatus = info ? String(info.toJSON().status ?? '') : '';
 	if (status !== wasStatus) out.push(fieldChange('Status', spell(status || 'unknown')));
+	const reading = fieldById('sf_reading').value,
+		wasReading = info ? String(info.toJSON().reading ?? '') : '';
+	if (reading !== wasReading)
+		out.push(
+			fieldChange('Your reading', Series.isReading(reading) ? spell(READING_CHOICES[reading]) : spell('not set')),
+		);
 	const note = Text.tidy(fieldById('sf_note').value);
 	if (note !== (info ? info.note || '' : '')) out.push(fieldChange('Note', note || spell('(empty)')));
 	const ext = readExternalFields('sf_ext_', 'series', info ? info.external : {});
@@ -2266,13 +2272,15 @@ async function readSeriesPanel(): Promise<{newName: string; entry: Series | null
 		return showError(spell('Not an id or address there: {bad}.', {bad: external.bad.join('; ')}));
 	const links = Text.parseLinks(fieldById('sf_links').value);
 	const status = fieldById('sf_status').value;
+	const reading = fieldById('sf_reading').value;
 	// a series needs none of these; with all of them empty, it keeps none
-	if (!(totalTyped || status || note || Object.keys(external.ids).length || links.length))
+	if (!(totalTyped || status || reading || note || Object.keys(external.ids).length || links.length))
 		return {newName, entry: null, note: looked.note};
 	// unchecked as typed: the Check below says what is wrong with the total or status; what is left empty is unknown
 	const typed: Record<string, unknown> = {
 		...(totalTyped ? {total: /^\d+$/.test(totalTyped) ? parseInt(totalTyped, 10) : totalTyped.toLowerCase()} : {}),
 		...(status ? {status} : {}),
+		...(reading ? {reading} : {}),
 		...(note ? {note} : {}),
 	};
 	if (Object.keys(external.ids).length) typed.ext = ExternalCatalog.order(external.ids);
@@ -2332,7 +2340,7 @@ export async function review() {
 				name,
 				spell(
 					series.entry && CATALOG.seriesInfo(series.newName)
-						? 'There is already a series called {name}: these books move into it, and its total, status, note and ids are replaced by these.'
+						? 'There is already a series called {name}: these books move into it, and its total, status, reading status, note and ids are replaced by these.'
 						: 'There is already a series called {name}: these books move into it.',
 					{name: series.newName},
 				),
@@ -2765,6 +2773,7 @@ export async function loadSeries() {
 	fieldById('sf_name').value = name;
 	fieldById('sf_total').value = info ? totalText(info) : '';
 	fieldById('sf_status').value = info ? String(info.toJSON().status ?? '') : '';
+	fieldById('sf_reading').value = info ? String(info.toJSON().reading ?? '') : '';
 	fieldById('sf_note').value = info ? info.note || '' : '';
 	fillExternalFields('sf_ext_', 'series', info ? info.external : {});
 	fieldById('sf_links').value = info ? info.links.join('\n') : '';
@@ -2849,7 +2858,8 @@ export async function loadNew() {
 	render();
 }
 
-for (const field of ['sf_name', 'sf_total', 'sf_status', 'sf_note'])
+fillElement(byId('sf_reading'), readingOptions(spell('not set')));
+for (const field of ['sf_name', 'sf_total', 'sf_status', 'sf_reading', 'sf_note'])
 	byId(field).addEventListener('change', showChangeCount);
 fillElement(byId('sf_ext'), ...externalFields('sf_ext_', 'series'));
 byId('sf_ext').addEventListener('change', showChangeCount);
