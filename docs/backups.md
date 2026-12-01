@@ -3,7 +3,7 @@
 **Restore** replaces the catalog with the backup, which loses any edits made here since; a backup of a
 catalog made apart from this one (the same export imported on two devices) is restored too, under the
 backup's ids. When both
-sides have changed (books added, read or removed on the phone _and_ on the PC), merge instead: **Merge**
+sides have changed (books added, listened to or removed on the phone _and_ on the PC), merge instead: **Merge**
 on the _Import & export_ page previews the result first, and changes nothing until you confirm it.
 
 With sync set up on your server, **Sync now** does this for you, and better: it knows what the two
@@ -16,7 +16,7 @@ Goodreads or Hardcover id (so each title of a box set finds its own book).
 - A book only the backup has is added, unless it is excluded here (you removed it here).
 - A book only this side has stays, unless the backup newly excludes it (it was removed there, which
   always adds it to the exclusions); then it is removed here too.
-- A book both have keeps all the genres, dates read and editions of both.
+- A book both have keeps all the genres, dates listened and editions of both.
 - Author, narrator and publisher info only the backup has is added.
 - A series, author, narrator or publisher the backup has under the same id as here, but by another name,
   was renamed on one side: it stays one, under this side's name, or the backup's when you choose _the

@@ -405,14 +405,14 @@ test('importing an Audible CSV previews first, then adds only new books', async 
 	assert.match(els.importPreviewBody.innerHTML, /Nothing to take or send: both have the same\./);
 	assert.equal(els.importConfirm.style.display, 'none');
 });
-test('a date read written as a plain string loads, renders, and round-trips through Export / Import', async () => {
+test('a date listened written as a plain string loads, renders, and round-trips through Export / Import', async () => {
 	const mine = JSON.stringify([
 		{t: 'Hand Edited', a: ['Ann Vale'], r: '2024-03-15'},
 		{t: 'Odd', a: ['Ann Vale'], r: 5},
 	]);
 	const {els} = await boot({page: 'books.html', files: {'books.json': mine}});
-	assert.match(els.results.innerHTML, /Read 2024-03-15/);
-	assert.match(els.readFilter.innerHTML, /Read in 2024/);
+	assert.match(els.results.innerHTML, /Listened 2024-03-15/);
+	assert.match(els.readFilter.innerHTML, /Listened in 2024/);
 
 	const backup = JSON.stringify({books: [{t: 'From Backup', a: ['Ann Vale'], r: '2023-01-05'}], seriesInfo: {}});
 	const storage = new Map<string, string>();
@@ -424,9 +424,9 @@ test('a date read written as a plain string loads, renders, and round-trips thro
 	await imp.saved();
 	// back on the books page
 	const back = await boot({page: 'books.html', files: {'books.json': mine}, storage});
-	assert.match(back.els.results.innerHTML, /Read 2023-01-05/);
+	assert.match(back.els.results.innerHTML, /Listened 2023-01-05/);
 });
-test('a Goodreads import fills in dates read on books that have none', async () => {
+test('a Goodreads import fills in dates listened on books that have none', async () => {
 	const mine = JSON.stringify([{t: 'Old Favorite', a: ['Ann Vale'], e: [{ext: {'audible.com': 'B1'}}]}]);
 	const {els, get} = await boot({page: 'import.html', files: {'books.json': mine}});
 	const csv =
@@ -438,7 +438,7 @@ test('a Goodreads import fills in dates read on books that have none', async () 
 	await idle();
 	assert.match(
 		els.importPreviewBody.innerHTML,
-		/Old Favorite — Ann Vale<\/label><ul><li>read 2023-11-04<\/li><\/ul>/,
+		/Old Favorite — Ann Vale<\/label><ul><li>listened 2023-11-04<\/li><\/ul>/,
 	);
 	assert.equal(els.importConfirm.textContent, 'Apply 1 change');
 	els.importConfirm.listeners.click[0]();
@@ -446,7 +446,7 @@ test('a Goodreads import fills in dates read on books that have none', async () 
 	assert.deepEqual(get('CATALOG.books'), [
 		{t: 'Old Favorite', a: ['Ann Vale'], e: [{ext: {'audible.com': 'B1'}}], r: ['2023-11-04']},
 	]);
-	assert.match(els.ioStatus.textContent, /filled in dates read on 1 book/);
+	assert.match(els.ioStatus.textContent, /filled in dates listened on 1 book/);
 });
 test('importing a Goodreads CSV can be canceled', async () => {
 	const {els, get} = await boot({page: 'import.html'});
@@ -925,7 +925,7 @@ test("Remove book on a book's Edit page asks once more, then removes it and open
 	keep.els.bookRemoveBtn.listeners.click[0]();
 	assert.match(keep.els.bookFormError.textContent, /imports will skip it \(your changes here are dropped\)\./);
 });
-test("Read today on a book's details adds today to its dates read, and Undo takes it off", async () => {
+test("Listened today on a book's details adds today to its dates listened, and Undo takes it off", async () => {
 	const {els, get, storage} = await bootBook('The Salt Road');
 	const id = get('BOOK_FILTER');
 	els.results.querySelector('.readToday')!.dispatch('click');
@@ -933,21 +933,21 @@ test("Read today on a book's details adds today to its dates read, and Undo take
 	const today = get('Text.today()');
 	assert.deepEqual(get(`CATALOG.book(${JSON.stringify(id)}).read`), ['2023-06-02', '2025-11-20', today].sort());
 	assert.ok((await kept(storage)).books.find((b: any) => b.t === 'The Salt Road').r.includes(today));
-	assert.doesNotMatch(els.results.innerHTML, /readToday/, 'read today already');
+	assert.doesNotMatch(els.results.innerHTML, /readToday/, 'listened to today already');
 	assert.match(
 		els.results.innerHTML,
 		/<dd>2023-06-02, 2025-11-20, \d{4}-\d\d-\d\d <button type="button" class="startReading">/,
 	);
-	assert.equal(els.ioStatus.textContent, 'Read The Salt Road today. Undo');
+	assert.equal(els.ioStatus.textContent, 'Listened to The Salt Road today. Undo');
 	els.ioStatus.querySelector('.undo')!.dispatch('click');
 	await idle();
 	assert.deepEqual((await kept(storage)).books.find((b: any) => b.t === 'The Salt Road').r, [
 		'2023-06-02',
 		'2025-11-20',
 	]);
-	assert.match(els.results.innerHTML, /class="readToday">\+ Read today</);
+	assert.match(els.results.innerHTML, /class="readToday">\+ Listened today</);
 });
-test("+ Start reading on a book's details keeps where you are in it, until you finish it today or stop", async () => {
+test("+ Start listening on a book's details keeps where you are in it, until you finish it today or stop", async () => {
 	const {els, get, storage} = await bootBook('The Salt Road');
 	const id = get('BOOK_FILTER');
 	const stored = async () => (await kept(storage)).books.find((b: any) => b.t === 'The Salt Road');
@@ -955,9 +955,9 @@ test("+ Start reading on a book's details keeps where you are in it, until you f
 	els.results.querySelector('.startReading')!.dispatch('click');
 	await idle();
 	assert.deepEqual((await stored()).cr, {since: today});
-	assert.equal(els.ioStatus.textContent, 'Reading The Salt Road now. Undo');
-	assert.doesNotMatch(els.results.innerHTML, /startReading/, 'read already');
-	assert.match(els.results.innerHTML, new RegExp(`<p class="readingText">Reading now since ${today}</p>`));
+	assert.equal(els.ioStatus.textContent, 'Listening to The Salt Road now. Undo');
+	assert.doesNotMatch(els.results.innerHTML, /startReading/, 'listening already');
+	assert.match(els.results.innerHTML, new RegExp(`<p class="readingText">Listening now since ${today}</p>`));
 
 	// the place you have come to, and how far that is by its one edition's length (10h 42m)
 	els.readingAt.value = '3:12:45';
@@ -965,7 +965,7 @@ test("+ Start reading on a book's details keeps where you are in it, until you f
 	await idle();
 	assert.deepEqual((await stored()).cr, {since: today, at: 11565});
 	assert.equal(els.ioStatus.textContent, 'At 3:12:45 in The Salt Road. Undo');
-	assert.match(els.results.innerHTML, new RegExp(`Reading now since ${today}, at 3:12:45 \\(30%\\)</p>`));
+	assert.match(els.results.innerHTML, new RegExp(`Listening now since ${today}, at 3:12:45 \\(30%\\)</p>`));
 	assert.equal(els.readingAt.value, '3:12:45');
 	els.readingAt.value = 'half way';
 	els.readingSave.dispatch('click');
@@ -973,7 +973,7 @@ test("+ Start reading on a book's details keeps where you are in it, until you f
 	assert.match(els.ioStatus.textContent, /Not a place in the book: half way\. Use h:mm:ss/);
 	assert.deepEqual((await stored()).cr, {since: today, at: 11565}, 'unchanged');
 
-	// finished today: a date read, and no longer reading it; Undo puts both back
+	// finished today: a date listened, and no longer listening to it; Undo puts both back
 	els.readingDone.dispatch('click');
 	await idle();
 	let book = await stored();
@@ -985,12 +985,13 @@ test("+ Start reading on a book's details keeps where you are in it, until you f
 	assert.deepEqual([book.r, book.cr], [['2023-06-02', '2025-11-20'], {since: today, at: 11565}]);
 	assert.deepEqual(get(`CATALOG.book(${JSON.stringify(id)}).reading`), {since: today, at: 11565});
 
-	// stop reading: no date read added
+	// stop listening: no date listened added
 	els.readingStop.dispatch('click');
 	await idle();
 	book = await stored();
 	assert.deepEqual([book.r, book.cr], [['2023-06-02', '2025-11-20'], undefined]);
-	assert.match(els.results.innerHTML, /class="startReading">\+ Start reading</);
+	assert.equal(els.ioStatus.textContent, 'Stopped listening to The Salt Road. Undo');
+	assert.match(els.results.innerHTML, /class="startReading">\+ Start listening</);
 });
 test('removing a book excludes it from imports, and Export / Import carry the exclusions', async () => {
 	const mine = JSON.stringify([
@@ -1274,7 +1275,7 @@ test('a series is edited on its Edit series page, and removed from its books', a
 	assert.equal(edit.els.sf_reading.value, '', 'where you are with it not set');
 	assert.match(
 		edit.els.sf_reading.innerHTML,
-		/<option value="">not set<\/option><option value="reading">Reading it now<\/option>/,
+		/<option value="">not set<\/option><option value="reading">Listening now<\/option>/,
 	);
 	assert.equal(edit.els.sf_note.value, info[name].note);
 	assert.equal(edit.els.subtitle.textContent, name);
@@ -1292,7 +1293,7 @@ test('a series is edited on its Edit series page, and removed from its books', a
 	assert.ok(edit.els.reviewPanel.classList.contains('open'));
 	assert.match(edit.els.reviewList.textContent, /Books released: 7/);
 	assert.match(edit.els.reviewList.textContent, /Note: book 8 is announced/);
-	assert.match(edit.els.reviewList.textContent, /Your reading: Reading it now/);
+	assert.match(edit.els.reviewList.textContent, /Your listening: Listening now/);
 	assert.equal(edit.get(`CATALOG.infoByName('series').get(${JSON.stringify(name)}).total`), info[name].total);
 	await edit.els.reviewSaveBtn.listeners.click[0]();
 	await idle();
@@ -1563,7 +1564,7 @@ test('duplicates page: found, merged with the picked title, or kept apart', asyn
 	);
 	assert.equal((els.dupBody.innerHTML.match(/dup-label">Author</g) || []).length, 2, 'once per group');
 
-	// pick the second entry's title, then merge: one book with both editions, the narrator and the date read
+	// pick the second entry's title, then merge: one book with both editions, the narrator and the date listened
 	run('DUP_PICKS[0].title = 1; renderDuplicates()');
 	assert.match(els.dupBody.innerHTML, /Becomes: Salt Road/);
 	ctx.mergeGroup(0);

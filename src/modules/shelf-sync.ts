@@ -316,7 +316,7 @@ export class ShelfSync {
 		const problems: Phrase[] = [];
 		const groups: [PlanGroup, Phrase][] = [
 			['add', P('Putting books on your {catalog} {shelf} shelf', {catalog: label, shelf: plan.name})],
-			['reads', P('Adding reads to books on your {shelf} shelf', {shelf: plan.name})],
+			['reads', P('Adding dates listened to books on your {shelf} shelf', {shelf: plan.name})],
 		];
 		const total = plan.add.length + plan.reads.length;
 		let at = 0,
@@ -338,7 +338,7 @@ export class ShelfSync {
 						err(
 							P(
 								reads
-									? 'error: {error}; stopped after putting {shelved} book(s) on {catalog} and adding {reads} read(s). Run it again to carry on: what is already there is not added twice.'
+									? 'error: {error}; stopped after putting {shelved} book(s) on {catalog} and adding {reads} date(s) listened. Run it again to carry on: what is already there is not added twice.'
 									: 'error: {error}; stopped after putting {shelved} book(s) on {catalog}. Run it again to carry on: what is already there is not added twice.',
 								{
 									error: Text.errorPhrase(exc),
@@ -356,7 +356,7 @@ export class ShelfSync {
 		out(
 			P(
 				reads
-					? 'put {shelved} book(s) on your {catalog} {shelf} shelf and added {reads} read(s)'
+					? 'put {shelved} book(s) on your {catalog} {shelf} shelf and added {reads} date(s) listened'
 					: 'put {shelved} book(s) on your {catalog} {shelf} shelf',
 				{shelved: done.shelved, catalog: label, shelf: plan.name, reads: done.reads},
 			),

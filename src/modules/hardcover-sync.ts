@@ -52,7 +52,7 @@ export type HardcoverShelf = {
 
 const READ = HardcoverClient.READ;
 
-/** Compares the catalog with your Hardcover shelves, and puts books and reads on them. */
+/** Compares the catalog with your Hardcover shelves, and puts books and dates listened on them. */
 export class HardcoverSync extends ShelfSync {
 	static CLIENT = HardcoverClient;
 	static SENDS_READS = true;
@@ -60,7 +60,7 @@ export class HardcoverSync extends ShelfSync {
 	static STOP_AFTER = 1;
 	static PANEL_NOTE =
 		"Shows the books on your Hardcover <em>Read</em> shelf beside this catalog's, to pick what to take from Hardcover, " +
-		"and which of your books and dates read to put on your Read shelf there. A series' or an author's books are compared on their Edit page. " +
+		"and which of your books (with their dates listened) to put on your Read shelf there. A series' or an author's books are compared on their Edit page. " +
 		'Nothing on Hardcover is changed or removed.';
 	static NOT_FOUND =
 		'No ASIN, ISBN or Goodreads id Hardcover knows: give the book a "Hardcover <edition id>" in its edit form.';
@@ -425,7 +425,7 @@ export class HardcoverSync extends ShelfSync {
 			).insert_user_book_read;
 			if (!r || r.error)
 				sent.problems.push(
-					Text.phrase('{title}: read {date} not added ({error})', {
+					Text.phrase('{title}: listened {date} not added ({error})', {
 						title: a.books[0].title,
 						date,
 						error: (r && r.error) || Text.phrase('no answer'),

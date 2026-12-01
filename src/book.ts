@@ -1,5 +1,5 @@
-// A book's page (book.html#book=<id>): everything about the book, its + Read today, + Start reading and where
-// you are in it while you read it, and its Edit (the Edit
+// A book's page (book.html#book=<id>): everything about the book, its + Listened today, + Start listening and where
+// you are in it while you listen to it, and its Edit (the Edit
 // page, edit.html#book=<id>) and Merge. Adding a book is the Edit page's too (edit.html#add), where an address
 // from before (book.html#add) goes. The covers and links are book-list.ts's; loading and saving live in store.ts.
 import {Text} from './modules/text.js';
@@ -403,7 +403,7 @@ function bookDetails(b: Book): HTMLDivElement {
 					],
 				],
 				[
-					spell('Read'),
+					spell('Listened'),
 					joined(
 						[
 							b.read.length > 0 && b.read.join(', '),
@@ -411,13 +411,13 @@ function bookDetails(b: Book): HTMLDivElement {
 								buildElement(
 									'button',
 									{type: 'button', class: 'readToday', onclick: () => readToday(id)},
-									spell('+ Read today'),
+									spell('+ Listened today'),
 								),
 							!b.reading &&
 								buildElement(
 									'button',
 									{type: 'button', class: 'startReading', onclick: () => startReading(id)},
-									spell('+ Start reading'),
+									spell('+ Start listening'),
 								),
 						].filter(x => x !== false),
 						' ',
@@ -472,7 +472,7 @@ function placeLink(name: string): Child[] {
 }
 
 /**
- * Add today to a book's dates read, from its details, with an Undo.
+ * Add today to a book's dates listened, from its details, with an Undo.
  * @param id the book's
  */
 export function readToday(id: string) {
@@ -483,7 +483,7 @@ export function readToday(id: string) {
 	render();
 	persist();
 	refreshView();
-	showIoStatus(spell('Read {title} today.', {title: b.title}), false, () => {
+	showIoStatus(spell('Listened to {title} today.', {title: b.title}), false, () => {
 		const now = CATALOG.book(id);
 		if (!now) return;
 		now.read = before;
@@ -494,7 +494,7 @@ export function readToday(id: string) {
 }
 
 /**
- * A book you are reading now, on its details: since when and where you are, a field for the place you have
+ * A book you are listening to now, on its details: since when and where you are, a field for the place you have
  * come to, and what to do when you finish it or stop.
  */
 function readingNow(id: string, b: Book): HTMLElement {
@@ -526,14 +526,14 @@ function readingNow(id: string, b: Book): HTMLElement {
 			buildElement(
 				'button',
 				{type: 'button', id: 'readingStop', class: 'readingButton', onclick: () => stopReading(id)},
-				spell('Stop reading'),
+				spell('Stop listening'),
 			),
 		),
 	);
 }
 
 /**
- * Change a book's dates read and whether you are reading it, from its details, and say so with an Undo.
+ * Change a book's dates listened and whether you are listening to it, from its details, and say so with an Undo.
  * @param change what to change on the book; it returns the status line's text, or null to leave it as it was
  */
 function changeReading(id: string, change: (b: Book) => string | null) {
@@ -556,17 +556,17 @@ function changeReading(id: string, change: (b: Book) => string | null) {
 	});
 }
 
-/** + Start reading: you are reading the book now, since today. */
+/** + Start listening: you are listening to the book now, since today. */
 export function startReading(id: string) {
 	changeReading(id, b => {
 		if (b.reading) return null;
 		b.reading = {since: Text.today()};
-		return spell('Reading {title} now.', {title: b.title});
+		return spell('Listening to {title} now.', {title: b.title});
 	});
 }
 
 /**
- * Save place: where you are in the book you are reading, as typed in its field (empty: not known). A place
+ * Save place: where you are in the book you are listening to, as typed in its field (empty: not known). A place
  * that can't be read is said, and changes nothing.
  */
 export function saveReadingPlace(id: string) {
@@ -580,7 +580,7 @@ export function saveReadingPlace(id: string) {
 		if (!b.reading || b.reading.at === at) return null;
 		const reading = {...b.reading, at};
 		if (at === undefined) delete reading.at;
-		// a place alone or a start alone is enough, but nothing at all would no longer say you read it
+		// a place alone or a start alone is enough, but nothing at all would no longer say you are listening to it
 		b.reading = Object.keys(reading).length ? reading : {since: Text.today()};
 		return at === undefined
 			? spell('No place kept in {title}.', {title: b.title})
@@ -588,7 +588,7 @@ export function saveReadingPlace(id: string) {
 	});
 }
 
-/** Finished today: today is a date you read the book, and you aren't reading it any more. */
+/** Finished today: today is a date you listened to the book, and you aren't listening to it any more. */
 export function finishReading(id: string) {
 	changeReading(id, b => {
 		if (!b.reading) return null;
@@ -598,12 +598,12 @@ export function finishReading(id: string) {
 	});
 }
 
-/** Stop reading: you aren't reading the book any more, and haven't finished it. */
+/** Stop listening: you aren't listening to the book any more, and haven't finished it. */
 export function stopReading(id: string) {
 	changeReading(id, b => {
 		if (!b.reading) return null;
 		b.reading = undefined;
-		return spell('Stopped reading {title}.', {title: b.title});
+		return spell('Stopped listening to {title}.', {title: b.title});
 	});
 }
 

@@ -745,7 +745,7 @@ test('validation: warnings for lookalike series, leftover markup, odd numbers, u
 	assert.deepEqual(Check.validate([{t: 'Fine', a: ['A. B. Quill'], ...ed({n: ['R. T. Hale']})}], {}).warnings, []);
 });
 
-test('dates read: full, month-only and year-only dates, in order', () => {
+test('dates listened: full, month-only and year-only dates, in order', () => {
 	const cases = {
 		'2024-03-15': '2024-03-15',
 		'2024/3/5': '2024-03-05',
@@ -782,7 +782,7 @@ test('dates read: full, month-only and year-only dates, in order', () => {
 	);
 });
 
-test('dates read: a plain string becomes a list', () => {
+test('dates listened: a plain string becomes a list', () => {
 	assert.deepEqual(BackupV1.fixReadDates({t: 'A', a: ['B'], r: '2024/3/15'}), {t: 'A', a: ['B'], r: ['2024-03-15']});
 	assert.deepEqual(BackupV1.fixReadDates({t: 'A', a: ['B'], r: '2025, 2021-06'}).r, ['2021-06', '2025']);
 	assert.deepEqual(BackupV1.fixReadDates({t: 'A', a: ['B'], r: '  '}), {t: 'A', a: ['B']});
@@ -1015,7 +1015,7 @@ test('Goodreads export: only read audio editions, with tidy names', () => {
 	);
 });
 
-test("Goodreads CSV: every book on the read shelf, one own edition's ids, the latest full date read", () => {
+test("Goodreads CSV: every book on the read shelf, one own edition's ids, the latest full date listened", () => {
 	const box = {ext: {'audible.com': 'BBOX'}, isbn: '9781000000009'};
 	const books = [
 		{
@@ -1058,7 +1058,7 @@ test("Goodreads CSV: every book on the read shelf, one own edition's ids, the la
 		['', 'Audiobook', '', '1'],
 	);
 	assert.equal(rows[2]['Book Id'], '9');
-	// a missing date read is unknown, not unread: the book still goes on the read shelf
+	// a missing date listened is unknown, not none: the book still goes on the read shelf
 	assert.deepEqual([rows[3].Title, rows[3]['Exclusive Shelf'], rows[3]['Date Read']], ['Say "hi"', 'read', '']);
 
 	// Goodreads' own import format, so our Goodreads import reads it back
@@ -1174,7 +1174,7 @@ test('merge: a Goodreads id matches a renamed book, and a missing one is filled 
 	assert.equal(merge(existing, [book('Renamed Again', 'Author', ed({ext: {goodreads: '77'}}))]).added.length, 0);
 });
 
-test('merge: dates read are filled in on books without any, never replaced', () => {
+test('merge: dates listened are filled in on books without any, never replaced', () => {
 	const existing = [book('Dated', 'Author', {r: ['2020-01-01']}), book('Undated')];
 	const report = merge(existing, [
 		book('Dated', 'Author', {r: ['2024-03-15']}),
@@ -2294,7 +2294,7 @@ test("duplicate groups pair books an import would match, but not a box set's tit
 	assert.deepEqual(findDuplicates([]), []);
 });
 
-test('Book.merge keeps the picked fields and combines genres, dates read and editions', () => {
+test('Book.merge keeps the picked fields and combines genres, dates listened and editions', () => {
 	const a = book('Salt Road', 'Marisol Quenby', {
 		s: 'Lantern Coast',
 		sn: '1',
@@ -3215,7 +3215,7 @@ test('merging a backup: a book the backup still has is not removed, and the same
 	const m = mergeBackup(mine, {}, null, backup);
 	assert.deepEqual(m.books, mine);
 	assert.deepEqual(m.removed, []);
-	// dates read in another order are not a change
+	// dates listened in another order are not a change
 	const same = mergeBackup(mine, {}, null, {
 		books: [book('Back Again', 'Ann Vale', {r: ['2023-05-05', '2025-01-01']})],
 	});
@@ -3358,7 +3358,7 @@ test('Hardcover ids round-trip through the edit form, are validated and exclude 
 	assert.equal(report.excluded.length, 1);
 });
 
-test('merge: allDates adds the reads a book lacks, addable keeps some records from being added', () => {
+test('merge: allDates adds the dates listened a book lacks, addable keeps some records from being added', () => {
 	const books = [book('Tidewater', 'Ann Vale', {r: ['2023-04', '2024-01-02']})];
 	const incoming = [book('Tidewater', 'Ann Vale', {r: ['2023-04-09', '2025-06-30']}), book('Paper Only', 'Ann Vale')];
 	const report = merge(books, incoming, null, {allDates: true, addable: (b: any) => b.title !== 'Paper Only'});
@@ -3784,7 +3784,7 @@ test('HardcoverSync.planExport adds what is missing on Hardcover and leaves ever
 	assert.deepEqual(
 		plan.add.map((a: any) => [a.book, a.edition, a.dates, a.books.map((b: any) => b.t)]),
 		[
-			[78, null, [], ['Fen']], // no date read: on the Read shelf without one
+			[78, null, [], ['Fen']], // no date listened: on the Read shelf without one
 			[70, 700, ['2023-02-01'], ['Box One', 'Box Two']], // a box set is one Hardcover book
 			[71, 711, [], ['Single Two']], // a title's own edition before the box set's
 			[72, null, [], ['Single Three']], // the box set's edition is not an edition of book 72
@@ -4950,7 +4950,7 @@ test('a comparison shows what is new, what an import fills in, and what differs,
 	assert.deepEqual(
 		books[0].differences.map(d => [d.key, d.label, d.here, d.there]),
 		[
-			['0:r', 'Dates read', '2020', '2023-01-05'],
+			['0:r', 'Dates listened', '2020', '2023-01-05'],
 			['0:n:0', 'Narrators', 'Hollis Marr', 'Hollis Marr, Ida Quell'],
 		],
 	);
@@ -5007,14 +5007,14 @@ test('applying a comparison imports only the books picked, and replaces only the
 			r: ['2020'],
 			e: [{ext: {'audible.com': 'B1'}, n: ['Hollis Marr', 'Ida Quell'], len: 600}],
 		},
-		'not imported: no publisher, its date read kept',
+		'not imported: no publisher, its date listened kept',
 	);
 	assert.deepEqual(
 		catalog.books.map(b => b.title),
 		['Salt Road', 'Paper Fen', 'Only Mine', 'Lantern Hours'],
 	);
 
-	// a book whose edition is not picked gains its dates read and ids, but not what its edition has
+	// a book whose edition is not picked gains its dates listened and ids, but not what its edition has
 	const dated = new Catalog({books: Bs([{t: 'Salt Road', a: ['Ann Vale'], e: [{ext: {'audible.com': 'B1'}}]}])});
 	const goodreads = Bs([
 		{
@@ -5028,7 +5028,7 @@ test('applying a comparison imports only the books picked, and replaces only the
 	const [gr] = Comparison.compare(dated, goodreads).books;
 	assert.deepEqual(
 		[gr.gains.map(en), gr.editionGains.map(en)],
-		[['read 2023-01-05', 'Goodreads id'], ['Goodreads id, ISBN, publisher']],
+		[['listened 2023-01-05', 'Goodreads id'], ['Goodreads id, ISBN, publisher']],
 	);
 	Comparison.apply(dated, goodreads, {take: new Set([0]), editions: new Set(), patch: new Set()});
 	assert.deepEqual(json(dated.books), [
@@ -6353,7 +6353,7 @@ test('CatalogConnectors lists each catalog once, with what the pages need of it'
 			1,
 			[
 				'1 without a Goodreads id or ISBN, which Goodreads finds by title and author',
-				'1 without a full date read',
+				'1 without a full date listened',
 			],
 		],
 	);
@@ -6856,7 +6856,7 @@ test('sync: takes in what the other devices changed since the last sync, and nam
 	const unchanged = CatalogSync.combine(base, clone(), clone());
 	assert.deepEqual([unchanged.conflicts, unchanged.taken, unchanged.sent], [[], 0, 0]);
 
-	// this device retitled one book, another added a date read to another and removed the third
+	// this device retitled one book, another added a date listened to another and removed the third
 	const mine = clone();
 	mine.books[one].title = 'Tide One Again';
 	const theirs = clone();
@@ -7906,7 +7906,7 @@ test('places: merging a backup adds places only it has, and renames follow ids',
 });
 
 // ------------------------------------------------------------------ reading a book now
-test('reading now: a place in the book is read from h:mm:ss, mm:ss or 3h 12m 45s, and written as h:mm:ss', () => {
+test('listening now: a place in the book is read from h:mm:ss, mm:ss or 3h 12m 45s, and written as h:mm:ss', () => {
 	const cases: Record<string, number | null> = {
 		'3:12:45': 11565,
 		'0:00:00': 0,
@@ -7927,12 +7927,12 @@ test('reading now: a place in the book is read from h:mm:ss, mm:ss or 3h 12m 45s
 	assert.deepEqual([11565, 0, 765, 36000].map(Text.formatTimecode), ['3:12:45', '0:00:00', '0:12:45', '10:00:00']);
 });
 
-test('reading now: a book keeps since when and where you are (cr), its progress by its length, and a malformed one aside', () => {
+test('listening now: a book keeps since when and where you are (cr), its progress by its length, and a malformed one aside', () => {
 	const b = B(book('Tidewater', 'Ann Vale', {r: ['2024'], cr: {since: '2026-11-20', at: 3600}, e: [{len: 120}]}));
 	assert.deepEqual(b.reading, {since: '2026-11-20', at: 3600});
 	assert.deepEqual(Object.keys(b.toJSON()), ['t', 'a', 'r', 'cr', 'e']);
 	assert.equal(b.progress(), 0.5);
-	assert.equal(b.firstReading(), false, 'read before: you are reading it again');
+	assert.equal(b.firstReading(), false, 'listened to before: you are listening to it again');
 	assert.equal(B(book('New', 'Ann Vale', {cr: {since: '2026'}})).firstReading(), true);
 	// two editions of other lengths give no one answer, and no place none at all
 	assert.equal(B(book('X', 'A', {cr: {at: 60}, e: [{len: 60}, {len: 90}]})).progress(), null);
@@ -7951,7 +7951,7 @@ test('reading now: a book keeps since when and where you are (cr), its progress 
 	assert.deepEqual(merged.reading, {at: 5});
 });
 
-test('reading now: stored on the book record, found by the read filter, backed up since version 7; version 6 has none', () => {
+test('listening now: stored on the book record, found by the read filter, backed up since version 7; version 6 has none', () => {
 	const catalog = Backup.toCatalog({
 		books: [
 			book('Reading', 'Ann Vale', {cr: {since: '2026-11-20', at: 42}}),
@@ -7978,7 +7978,7 @@ test('reading now: stored on the book record, found by the read filter, backed u
 		[{since: '2026-11-20', at: 42}, {at: 7}, undefined, undefined],
 	);
 	assert.deepEqual(json(Backup.toCatalog(json(backup)).books), json(catalog.books));
-	// a version 6 backup reads as it is, as no book was being read
+	// a version 6 backup reads as it is, as no book was being listened to
 	const old = {...json(backup), version: 6};
 	for (const b of Object.values<any>(old.books)) delete b.reading;
 	assert.equal(
@@ -8063,7 +8063,7 @@ test("Check: a series' reading must be one it knows, and waiting for more of a c
 	assert.deepEqual(Series.fromJSON('S', {reading: 'listening'}).reading, undefined);
 });
 
-test("reading now: a book you are reading for the first time isn't exported or sent as read; one read before is", () => {
+test("listening now: a book you are listening to for the first time isn't exported or sent as read; one listened to before is", () => {
 	const books = Bs([
 		book('First Time', 'Ann Vale', {
 			cr: {since: '2026-11-20'},
@@ -8083,7 +8083,7 @@ test("reading now: a book you are reading for the first time isn't exported or s
 			['Again', 'read'],
 		],
 	);
-	assert.equal(out.withoutDate, 0, "a book you haven't finished has no date read to miss");
+	assert.equal(out.withoutDate, 0, "a book you haven't finished has no date listened to miss");
 	assert.deepEqual(
 		HardcoverSync.planExport(books, []).add.map(a => a.book),
 		[12],

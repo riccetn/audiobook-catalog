@@ -211,12 +211,31 @@ test("a series' page says where you are with it, saved at once with Undo; the li
 	await idle();
 	assert.equal((await kept(storage)).seriesInfo['The Orchard Cycle'], undefined, 'nothing kept about it again');
 	assert.equal(els.seriesReading.value, '');
+	// listening to it now, then not set again
+	assert.match(els.seriesReading.innerHTML, /<option value="reading">Listening now<\/option>/);
+	els.seriesReading.value = 'reading';
+	els.seriesReading.listeners.change[0]();
+	await idle();
+	assert.equal(els.ioStatus.textContent, 'Listening to The Orchard Cycle now. Undo');
+	assert.match(
+		els.results.innerHTML,
+		/<span class="status mine mine-reading" title="Listening now">listening now<\/span>/,
+	);
+	els.seriesReading.value = '';
+	els.seriesReading.listeners.change[0]();
+	await idle();
+	assert.equal(els.ioStatus.textContent, 'No listening status for The Orchard Cycle. Undo');
+	assert.equal((await kept(storage)).seriesInfo['The Orchard Cycle'], undefined, 'nothing kept about it again');
 
 	// the list of every series shows it, and its filter (kept in the address) finds the series
 	const list = await boot({storage});
 	assert.match(
 		list.els.results.innerHTML,
 		/<span class="status ongoing">ongoing<\/span> <span class="status mine mine-waiting"/,
+	);
+	assert.match(
+		list.els.readingFilter.innerHTML,
+		/^<option value="">Any listening<\/option>.*<option value="none">No listening status<\/option>$/,
 	);
 	list.els.readingFilter.value = 'waiting';
 	list.els.readingFilter.listeners.change[0]();
@@ -257,8 +276,9 @@ test('search narrows the books page', async () => {
 	await idle();
 	assert.match(els.results.innerHTML, /No books match/);
 });
-test('the books page can be sorted by when they were read or added, newest first, as one list', async () => {
+test('the books page can be sorted by when they were listened to or added, newest first, as one list', async () => {
 	const {ctx, els, storage} = await boot({page: 'books.html'});
+	assert.match(els.sortBy.innerHTML, /<option value="read">Recently listened<\/option>/);
 	const titles = () =>
 		[...els.results.innerHTML.matchAll(/<div class="title"><a href="[^"]+">([^<]+)<\/a>/g)].map(m => m[1]);
 	const latest = (b: any) => (b.r || []).slice().sort().pop() || '';
@@ -837,7 +857,7 @@ test("an edition's card on the Edit page has a field for each site it has an ASI
 		{ext: {'audible.com': 'TESTASIN04', goodreads: '4242'}},
 	]);
 });
-test('a book card shows its title, authors, narrators and read dates; its page shows the rest', async () => {
+test('a book card shows its title, authors, narrators and dates listened; its page shows the rest', async () => {
 	const {ctx, get, readable, els, storage} = await boot();
 	ctx.openSeries(seriesIdOf(get, 'The Lantern Coast'));
 	await idle();
@@ -853,7 +873,7 @@ test('a book card shows its title, authors, narrators and read dates; its page s
 		card,
 		/<div class="title"><a href="book\.html#book=The\+Salt\+Road">The Salt Road<\/a><\/div><div class="meta"><a href="author\.html#a=Marisol\+Quenby">Marisol Quenby<\/a> — narr\. /,
 	);
-	assert.match(card, /<div class="read">Read 2023-06-02, 2025-11-20<\/div><\/div><\/div>$/);
+	assert.match(card, /<div class="read">Listened 2023-06-02, 2025-11-20<\/div><\/div><\/div>$/);
 	assert.doesNotMatch(card, /Fantasy|Goodreads|ISBN|Gullwing|<button/, 'nothing to edit, merge or remove it with');
 
 	const book = await bootBook('The Salt Road', {storage});
@@ -864,7 +884,7 @@ test('a book card shows its title, authors, narrators and read dates; its page s
 	);
 	assert.match(
 		details,
-		/<dl class="details"><dt>Series<\/dt><dd><a href="index\.html#series=The\+Lantern\+Coast">The Lantern Coast<\/a> #1<\/dd><dt>Read<\/dt><dd>2023-06-02, 2025-11-20 <button type="button" class="readToday">\+ Read today<\/button> <button type="button" class="startReading">\+ Start reading<\/button><\/dd><dt>Genres<\/dt><dd><span class="genres"><span class="tag">Fantasy<\/span><span class="tag">Adventure<\/span><\/span><\/dd><\/dl>/,
+		/<dl class="details"><dt>Series<\/dt><dd><a href="index\.html#series=The\+Lantern\+Coast">The Lantern Coast<\/a> #1<\/dd><dt>Listened<\/dt><dd>2023-06-02, 2025-11-20 <button type="button" class="readToday">\+ Listened today<\/button> <button type="button" class="startReading">\+ Start listening<\/button><\/dd><dt>Genres<\/dt><dd><span class="genres"><span class="tag">Fantasy<\/span><span class="tag">Adventure<\/span><\/span><\/dd><\/dl>/,
 	);
 	assert.match(
 		details,
@@ -1314,7 +1334,7 @@ test("an edition's page pasted in Another id, or in its id field, becomes its id
 		/Not an edition's address: not an address\. For a bare id, pick its catalog\./,
 	);
 });
-test('reading now: edited on the Edit page, shown on the card, and filtered by on Books', async () => {
+test('listening now: edited on the Edit page, shown on the card, and filtered by on Books', async () => {
 	const dated = demoBooks.find(b => b.r && b.r.length > 1);
 	const fresh = demoBooks.find(b => !b.r);
 	const edit = await bootEditBook(fresh.t);
@@ -1336,7 +1356,7 @@ test('reading now: edited on the Edit page, shown on the card, and filtered by o
 	typeIn(again.els, 'b0_cra', '12:00');
 	assert.equal(await saveEdit(again), true);
 	assert.deepEqual((await stored(dated.t)).cr, {at: 720});
-	// emptied, it is no longer being read
+	// emptied, it is no longer being listened to
 	const done = await bootEditBook(fresh.t, {storage});
 	assert.equal(done.els.b0_cra.value, '1:02:03');
 	typeIn(done.els, 'b0_crs', '');
@@ -1344,27 +1364,27 @@ test('reading now: edited on the Edit page, shown on the card, and filtered by o
 	assert.equal(await saveEdit(done), true);
 	assert.equal((await stored(fresh.t)).cr, undefined);
 
-	// Books: the card says so, and "Reading now" lists only the books being read
+	// Books: the card says so, and "Listening now" lists only the books being listened to
 	const books = await boot({page: 'books.html', hash: '#read=reading', storage});
 	assert.equal(books.els.readFilter.value, '__reading__');
-	assert.match(books.els.readFilter.innerHTML, /<option value="__reading__">Reading now<\/option>/);
-	assert.doesNotMatch(books.els.readFilter.innerHTML, /Read in reading/);
+	assert.match(books.els.readFilter.innerHTML, /<option value="__reading__">Listening now<\/option>/);
+	assert.doesNotMatch(books.els.readFilter.innerHTML, /Listened in reading/);
 	assert.equal(cards(books.els.results.innerHTML), 1);
-	assert.match(books.els.results.innerHTML, /<div class="reading">Reading now, at 0:12:00 \(1%\)<\/div>/);
+	assert.match(books.els.results.innerHTML, /<div class="reading">Listening now, at 0:12:00 \(1%\)<\/div>/);
 	books.els.readFilter.value = '';
 	await books.ctx.refreshView();
 	await idle();
 	assert.equal(cards(books.els.results.innerHTML), demoBooks.length);
 });
-test('dates read: shown on the card, edited on its Edit page, and filterable by year', async () => {
+test('dates listened: shown on the card, edited on its Edit page, and filterable by year', async () => {
 	const {ctx, els, storage} = await boot({page: 'books.html'});
 	const dated = demoBooks.find(b => b.r && b.r.length > 1);
-	assert.ok(dated, 'the demo data has a book read more than once');
-	assert.ok(els.results.innerHTML.includes(`Read ${dated.r.join(', ')}`));
+	assert.ok(dated, 'the demo data has a book listened to more than once');
+	assert.ok(els.results.innerHTML.includes(`Listened ${dated.r.join(', ')}`));
 
-	// the read filter lists each year, newest first, and "no date"
-	assert.match(els.readFilter.innerHTML, /Read in 2026.*Read in 2025.*Read in 2023/);
-	assert.match(els.readFilter.innerHTML, /No date read/);
+	// the listened filter lists each year, newest first, and "no date"
+	assert.match(els.readFilter.innerHTML, /Listened in 2026.*Listened in 2025.*Listened in 2023/);
+	assert.match(els.readFilter.innerHTML, /No date listened/);
 	els.readFilter.value = '2025';
 	await ctx.refreshView();
 	await idle();
@@ -1383,7 +1403,7 @@ test('dates read: shown on the card, edited on its Edit page, and filterable by 
 	assert.equal(await saveEdit(edit), true);
 	assert.deepEqual((await stored()).r, ['2021', '2026-09-01']);
 
-	// "+ Read today" adds today's date once
+	// "+ Listened today" adds today's date once
 	const again = await bootEditBook(dated.t, {storage});
 	const f = again.els;
 	f['b0_r-today'].listeners.click[0]();
@@ -1619,10 +1639,10 @@ test('a Goodreads import adds the ISBN to the edition of books already there', a
 		html,
 		/Goodreads has more \(1\)<\/h4>.*<span class="cmpBook">Old Favorite — Ann Vale<\/span><ul><li><label class="cmpPick"><input type="checkbox" data-pick="editions:0"> the Goodreads edition: ISBN<\/label>/,
 	);
-	// the book has a date read already, so the other one is a difference to tick, not a gain
+	// the book has a date listened already, so the other one is a difference to tick, not a gain
 	assert.match(
 		html,
-		/Different in both \(1\)<\/h4>.*data-pick="patch:0:r"> Dates read: <span class="cmpHere">2020<\/span> here, <span class="cmpThere">2023-11-04<\/span> on Goodreads/,
+		/Different in both \(1\)<\/h4>.*data-pick="patch:0:r"> Dates listened: <span class="cmpHere">2020<\/span> here, <span class="cmpThere">2023-11-04<\/span> on Goodreads/,
 	);
 	assert.equal(els.importConfirm.style.display, 'none', 'nothing ticked');
 	const edition = els.importPreviewBody.querySelector('input[data-pick="editions:0"]')!;

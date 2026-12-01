@@ -1,7 +1,7 @@
 // The duplicates page: books that look like one title entered twice (the way an import would match
 // them; see Duplicates.groups), plus a pair picked by hand with Merge on a book's page
 // (duplicates.html#merge=<id>,<id>, the ids the two books are stored under). Merging keeps one entry, with the title, author and series you
-// pick, and every genre, date read and edition of the others; the rest are removed without excluding
+// pick, and every genre, date listened and edition of the others; the rest are removed without excluding
 // them from imports (the kept book carries their ids, so an import finds it). Pairs marked
 // "Not duplicates" are remembered in this browser and in backups (store.ts).
 // The editions of the merged entries become one edition when none disagree on an ASIN or Goodreads id
@@ -243,7 +243,7 @@ function duplicateGroup(ids: string[], g: number): HTMLDivElement {
 			}),
 			[
 				b.genres.join(', '),
-				b.read.length ? spell('Read {dates}', {dates: b.read.join(', ')}) : '',
+				b.read.length ? spell('Listened {dates}', {dates: b.read.join(', ')}) : '',
 				...b.editions.map(editionText),
 			]
 				.filter(Boolean)
@@ -272,7 +272,7 @@ function duplicateGroup(ids: string[], g: number): HTMLDivElement {
 				spell('Becomes: {title} — {authors}', {title: merged.title, authors: Text.namesText(merged.authors)}),
 				merged.series ? ` — ${dupValue(merged, 'series')}` : '',
 				editions ? ', ' + plural(editions, 'edition') : '',
-				merged.read.length ? ', ' + spell('read {dates}', {dates: merged.read.join(', ')}) : '',
+				merged.read.length ? ', ' + spell('listened {dates}', {dates: merged.read.join(', ')}) : '',
 			].join(''),
 		),
 		// the editions are those above, unless they are made one

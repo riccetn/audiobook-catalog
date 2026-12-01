@@ -36,7 +36,7 @@ page on Open Library, Wikidata or Hardcover, or its ISBN.
 
 ## Using it
 
-- _Series_ lists every series and opens each one's books (and edits or removes it, and says where you are with it: reading it now,
+- _Series_ lists every series and opens each one's books (and edits or removes it, and says where you are with it: listening now,
   waiting for the next book, paused, ...); _Books_ lists every book, searched,
   filtered and sorted; a book's title opens its own page, with everything about it and its **Edit** and **Merge**.
   _Import & export_ imports CSVs, runs Hardcover and AudiobookDB, checks the catalog, makes backups and merges them; _Duplicates_
@@ -55,7 +55,7 @@ page on Open Library, Wikidata or Hardcover, or its ISBN.
 
 - [Everyday workflows](docs/workflows.md): editing, series info, where you are with a series, missing books, removing and merging
 - [Editing books and series](docs/editing-series.md): a book, a new book, or a series' or an author's books on one page, with what the other catalogs have for them, filling a book in from a catalog, and merging, splitting and removing editions
-  books, a book's details, ISBNs, dates read, the book you are reading now and where you are in it, links to other pages about a book, an edition or a series
+  books, a book's details, ISBNs, dates listened, the book you are listening to now and where you are in it, links to other pages about a book, an edition or a series
 - [Authors](docs/authors.md): author pages with a bio, links, and their series and titles
 - [Narrators and publishers](docs/narrators-publishers.md): a page for each narrator and publisher with a bio, links, and their series and titles
 - [Places](docs/places.md): where stories take place, worlds and the places within them
@@ -63,7 +63,7 @@ page on Open Library, Wikidata or Hardcover, or its ISBN.
   and known data quirks
 - [Audible](docs/audible.md): importing your Audible library
 - [Goodreads](docs/goodreads.md): importing from and exporting to Goodreads
-- [Hardcover](docs/hardcover.md): comparing with your Hardcover shelves, and putting books and reads on them
+- [Hardcover](docs/hardcover.md): comparing with your Hardcover shelves, and putting books and dates listened on them
 - [AudiobookDB](docs/audiobookdb.md): finding your books on AudiobookDB, comparing with your shelves there, and putting books on them
 - [Your server](docs/server.md): an optional Cloudflare Worker of your own (or `make serve`) for the catalogs that don't answer web pages,
   which can also sync your devices

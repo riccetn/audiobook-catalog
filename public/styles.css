@@ -231,8 +231,10 @@ h1 {
 	font-size: 0.9rem;
 	max-width: 150px;
 }
-/* where you are with the series: its choices are longer than the other filters' */
-.controls #readingFilter {
+/* where you are with the series, when you listened and the order: their choices are longer than the other filters' */
+.controls #readingFilter,
+.controls #readFilter,
+.controls #sortBy {
 	max-width: 220px;
 }
 .controls input:focus,

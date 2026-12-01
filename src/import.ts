@@ -752,7 +752,7 @@ function shelfSections(compare: PendingCompare, sync: ShelfSync, result: ShelfCo
 	const out: Child[] = [];
 	if (plan) {
 		const dates = (d: string[] | undefined) =>
-			d && d.length ? spell(': read {dates}', {dates: d.join(', ')}) : '';
+			d && d.length ? spell(': listened {dates}', {dates: d.join(', ')}) : '';
 		out.push(
 			compareGroup(
 				spell('Not on your {catalog} {shelf} shelf', {catalog: label, shelf: plan.name}),
@@ -763,7 +763,7 @@ function shelfSections(compare: PendingCompare, sync: ShelfSync, result: ShelfCo
 				plan.add.map((a, i) => i),
 				spell(
 					sync.kind.SENDS_READS
-						? 'Tick a book to put it on your {shelf} shelf on {catalog}, with its dates read.'
+						? 'Tick a book to put it on your {shelf} shelf on {catalog}, with its dates listened.'
 						: 'Tick a book to put it on your {shelf} shelf on {catalog}.',
 					{shelf: plan.name, catalog: label},
 				),
@@ -771,13 +771,13 @@ function shelfSections(compare: PendingCompare, sync: ShelfSync, result: ShelfCo
 		);
 		out.push(
 			compareGroup(
-				spell('Reads {catalog} lacks', {catalog: label}),
+				spell('Dates listened {catalog} lacks', {catalog: label}),
 				plan.reads.map((a, i) =>
 					pickBox('reads', i, [a.books.map(Comparison.bookLine).join('; '), dates(a.dates)]),
 				),
 				'reads',
 				plan.reads.map((a, i) => i),
-				spell('Tick a book to add these reads to it on {catalog}.', {catalog: label}),
+				spell('Tick a book to add these dates to it on {catalog}.', {catalog: label}),
 			),
 		);
 	} else if (sync.kind.CLIENT.KEY_STORAGE)
@@ -842,7 +842,7 @@ function shelfSections(compare: PendingCompare, sync: ShelfSync, result: ShelfCo
 		if (plan.inexact.length)
 			out.push(
 				para(
-					spell("Dates read without a day, which {catalog} can't take: {count}", {
+					spell("Dates listened without a day, which {catalog} can't take: {count}", {
 						catalog: label,
 						count: plan.inexact.length,
 					}),
@@ -955,7 +955,7 @@ function notAudioSections(notAudio: NotAudio[], label: string, picks: boolean = 
 			? n.maybe
 				? spell(': {edition} is {said}', {edition: n.edition, said: n.said})
 				: spell(': {edition} is {said} on {catalog}', {edition: n.edition, said: n.said, catalog: label})
-			: spell(': read as {said} ({edition})', {said: n.said, edition: n.edition}),
+			: spell(': on your shelf as {said} ({edition})', {said: n.said, edition: n.edition}),
 		n.url && [
 			' ',
 			buildElement(
@@ -999,7 +999,7 @@ function notAudioSections(notAudio: NotAudio[], label: string, picks: boolean = 
 			notAudio.filter(n => !n.yours).map(row),
 			null,
 			[],
-			spell('You read these on {catalog} as something else: pick the audiobook edition there.', {catalog: label}),
+			spell('You have these on {catalog} as something else: pick the audiobook edition there.', {catalog: label}),
 		),
 	];
 }
@@ -1096,7 +1096,7 @@ function appliedText(
 			list,
 			n => spell('filled in {ids}', {ids: plural(n, ExternalCatalog.idName(family))}),
 		]),
-		[report.datesFilled, n => spell('filled in dates read on {books}', {books: plural(n, 'book')})],
+		[report.datesFilled, n => spell('filled in dates listened on {books}', {books: plural(n, 'book')})],
 		[report.isbnsFilled, n => spell('added ISBNs to {books}', {books: plural(n, 'book')})],
 		[report.editionsAdded, n => spell('added editions to {books}', {books: plural(n, 'book')})],
 		[report.detailsFilled, n => spell('filled in edition details on {books}', {books: plural(n, 'book')})],
@@ -1198,8 +1198,8 @@ function previewMerge() {
 		para(
 			spell(
 				m.conflicts.length
-					? 'Gaining genres, dates read or editions, or the version kept below: {count}'
-					: 'Gaining genres, dates read or editions: {count}',
+					? 'Gaining genres, dates listened or editions, or the version kept below: {count}'
+					: 'Gaining genres, dates listened or editions: {count}',
 				{count: m.updated.length},
 			),
 		),

@@ -14,8 +14,8 @@ among its fields, and `+ Add a book` (on _Books_ and on a series' page) for a ne
 ## The series
 
 Its name (a new name renames it on every book in it), how many books are released, whether it is ongoing or
-complete (or unknown), your reading status (where you are with it: reading it now, waiting for the next book, paused to
-come back to, meaning to start it, finished or dropped; also set from **Your reading** on the series' page), a note, its ids in other catalogs, and links to other pages about it, one per line (a catalog's page among
+complete (or unknown), your listening status (where you are with it: listening now, waiting for the next book, paused to
+come back to, meaning to start it, finished or dropped; also set from **Your listening** on the series' page), a note, its ids in other catalogs, and links to other pages about it, one per line (a catalog's page among
 them goes to its id field when that is empty). **Remove series** takes it off its books and removes it; it
 asks you to save or discard your changes first. Any of these may be left empty: a series without a total or a
 status shows neither on its pages, rather than guessing. See [Everyday workflows](workflows.md).
@@ -33,12 +33,12 @@ them with your other changes. Nothing about the series is sent to any catalog.
 
 ## A book
 
-Each book's card has its title, authors, number in the series, genres, dates read, its ids in other
+Each book's card has its title, authors, number in the series, genres, dates listened, the book you are listening to now (_Listening since_ and _Place in the book_), its ids in other
 catalogs (Goodreads, Hardcover, Open Library, ...) and its links, one per line. A field that changed is marked, and one that can't be read
 (a date such as "last spring") is named on the book and changes nothing until it is fixed.
 
 With one or two books every card is open. With more, a card starts closed, showing only its summary (number, title,
-authors, dates read and how many editions), so the book you came for is easy to find: open it to edit it, or use
+authors, dates listened and how many editions), so the book you came for is easy to find: open it to edit it, or use
 **Expand all** and **Collapse all** beside _Books_. A card opens by itself when it needs you: a book you changed, one
 with a field that can't be read, one the other catalogs have something for once they are asked, and a new book ticked
 to add. A card you opened or closed stays so as the page draws the books again; it opens only for something new.
@@ -85,7 +85,7 @@ The other catalogs are asked about a book by its series (or, in none, by its fir
 series' page, but only the book itself is shown: the books it lacks are on its series' page.
 
 Everywhere on the page, the author, series, narrator and publisher fields list the names the catalog has as
-you type, and say which names are new; **+ Read today** under _Read_ adds today's date; and an edition released
+you type, and say which names are new; **+ Listened today** under _Listened_ adds today's date; and an edition released
 under another title than the book's (its _Released as_) has **Use as the book's title**, which makes that title the
 book's and gives the book's title before to its other editions.
 
@@ -108,7 +108,7 @@ What they say is shown on the books, and nothing of it is taken until you pick i
   mark such as **Hc** for Hardcover). Press one to put it in the field; it is a change like any other you type.
   Beside the series' name, the names the catalogs give it.
 - **Links** to the book's page on each catalog that has it, and which don't (`not found on Audible`).
-- **On the book**: what a catalog would change on the book itself (its ids, dates read, genres, ...), as an
+- **On the book**: what a catalog would change on the book itself (its ids, dates listened, genres, ...), as an
   import would take its book in. **Take** puts it in the book's fields.
 - **On an edition's card**: what a catalog would change on that edition (its ids, cover, narrators, length, ...),
   each with **Take**, and a catalog's note that it may be no audiobook (a print book or ebook there, or an ASIN
@@ -136,7 +136,7 @@ values aren't shown beside the fields and taking its book leaves it out. A book 
 
 Under _Other catalogs_, each catalog with shelves of yours (Hardcover with your token, AudiobookDB with your API key)
 lists the books shown that it has but that aren't on your shelves there: **Put … on your Read shelf** (on Hardcover
-with your dates read; AudiobookDB's _Listened_ shelf), and on Hardcover **Add the dates read … to …** for a book
+with your dates listened; AudiobookDB's _Listened_ shelf), and on Hardcover **Add the dates listened … to …** for a book
 already on your _Read_ shelf there without some of them. Each is unticked: tick the books to send. **Review & save**
 lists them with your other changes, and **Save** sends them once the catalog is saved, with a banner on top while it
 goes; the status line then says what was put there, and names any book that didn't go through. Leaving the page

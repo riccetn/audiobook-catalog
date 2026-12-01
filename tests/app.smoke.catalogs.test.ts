@@ -247,7 +247,7 @@ test('the page compares the catalog with Hardcover itself, with a token kept in 
 	// your books go on Hardcover only when ticked
 	assert.match(
 		html,
-		/Not on your Hardcover Read shelf \(1\)<\/h4>.*<input type="checkbox" data-pick="add:0"> Lantern Hours — R\. T\. Hale: read 2024-05-01<\/label>/,
+		/Not on your Hardcover Read shelf \(1\)<\/h4>.*<input type="checkbox" data-pick="add:0"> Lantern Hours — R\. T\. Hale: listened 2024-05-01<\/label>/,
 	);
 	assert.match(html, /<input type="checkbox" data-pick="ids" checked=""> Save the Hardcover ids found for 1 book/);
 	assert.match(
@@ -286,7 +286,10 @@ test('the page compares the catalog with Hardcover itself, with a token kept in 
 	};
 	page.fire('beforeunload', after);
 	assert.ok(!after.prevented, 'not once it is done');
-	assert.match(els.importPreviewBody.innerHTML, /put 1 book\(s\) on your Hardcover Read shelf and added 1 read\(s\)/);
+	assert.match(
+		els.importPreviewBody.innerHTML,
+		/put 1 book\(s\) on your Hardcover Read shelf and added 1 date\(s\) listened/,
+	);
 	assert.match(els.ioStatus.textContent, /^Added 1 book, saved Hardcover ids found for 1 book; Hardcover updated\./);
 	assert.ok(
 		!JSON.stringify(get('CATALOG.books')).includes('tok-123') &&
@@ -324,7 +327,7 @@ test('a Hardcover comparison flags print books and ebooks, yours and on your she
 	);
 	assert.match(
 		html,
-		/Maybe not audiobooks, on your Hardcover shelves \(1\)<\/h4>.*<li>The Paper Fen — Ann Vale: read as a print book \(Hardcover edition 601\) <a href="https:\/\/hardcover\.app\/id\/edition\/601"/,
+		/Maybe not audiobooks, on your Hardcover shelves \(1\)<\/h4>.*<li>The Paper Fen — Ann Vale: on your shelf as a print book \(Hardcover edition 601\) <a href="https:\/\/hardcover\.app\/id\/edition\/601"/,
 	);
 	assert.doesNotMatch(html, /Editions to add|edition:0/, "the print edition read isn't offered as one of yours");
 	const add = els.importPreviewBody.querySelector('input[data-pick="add:0"]')!;
@@ -656,7 +659,7 @@ test('devices sync through your server: encrypted, taking in what the others cha
 	assert.deepEqual(await titles(phone.storage), await titles(pc.storage));
 	assert.equal(row().revision, 1);
 
-	// a date read added on the phone reaches the PC
+	// a date listened added on the phone reaches the PC
 	const id = bookIdAt(phone.get, 0);
 	phone.run(`CATALOG.books.find(b => b.id === '${id}').read = ['2025-03-04']; persist()`);
 	await idle();
@@ -942,7 +945,7 @@ test("the Edit series page compares a series' books with Hardcover when asked, a
 	assert.match(again.els.catalogNotes.textContent, /No catalog is ticked/);
 	assert.doesNotMatch(again.els.editBooks.innerHTML, /editOut|not found on/, 'nothing of the last run is shown');
 });
-test('the Edit page puts your books on your Hardcover shelf, and adds their reads, only when ticked, once Save has kept the catalog', async () => {
+test('the Edit page puts your books on your Hardcover shelf, and adds their dates listened, only when ticked, once Save has kept the catalog', async () => {
 	const mine = [
 		{t: 'Lantern Hours', a: ['R. T. Hale'], r: ['2024-05-01'], e: [{ext: {'audible.com': 'B0LANTERN1'}}]},
 		{
@@ -968,10 +971,13 @@ test('the Edit page puts your books on your Hardcover shelf, and adds their read
 	// a book not on your shelf there: offered, unticked, and nothing is sent until it is ticked and saved
 	const book = await bootAsked('#book=Lantern+Hours', options);
 	const {els, get} = book;
-	assert.match(els.catalogFound.textContent, /Not on your Hardcover Read shelf, or without their reads there/);
+	assert.match(
+		els.catalogFound.textContent,
+		/Not on your Hardcover Read shelf, or without their dates listened there/,
+	);
 	assert.match(
 		els['send-0'].innerHTML,
-		/<input type="checkbox" id="send-0-add-0"> Put Lantern Hours — R\. T\. Hale on your Read shelf, read 2024-05-01<\/label>/,
+		/<input type="checkbox" id="send-0-add-0"> Put Lantern Hours — R\. T\. Hale on your Read shelf, listened 2024-05-01<\/label>/,
 	);
 	assert.equal(els.changeCount.textContent, 'No changes yet');
 	assert.equal(sent().length, 0);
@@ -982,7 +988,7 @@ test('the Edit page puts your books on your Hardcover shelf, and adds their read
 	await idle();
 	assert.match(
 		els.reviewList.textContent,
-		/Hardcover: Put Lantern Hours — R\. T\. Hale on your Read shelf, read 2024-05-01, once saved/,
+		/Hardcover: Put Lantern Hours — R\. T\. Hale on your Read shelf, listened 2024-05-01, once saved/,
 	);
 	assert.equal(sent().length, 0, 'not sent by the review');
 	await els.reviewSaveBtn.listeners.click[0]();
@@ -994,15 +1000,18 @@ test('the Edit page puts your books on your Hardcover shelf, and adds their read
 		status_id: 3,
 		user_book_reads: [{finished_at: '2024-05-01', edition_id: 801}],
 	});
-	assert.match(els.ioStatus.textContent, /^Put 1 book\(s\) on your Hardcover Read shelf and added 1 read\(s\)\./);
+	assert.match(
+		els.ioStatus.textContent,
+		/^Put 1 book\(s\) on your Hardcover Read shelf and added 1 date\(s\) listened\./,
+	);
 	assert.ok(!els.bgTask.classList.contains('show'), 'the banner is gone once it is done');
 	assert.equal(get('CATALOG.books.length'), 2);
 
-	// a book on your shelf there that lacks a read: the read is offered, and sent only for the book ticked
+	// a book on your shelf there that lacks a date listened: the date is offered, and sent only for the book ticked
 	const series = await bootAsked('#series=Gull+Isle', {...options, files: null});
 	assert.match(
 		series.els['send-0'].innerHTML,
-		/<input type="checkbox" id="send-0-reads-0"> Add the dates read 2025-01-02 to Tidewater — Ann Vale {2}\[Gull Isle #1\]<\/label>/,
+		/<input type="checkbox" id="send-0-reads-0"> Add the dates listened 2025-01-02 to Tidewater — Ann Vale {2}\[Gull Isle #1\]<\/label>/,
 	);
 	assert.doesNotMatch(series.els['send-0'].innerHTML, /send-0-add-/);
 	const box = series.els['send-0-reads-0'];
@@ -1018,7 +1027,7 @@ test('the Edit page puts your books on your Hardcover shelf, and adds their read
 	]);
 	assert.match(
 		series.els.ioStatus.textContent,
-		/^Put 0 book\(s\) on your Hardcover Read shelf and added 1 read\(s\)\./,
+		/^Put 0 book\(s\) on your Hardcover Read shelf and added 1 date\(s\) listened\./,
 	);
 });
 test('the Edit series page opens, once the catalogs are asked, the closed cards of the books they have something for', async () => {

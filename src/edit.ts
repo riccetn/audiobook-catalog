@@ -114,9 +114,9 @@ const BOOK_FIELDS: [string, string][] = [
 	['sn', 'Number in the series'],
 	['g', 'Genres'],
 	['pl', 'Places'],
-	['r', 'Read'],
-	// you are reading it now when either is filled in
-	['crs', 'Reading since'],
+	['r', 'Listened'],
+	// you are listening to it now when either is filled in
+	['crs', 'Listening since'],
 	['cra', 'Place in the book'],
 ];
 /** The book fields with an input on this page. */
@@ -334,10 +334,10 @@ function field(
 	);
 }
 
-/** + Read today beside a book's dates read: today's date added to the field, which is then read. */
+/** + Listened today beside a book's dates listened: today's date added to the field, which is then read. */
 function readTodayButton(input: string, onchange: () => void): HTMLElement {
 	return buttonFor(
-		'+ Read today',
+		'+ Listened today',
 		() => {
 			const field = fieldById(input);
 			const now = field.value.trim();
@@ -356,7 +356,7 @@ function readTodayButton(input: string, onchange: () => void): HTMLElement {
 	);
 }
 
-/** + Today beside when you started reading a book: today's date put in the field when it is empty, which is then read. */
+/** + Today beside when you started listening to a book: today's date put in the field when it is empty, which is then read. */
 function startTodayButton(input: string, onchange: () => void): HTMLElement {
 	return buttonFor(
 		'+ Today',
@@ -530,8 +530,8 @@ function bookCard(d: Draft, i: number): HTMLElement {
 					{class: 'editBookMeta'},
 					[
 						Text.namesText(b.authors),
-						b.read.length ? spell('read {dates}', {dates: b.read.join(', ')}) : '',
-						b.reading ? spell('reading now') : '',
+						b.read.length ? spell('listened {dates}', {dates: b.read.join(', ')}) : '',
+						b.reading ? spell('listening now') : '',
 						plural(b.editions.length, 'edition'),
 					]
 						.filter(Boolean)
@@ -925,7 +925,7 @@ function bookPartChanges(d: Draft, after: Book): string[] {
 	return bookChanges(d.book, bookPartOf(d, after));
 }
 
-/** The book with an offer's own values (title, people, series, genres, dates read, ids), its editions as they are. */
+/** The book with an offer's own values (title, people, series, genres, dates listened, ids), its editions as they are. */
 function bookPartOf(d: Draft, after: Book): Book {
 	const out = after.clone();
 	out.id = d.book.id;
@@ -988,7 +988,7 @@ function offerRow(
 }
 
 /**
- * What the other catalogs would change on the book itself (its ids, dates read, genres, ...), each with Take;
+ * What the other catalogs would change on the book itself (its ids, dates listened, genres, ...), each with Take;
  * and the editions they would add, each with Add. What they would change on an edition is on its card.
  */
 function catalogFinds(d: Draft, i: number): HTMLElement[] {
@@ -1320,7 +1320,7 @@ function drawCatalogFound() {
 }
 
 /**
- * Your books a catalog asked doesn't have on your shelves there (or lacks reads of), each to tick to send it
+ * Your books a catalog asked doesn't have on your shelves there (or lacks dates listened of), each to tick to send it
  * there when the page saves: unticked at first, as sending changes the other catalog.
  */
 function sendPicks(run: CatalogRun): HTMLElement[] {
@@ -1334,7 +1334,7 @@ function sendPicks(run: CatalogRun): HTMLElement[] {
 				catalogIcon(run.keys[source]),
 				spell(
 					reads
-						? 'Not on your {catalog} {shelf} shelf, or without their reads there: tick a book to send it when you save.'
+						? 'Not on your {catalog} {shelf} shelf, or without their dates listened there: tick a book to send it when you save.'
 						: 'Not on your {catalog} {shelf} shelf: tick a book to put it there when you save.',
 					{catalog: run.labels[source], shelf: plan.name},
 				),
@@ -2229,7 +2229,10 @@ function seriesChanges(name: string): string[] {
 		wasReading = info ? String(info.toJSON().reading ?? '') : '';
 	if (reading !== wasReading)
 		out.push(
-			fieldChange('Your reading', Series.isReading(reading) ? spell(READING_CHOICES[reading]) : spell('not set')),
+			fieldChange(
+				'Your listening',
+				Series.isReading(reading) ? spell(READING_CHOICES[reading]) : spell('not set'),
+			),
 		);
 	const note = Text.tidy(fieldById('sf_note').value);
 	if (note !== (info ? info.note || '' : '')) out.push(fieldChange('Note', note || spell('(empty)')));
@@ -2340,7 +2343,7 @@ export async function review() {
 				name,
 				spell(
 					series.entry && CATALOG.seriesInfo(series.newName)
-						? 'There is already a series called {name}: these books move into it, and its total, status, reading status, note and ids are replaced by these.'
+						? 'There is already a series called {name}: these books move into it, and its total, status, listening status, note and ids are replaced by these.'
 						: 'There is already a series called {name}: these books move into it.',
 					{name: series.newName},
 				),

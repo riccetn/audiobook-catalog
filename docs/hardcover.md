@@ -1,7 +1,7 @@
 # Hardcover
 
 The catalog can compare itself with your shelves on [Hardcover](https://hardcover.app), take books and
-values from them, and put your books and dates read on them, through Hardcover's API. Make a token on Hardcover (**Settings → Hardcover API**, `hardcover.app/account/api`)
+values from them, and put your books and dates listened on them, through Hardcover's API. Make a token on Hardcover (**Settings → Hardcover API**, `hardcover.app/account/api`)
 with the scopes `read:me`, `read:catalog`, `read:library` and, for exports, `write:library`.
 
 The _Import & export_ page has a **Hardcover** panel, and the page asks Hardcover itself. Paste the token
@@ -17,19 +17,19 @@ which reads only that part of your shelves, so it is quicker: the books there of
 Hardcover books your books of it are found to be (so a book Hardcover files under another spelling, or a series
 spelled `Gull Isle Series`, still counts). Hardcover finds a series or author by its number, which comes from the
 Hardcover id in its form, from a series or author there named exactly as yours, or from your books of it that
-Hardcover knows. Its books not on your shelves there (and the reads Hardcover lacks) are offered under _Other
+Hardcover knows. Its books not on your shelves there (and the dates listened Hardcover lacks) are offered under _Other
 catalogs_ to tick, and sent when you save ([Your shelves there](editing-series.md#your-shelves-there)). The comparison
 on _Import & export_ has more groups for Hardcover:
 
 - **Not on your Hardcover Read shelf**: your books Hardcover knows (by an id, ASIN, ISBN or Goodreads id) that
-  aren't on your shelves there, with their dates read. Unticked: tick a book to put it on your _Read_ shelf.
-  A book you are reading for the first time (no date read yet) isn't listed.
-- **Reads Hardcover lacks**: books on your _Read_ shelf there without some of your dates read. Unticked:
-  tick a book to add those reads on Hardcover.
+  aren't on your shelves there, with their dates listened. Unticked: tick a book to put it on your _Read_ shelf.
+  A book you are listening to for the first time (no date listened yet) isn't listed.
+- **Dates listened Hardcover lacks**: books on your _Read_ shelf there without some of your dates listened. Unticked:
+  tick a book to add those dates on Hardcover.
 - **Save the Hardcover ids found**: ticked, it keeps the Hardcover book and edition ids found for your books,
   so later comparisons and edits find them at once.
 - **On another Hardcover shelf, left alone** and **Not found on Hardcover** list the books that can't be put on
-  your _Read_ shelf, and how many dates read have no day (a Hardcover read needs one).
+  your _Read_ shelf, and how many dates listened have no day (a Hardcover read needs one).
 
 **Apply** first takes what you ticked into the catalog and saves it, then sends what you ticked to Hardcover;
 nothing is sent unless you ticked it. If another tab saved an edit since you compared, nothing is changed or
@@ -62,21 +62,21 @@ number. A name Hardcover has no page for is refused. Entries saved before Hardco
 names until their form is saved.
 
 - **From Hardcover**: the books on your Hardcover _Read_ shelf are compared like any import (see [How imports avoid clobbering your edits](imports.md)).
-  A book read as an audiobook edition on Hardcover is added if it is new; a book you read in another
+  A book shelved as an audiobook edition on Hardcover is added if it is new; a book you have there in another
   format, or without an edition picked, only fills in a book you already have. Each gets Hardcover's book
   id (`ext.hardcover` on the book) and an edition with Hardcover's edition id (`ext.hardcover` on the edition), the ASIN (as amazon.com's, the site Hardcover uses), ISBN, narrator, publisher, release
   date and length Hardcover has, and every finished date of its reads (Hardcover keeps them all, so a book you have
   gains the dates it lacks; `2024-03-15` counts as there when you have `2024-03`). A book on Hardcover with
-  no finished date gets none, which here means the date is unknown. A box set you read on Hardcover, found
+  no finished date gets none, which here means the date is unknown. A box set on your Hardcover shelf, found
   by its edition on your titles, gives its dates to each of those titles, and is added as their collection
   when they are numbers in a row of one series ([Box sets](imports.md#box-sets)).
 - **To Hardcover**: the comparison finds each of your books without a Hardcover book id by its editions' Hardcover id, ASIN, ISBN
   or Goodreads id, saves the book's id on the book and the edition's on the edition (an ISBN or
   Goodreads id only gives the book's id, since it is often the print edition), and the books you tick that aren't on your Hardcover shelves yet go on _Read_, with
-  each dated read as a Hardcover read. A book already on _Read_ that you tick gains the reads it lacks. A box set is one
+  each date listened as a Hardcover read. A book already on _Read_ that you tick gains the dates it lacks. A box set is one
   Hardcover book, so titles that share its id go on Hardcover once; a title with its own Hardcover book
   id goes on as that book. An edition is only sent with a book when Hardcover says it is an edition of
-  that book, so a box set's edition on a title with its own book id is left out. A book with no date read goes on _Read_ without a
+  that book, so a box set's edition on a title with its own book id is left out. A book with no date listened goes on _Read_ without a
   read. Dates without a day (`2024-03`) can't be sent and are counted; books Hardcover can't be found by
   are listed: give them a `Hardcover <edition id>` in the edit form (the number in the edition's address).
 

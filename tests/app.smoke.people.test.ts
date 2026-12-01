@@ -769,7 +769,7 @@ test("a module's messages are respelled for a British browser, but the titles in
 	await idle();
 	assert.match(
 		els.importPreviewBody.innerHTML,
-		/book #0 \('Catalog Notes'\): dates read \['2024-05-01', '2023-01-01'\] are not in order/,
+		/book #0 \('Catalog Notes'\): dates listened \['2024-05-01', '2023-01-01'\] are not in order/,
 	);
 	assert.doesNotMatch(els.importPreviewBody.innerHTML, /Catalogue Notes/);
 	// the comparison's summary is the sync's, and so is its warning, with Hardcover's title in it

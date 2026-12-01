@@ -9,7 +9,7 @@ templates/            the pages' HTML as Liquid templates, which make pages (bui
 src/                  the app's TypeScript, which make pages compiles into public/ (series.ts becomes public/series.js)
   series.ts           Series (index.html): every series, and a series' own page (its books, and its form)
   books.ts            Books: every book, searched, filtered and sorted
-  book.ts             a book's page: everything about it, Read today, Merge, and Edit (the Edit page)
+  book.ts             a book's page: everything about it, Listened today, listening now, Merge, and Edit (the Edit page)
   combo-box.ts        the Edit page's search combo boxes: the author, series, narrator and publisher names the catalog has, as they are typed
   book-list.ts        what those three share: book cards, covers, the lists grouped by series, the address helpers
   edit.ts             the Edit page: a series and its books, an author's books, one book or a new one, edited in place,

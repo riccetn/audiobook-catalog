@@ -52,7 +52,7 @@ export let SERIES_FILTER: string | null = null; // the id of the series shown, S
 export type Overview = {series: SeriesRecord[]; authors: Map<string, string>; standalone: number};
 let OVERVIEW: Overview = {series: [], authors: new Map(), standalone: 0};
 const FILTERS = ['missingFilter', 'readingFilter']; // what folds away on a phone
-// The reading filter's value for the series with no reading status (where you are with them).
+// The reading filter's value for the series with no listening status (where you are with them).
 const NO_READING = 'none';
 const LIST = new BookList(() => true);
 export let TOTAL_BOOKS = 0;
@@ -354,7 +354,7 @@ function renderOverview() {
 // What is shown lives in the address after the #, so a series or a search can be linked to, bookmarked and
 // reloaded, and the browser's back and forward buttons step through what you looked at:
 //   (nothing)   every series     #q=gull&missing   ...searched, only series with gaps
-//   #reading=waiting              only the series you are waiting for the next book of (none: those with no reading status)
+//   #reading=waiting              only the series you are waiting for the next book of (none: those with no listening status)
 //   #series=<id>, #standalone    a series' books
 // A series is named by the id it is stored under, so a link holds when it is renamed; an address from
 // before, with its name, is still understood. This page showed all books and each book's details too,
@@ -443,13 +443,16 @@ for (const filter of ['missingFilter', 'readingFilter'])
 		setAddress('push', addressNow());
 		showView();
 	});
-fillElement(byId('readingFilter'), readingOptions(spell('Any reading'), [[NO_READING, spell('No reading status')]]));
+fillElement(
+	byId('readingFilter'),
+	readingOptions(spell('Any listening'), [[NO_READING, spell('No listening status')]]),
+);
 fillElement(byId('seriesReading'), readingOptions(spell('not set')));
 byId('seriesReading').addEventListener('change', () => setReading(fieldById('seriesReading').value));
 
 /** What the series' page says when you say where you are with it. */
 const READING_SAVED: Record<SeriesReading, string> = {
-	reading: 'Reading {series} now.',
+	reading: 'Listening to {series} now.',
 	waiting: 'Waiting for the next book of {series}.',
 	paused: 'Paused {series}, to come back to it.',
 	planned: 'Meaning to start {series}.',
@@ -479,7 +482,7 @@ export function setReading(value: string) {
 	};
 	put(reading);
 	showIoStatus(
-		spell(reading ? READING_SAVED[reading] : 'No reading status for {series}.', {series: name}),
+		spell(reading ? READING_SAVED[reading] : 'No listening status for {series}.', {series: name}),
 		false,
 		() => put(before),
 	);

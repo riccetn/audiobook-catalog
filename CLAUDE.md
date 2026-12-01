@@ -96,7 +96,7 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
     author's, narrator's or publisher's books, by `namesOn`: `authorsOf`/`narratorsOf`/`publishersOf`). It is the data alone: reading a backup into one is
     `Backup.toCatalog`, an import `Merger.into(catalog, books, opts)` (box sets `Merger.boxSets`), and the Check `Validator.check(catalog)` (`Validator.bookErrors`:
     its errors but the series info's, which stop an import, a merge or the box sets), so pages that only show the catalog don't load them.
-  - `Book` (`id title authors series number genres places read reading external links editions`; `places` the names of where its story takes place, stored key `pl`; `reading` the book you are reading now, stored key `cr`, `{since, at}` (a start date, the place in seconds: `Text.parseTimecode`/`formatTimecode`), `isReading`, `progress` (by its editions' one length), `firstReading` (no date read yet: exports and shelf syncs leave it off Read); `links` other pages about it, which name nothing imports match by): `idOn`/`ids`, `exclusionEntries`, `isCollection`/`boxRange`, `static storedEditions` (a stored book's editions that are objects),
+  - `Book` (`id title authors series number genres places read reading external links editions`; `places` the names of where its story takes place, stored key `pl`; `reading` the book you are listening to now, stored key `cr`, `{since, at}` (a start date, the place in seconds: `Text.parseTimecode`/`formatTimecode`), `isReading`, `progress` (by its editions' one length), `firstReading` (no date listened yet: exports and shelf syncs leave it off Read); `links` other pages about it, which name nothing imports match by): `idOn`/`ids`, `exclusionEntries`, `isCollection`/`boxRange`, `static storedEditions` (a stored book's editions that are objects),
     `lookupKeys`, `alternativeTitles(shared)` (its editions' own titles; a box set's edition's, which `shared` (`sharedEditionTest`) tells, only on the set's own book), `hasTitle`/`static sameTitle`/`titleForms` (a title's short forms: Audible's series part, "Book 2", a subtitle but "Books 1-3"), `useTitle` (an edition's title made the book's, the old one going to the others; `keys`, `lookupKeys` and `exclusionEntries` take `shared` too), `static bySeriesNumber`/`merge`, `tidyJSON` (tidy text, one edition per ISBN), `sortEditions` (by release date, earliest first, undated last; `Catalog.assignIds` runs it on every load and before every save), `mergeEditions`/`splitEdition`/`removeEdition` (the Edit series page's) and `fixSeriesTitle` (imports' titles with the series in them).
   - `Edition` (`id title external isbn narrators publishers released minutes description links`; `publishers` a list like `narrators`, parted only by commas in a field (`Text.splitPublishers`, as "&" is part of many a name); `title` only when it was released under another title than the book's): `idOn`/`ids`/`idKeys`/`idAndIsbnKeys` (its ids and "isbn 978…", what finds it and its box set's copies), `sameAs`/`conflictsWith`/`fillFrom`,
     `joinable`/`join`, `format`/`parse` and `fields`/`fromFields` (the Edit page's edition cards; both also return the book's ids found), `siteIds`/`siteIdsText`/`parseSiteIds` (the ids several sites share, ASINs, by site), `idFromAddress`, `splitIsbns`.
@@ -221,7 +221,7 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   and names the cache (`APP_VERSION`, their hash), so a deploy installs a whole new cache in the background and no list is kept by hand (the smoke
   test checks that every page and module a page imports is listed, and fails on a file in `public/` no page uses).
 - `book-list.js`: what the series, books and book pages share: a book's card (`bookCard`, only its title, number, authors,
-  narrators and dates read) and cover (`coverImage`, an `<img>` that tries each of `Cover.addresses` in turn, unless _Covers_ is off,
+  narrators and dates listened) and cover (`coverImage`, an `<img>` that tries each of `Cover.addresses` in turn, unless _Covers_ is off,
   `coversShown`/`watchCoversBox`, localStorage `audiobook-catalog-covers`), `BookList` (the ids listed, `PAGE_SIZE` = 50 loaded at a
   time, `more`, and `showMore(render)` for the Show more button), `readOrdered` (series order from the indexes alone), `bookGroups` (books grouped by series with their headings, or
   `sorted` as one list), `showEmptyCatalog`, `showBackupNudge`, `nameLinks` (and `authorLinks`/`narratorLinks`), `statusTag`, `readingTag`/`readingOptions`/`READING_CHOICES` (a series' reading: its tag, a select's options, their texts), `watchSearchAndFilters` (the series and books pages' search box and Filters button)
@@ -236,12 +236,12 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   authors and series fields and each edition's narrators and publishers use it (`NAME_FIELDS`; `comboField` gives the list `<id>List`
   and the note `<id>New`), over `FORM_NAMES` (`loadFormNames`, from the contributors' `kindName` and the series' `name` index, when the page opens).
 - `series.js` (`index.html`, _Series_): every series (from the series records alone, `#q=...&missing&reading=<reading>`, `none` for those without), and a series' page
-  (`#series=<id>`, `#standalone`: its books, and Edit, a link to `edit.html`, `editPageHref`, and _Your reading_, `setReading`, saved at once with Undo); `SERIES_FILTER`, `openSeries`.
+  (`#series=<id>`, `#standalone`: its books, and Edit, a link to `edit.html`, `editPageHref`, and _Your listening_, `setReading`, saved at once with Undo); `SERIES_FILTER`, `openSeries`.
   Addresses from when this page showed all books and each book (`#books...`, `#book=<id>`) go to `books.html` and `book.html`
   (`movedAddress`, with `location.replace`).
-- `books.js` (`books.html`, _Books_): every book, 50 at a time (`showMore`), searched, filtered and sorted (`#q=&author=&genre=&read=&sort=`; `read=reading` the books being read, by `readYears`' `CatalogRecords.READING`).
+- `books.js` (`books.html`, _Books_): every book, 50 at a time (`showMore`), searched, filtered and sorted (`#q=&author=&genre=&read=&sort=`; `read=reading` the books being listened to, by `readYears`' `CatalogRecords.READING`).
 - `book.js` (`book.html`): a book's page (`#book=<id>`, `BOOK_FILTER`; `bookDetails`, with the other books of its box set
-  loaded), Read today, + Start reading and, while reading, `readingNow` (Save place, Finished today, Stop reading: `changeReading`, with Undo), Edit (a link to `edit.html#book=<id>`, `editPageHref(id, 'book')`) and Merge (Merge searches for the other book, `findMergeBooks`, and links to `duplicates.html#merge=<id>,<id>`).
+  loaded), + Listened today, + Start listening and, while listening, `readingNow` (Save place, Finished today, Stop listening: `changeReading`, with Undo), Edit (a link to `edit.html#book=<id>`, `editPageHref(id, 'book')`) and Merge (Merge searches for the other book, `findMergeBooks`, and links to `duplicates.html#merge=<id>,<id>`).
   An address from when it added books (`#add...`) goes to `edit.html#add...` (`movedAddress`, `location.replace`).
 - `edit.js` (`edit.html#series=<id>`, _Edit series_, `docs/editing-series.md`; what it edits is `EDITING`, an `Editing` told apart by its `kind`, with the ids that kind has: `#author=<id>` (or a name), every book by an author, with
   each book's series and number among its fields and no series panel; `#book=<id>` (or a title), one book, and `#add` (with `&series=<id>` or `&author=<name>`, `loadNew`),
@@ -251,8 +251,8 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   `+ Add a book` on the series and books pages links there): a series and its books on one page: the series' fields (what its form had:
   name, total, status, note, ids; Remove series), and a card per book with its fields and an edition card each (`editionName` tells it apart:
   its description, else narrators, else ids), whose inputs are `Edition.fields()` keys; Merge with…, Split, Remove edition (with "Don't let imports
-  add it again", `EXCLUDE`) and Use as the book's title (`useEditionTitle`, `Book.useTitle`) change the book's copy (`DRAFTS`, `Draft`). + Read today
-  under Read (`readTodayButton`); a book's address in the field of a catalog that can be asked for its id (Hardcover) is looked up (`readBookIds`, `lookupBookId`, `BOOK_LOOKUPS`, which Review & save awaits). A field is read on change (`readBookFields`, `readEditionFields`,
+  add it again", `EXCLUDE`) and Use as the book's title (`useEditionTitle`, `Book.useTitle`) change the book's copy (`DRAFTS`, `Draft`). + Listened today
+  under Listened (`readTodayButton`); a book's address in the field of a catalog that can be asked for its id (Hardcover) is looked up (`readBookIds`, `lookupBookId`, `BOOK_LOOKUPS`, which Review & save awaits). A field is read on change (`readBookFields`, `readEditionFields`,
   `Edition.fromFields`); one that can't be read is named and changes nothing. Review & save lists the changes (`changes`, `bookChanges`; the fields are `inert` while it is open,
   and a field that can't be read is scrolled to instead) and Save `saveBook`s each changed book, adds `EXCLUDE`, then renames the series and saves its info,
   and goes back to the series' (author's, book's) page with what it saved, and the names new to the catalog (`newEntries`), in its status line (`openWithStatus` in `store.js`, sessionStorage `audiobook-catalog-status`); Discard goes back too.
@@ -342,7 +342,7 @@ records by uid (the uid not repeated inside), without derived fields (`Backup.FI
 no credits or meta. `Backup.readRecords` checks every field's type (`SHAPES`, and `STORE_SHAPES` for a field whose name two stores use for different things: a series' `reading` is not a book's; a value that isn't what its field holds is refused, as a record can't keep it aside) and puts it together with `CatalogRecords.toCatalog`; a
 later version adds a step from 8 (version 7 is 8 without series' `reading`; version 6 is 7 without books' `reading`; version 5 is 6 without places, read as it is; version 4 is 5 without `links`, read as it is; version 3's edition `publisherId` becomes `publisherIds`; version 2 is 3 without editions' `title`), and a version above `Backup.VERSION` throws `NewerBackup`. Version 1 (no `version`, still read, and what `Catalog.toJSON` writes for the Check
 and the tests) is `{books, seriesInfo, authors, narrators, publishers, places, excluded, notDuplicates, ids}`. `books` is a list of titles with short keys `uid t a s sn g pl r cr ext links e` (the id it is stored under, title, list of authors, series,
-series number as text, genres, places' names, dates read, reading now (`{since, at}`), its own external ids (`{"hardcover": "77", "goodreads": "99"}`), web addresses of other pages about it, editions). Each edition in `e` has `uid t ext isbn n p d len desc links img`
+series number as text, genres, places' names, dates listened, listening now (`{since, at}`), its own external ids (`{"hardcover": "77", "goodreads": "99"}`), web addresses of other pages about it, editions). Each edition in `e` has `uid t ext isbn n p d len desc links img`
 (its stored id (a box set's copies share it), the title it was released under when not the book's (a box set's: the set's other title), its ids by external catalog, `{"audible.com": "B0…", "amazon.com": "B0…", "goodreads": "4242", "hardcover": "501"}`, one ISBN, list of narrators, list of publishers, release date,
 length in minutes, free-text description, links to other pages about it, and its cover's key by catalog, `{"audiobookdb": "<the image's hash>"}`, filled in by Fill in and AudiobookDB's Compare (`AudiobookdbSync.addIds`), kept through the Edit page's edition fields, which show none) and must not be empty (a cover alone is empty). Entries keep only ids, never addresses: `ExternalCatalog` makes the link
 from an id and reads the id out of a pasted address. An edition's `ext` names it
@@ -353,7 +353,7 @@ Audible imports' ASINs are the picked Audible site's (audible.com by default), H
 identifier (`sameAs`), and also a book of its own numbered with its range (`"1-3"`). Books from before editions (with `id`/`gr`/`isbn`/`n` on the book) are
 migrated on load by `BackupV1.fixBooks`, and so are authors and narrators written as one comma separated
 string, and an edition's one publisher as text (`BackupV1.fixPeople`/`Text.splitNames`; a publisher's name is never split; `namesText` joins a list back for display). Matching and "Not duplicates"
-keys use the first author (`Book.firstAuthor`/`firstName`). A missing `r` means the read date is unknown, not unread. `seriesInfo` maps a series
+keys use the first author (`Book.firstAuthor`/`firstName`). A missing `r` means the date listened is unknown, not that you never listened to it. `seriesInfo` maps a series
 name (must equal `s` exactly) to `{total, status: "ongoing"|"complete", reading: "reading"|"waiting"|"paused"|"planned"|"finished"|"dropped", note, ext, links}` (each optional: a series may be kept by an id alone; an old `url` is moved, `Catalog.moveSeriesSites`). `authors` (optional;
 missing means `{}`) maps an author's name (as in `a`) to `{bio, url, ext, links}` (ids by catalog, and other addresses; the old `audible`/`goodreads`/`hardcover`
 addresses are read into `ext` by `Contributor.fixLinks`), and `narrators` and `publishers` (likewise optional) map a narrator's name (as in an edition's `n`) or
@@ -380,7 +380,7 @@ Invariants the code relies on:
 
 - Imports only add books, and never overwrite a value except one the user ticked in the comparison (`Comparison.apply`). Matching order: any edition's external id (an ASIN on any site), then the book's Hardcover id, then first author + series + number
   (spelling-insensitive), then author + title (forgiving Audible's long titles, never mistaking a
-  boxed set for book 1). A box set with a range and an id is kept as its own book and gives its edition to each title (`Merger`). A match may gain dates read and editions: an incoming edition fills in the
+  boxed set for book 1). A box set with a range and an id is kept as its own book and gives its edition to each title (`Merger`). A match may gain dates listened and editions: an incoming edition fills in the
   edition it shares an identifier with (and that edition's box-set copies), or the match's only
   unshared edition when nothing conflicts, else is added; existing values are never changed.
 - Every text field goes through `Book.tidyJSON`; `Validator.validate` warns on untidy values.
@@ -405,6 +405,11 @@ The repo is public; the user's library is not.
 - Pages draw with the DOM API, never HTML strings: `buildElement(tag, attrs, ...children)` from `store.js` makes an element
   (children are elements or text, always put in as text; an `on...` function in `attrs` is a listener), `fillElement(el, ...children)`
   replaces what an element holds, and `joined(items, ', ')` puts a separator between children. No `innerHTML`.
+- An audiobook is listened to: every text a page shows (and the docs) says _listening_ where it means you taking in a
+  book ("Listening now", "+ Start listening", "+ Listened today", "dates listened", a series' _Your listening_), never
+  reading. The stored keys and values (`r`, `cr`, a series' `reading`), code names, element ids and hash parameters
+  (`read=`, `reading=`) keep theirs, and so do another catalog's shelves and statuses ("Read shelf", "Currently
+  Reading", `currently-reading`) and "reading" that means the app fetching ("Reading your Hardcover shelves").
 - American spelling everywhere in code, comments and docs. Every text a page shows (status lines, previews, labels,
   buttons, titles set from code) goes through `spell()` from `dom.js`, which gives British spelling to a browser that
   prefers it (`prefersBritish`/`spelled`/`BRITISH_WORDS` in `modules/text.js`); the static HTML is respelled on load.

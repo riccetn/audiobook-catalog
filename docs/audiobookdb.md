@@ -34,8 +34,8 @@ the way an import does ([the comparison](imports.md#the-comparison)):
    otherwise it is listed as not added: add it with `+ Add a book`, filled in from your release's address.
 3. The comparison has more groups for AudiobookDB:
    - **Not on your AudiobookDB Listened shelf**: your books AudiobookDB has that aren't on _Listened_ there.
-     Everything in the catalog counts as read, with a date or without, but a book you are reading for the first
-     time (no date read yet), which isn't listed. Unticked: tick a book to put it on
+     Everything in the catalog counts as listened to, with a date or without, but a book you are listening to for the first
+     time (no date listened yet), which isn't listed. Unticked: tick a book to put it on
      your _Listened_ shelf.
    - **Save the AudiobookDB ids and covers found**: ticked, it keeps the AudiobookDB ids found for your books and their
      editions (the release each one is), and for their series, authors, narrators and publishers (where
@@ -45,7 +45,7 @@ the way an import does ([the comparison](imports.md#the-comparison)):
      of these and _Listened_ at a time, so putting it on _Listened_ would take it off) and **Not found on
      AudiobookDB** list the books that won't be put on _Listened_. _Favorites_ and your own shelves don't count.
 
-AudiobookDB doesn't keep dates read, ratings or reviews, so none are compared or sent.
+AudiobookDB doesn't keep dates listened, ratings or reviews, so none are compared or sent.
 
 AudiobookDB lists only audiobooks, so unlike Hardcover and Audible its comparison has no _Maybe not audiobooks_
 lists.

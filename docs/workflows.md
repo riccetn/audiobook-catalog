@@ -8,7 +8,7 @@ _4 owned of 5 — missing #5_), and **Edit** beside `+ Add a book`. _Books_ (`bo
 time, with the search, filters and order. A book's title, anywhere, opens its own page (`book.html`).
 
 **A book's card and its page**: a book's card in a list shows only its title, series number, authors,
-narrators and dates read. Its title opens the book's page (`book.html#book=…`): its series and number, dates read,
+narrators and dates listened. Its title opens the book's page (`book.html#book=…`): its series and number, dates listened,
 genres, its ids in external catalogs, its links, and each of its editions with every part (description, narrators,
 ASINs, other catalogs' ids, ISBN, publisher, release date, length, links, and the other books of a box set it is on).
 Above it, the crumb links back to the book's series. The card has no buttons; the page ends with **Edit** (its
@@ -137,14 +137,14 @@ each with a page of their bio, links, series and titles; their names on the book
 
 **Edit a series and its books**: press **Edit** at the top of a series' page (open it from _Series_). The
 _Edit series_ page shows the series and every book in it, each book with its fields (title, authors, number,
-genres, dates read and its ids) and its editions, all of them editable in place, and what the other catalogs
+genres, dates listened and its ids) and its editions, all of them editable in place, and what the other catalogs
 you set up have for them, to pick. **Edit their books** on an author's page does the same for their books, and a
 book's **Edit** for that book. See [Editing books and series](editing-series.md) for the page, and for merging,
 splitting and removing editions there.
 Nothing is saved until you press **Review & save**, which lists every change, and then **Save**.
 
-The series' own fields are how many books are released, whether it is ongoing or complete (or unknown), your reading status
-(where you are with it: reading it now, waiting for the next book, ...), the note and
+The series' own fields are how many books are released, whether it is ongoing or complete (or unknown), your listening status
+(where you are with it: listening now, waiting for the next book, ...), the note and
 the series' ids on Audible, Goodreads, Hardcover, AudiobookDB, ISFDB, BookBrainz and Wikidata (the id, or the address of the series'
 page there, `https://www.audible.com/series/…/B0…`, `https://www.goodreads.com/series/90001`,
 `https://hardcover.app/series/the-lantern-coast`, which Hardcover is asked to turn into the series' number; the series links to each).
@@ -165,11 +165,11 @@ novella such as `"2.5"` doesn't count for book 2. Pick **Series with missing boo
 those series. Series whose total is `"many"`, or that have no release info, are left out.
 
 **Keep track of where you are with a series**: a series' _Status_ says whether its author means to write more
-(ongoing or complete); **Your reading** beside **Edit** on the series' page says where you are with it:
+(ongoing or complete); **Your listening** beside **Edit** on the series' page says where you are with it:
 
-| Your reading              | for a series you are                         |
+| Your listening            | for a series you are                         |
 | ------------------------- | -------------------------------------------- |
-| Reading it now            | listening to now                             |
+| Listening now             | listening to now                             |
 | Waiting for the next book | caught up with, waiting for its next release |
 | Paused, to come back to   | stopped for now, meaning to get back to      |
 | Meaning to start it       | yet to start                                 |
@@ -177,9 +177,9 @@ those series. Series whose total is `"many"`, or that have no release info, are 
 | Dropped it                | not going on with                            |
 
 Picking one saves it at once (with **Undo** in the status line); _not set_ takes it off. It is also a field of the
-series on its _Edit series_ page. _Series_ shows it as an outlined tag beside the series' status (_reading now_,
-_waiting for more_, _paused_, _to read_, _finished_, _dropped_), and its filter (beside **Series with missing books**)
-shows the series with one of them, or with none (**No reading status**). **Check** warns about a series you are
+series on its _Edit series_ page. _Series_ shows it as an outlined tag beside the series' status (_listening now_,
+_waiting for more_, _paused_, _to listen to_, _finished_, _dropped_), and its filter (beside **Series with missing books**)
+shows the series with one of them, or with none (**No listening status**). **Check** warns about a series you are
 waiting for more of that is complete. It is yours alone: imports, comparisons and the other catalogs never set or send it.
 
 The status line says what an action did for a few seconds; an error (one starting _Not saved_, say) stays
@@ -206,7 +206,7 @@ _Excluded_ on _Import & export_, which lists every entry, and **Remove** it ther
 one title entered twice, found the way an import matches books (same author, series and number,
 or same author and title, forgiving Audible's long titles); books that only share a box set's edition
 are not duplicates. What the entries have alike is said once above them; for each pair, pick the title, author and series to keep where they
-differ; genres, dates read and editions are combined (an edition with the same ASIN, Goodreads id or ISBN
+differ; genres, dates listened and editions are combined (an edition with the same ASIN, Goodreads id or ISBN
 as one already kept fills it in). **Merge into one** keeps a single book and removes the others, without
 adding them to the exclusion list, since the kept book carries their ids and imports find it. **Not
 duplicates** stops offering that pair. To merge two books the list misses (say, an
@@ -227,8 +227,8 @@ another browser. Like the exclusion list, they are only ever added to.
 
 **See what is missing**: the _Stats_ page counts, for books, editions, series, authors, narrators and publishers,
 how many lack each value worth filling in, with its share of the whole: an id in any external catalog (a book's own or
-one of its editions'); a book's editions, genres and date read (a book without one has an unknown date, not an unread
-book); an edition's ASIN, ISBN, narrators, publisher, release date, length and description; a series' number of books
+one of its editions'); a book's editions, genres and date listened (a book without one has an unknown date, not one you never
+listened to); an edition's ASIN, ISBN, narrators, publisher, release date, length and description; a series' number of books
 and status; and a person's bio. Open a line to list the ones without it (the first 100), each linked to its page, where
 _Edit_ or _Fill in from another catalog_ adds what is missing. A box set's edition counts once. Below, _In external
 catalogs_ counts how many of each have an id in each catalog (every Audible or Amazon site together; a book counts its
@@ -244,10 +244,10 @@ searching for an ASIN, a Goodreads id or a publisher works too.
 **Link to a series, a book or a search**: the address after the `#` says what a page shows, so
 you can bookmark it, share it with yourself or reload it: `index.html#series=…` (a series, from its name in the
 list), `index.html#standalone`, `index.html#q=coast&missing` (the series searched, only those with gaps), `index.html#reading=waiting` (the series
-you are waiting for the next book of; `reading=none` for those with no reading status),
+you are waiting for the next book of; `reading=none` for those with no listening status),
 `book.html#book=…` (a book's page: its title on its card links here, as do the other titles of a
 box set on theirs), and on _Books_ the search, filters and order: `books.html#q=quenby&genre=Fantasy&read=2023`
-(`read=undated` for books with no date read). The browser's back and forward buttons step through what
+(`read=undated` for books with no date listened). The browser's back and forward buttons step through what
 you looked at: each series, book and filter you pick is one step, and so is a search, however
 many letters you type. A series or book is named in the address by the id the catalog keeps for it, so
 the link still works after you retitle the book or rename the series; an address with the name or title
@@ -256,27 +256,27 @@ when one page showed it all (`index.html#books…` opens _Books_, `index.html#bo
 a narrator's or a publisher's page is `author.html#a=…`, `narrator.html#n=…` or `publisher.html#p=…`; the addresses
 from when their lists showed them too (`authors.html#a=…` and the like) open it as well.
 
-**Keep track of when you read a book**: edit the book and fill in _Read_
+**Keep track of when you listened to a book**: edit the book and fill in _Listened_
 (`2024-03-15`, or `2024-03` / `2024` if you don't remember the day; several dates, comma separated,
-for a re-read), or press **+ Read today** under it. Quicker: open the book (its title) and press **+ Read today**
-beside its dates read, which saves at once and offers **Undo** for a few seconds. The date shows on the book, and on **Books** the
-_Read in_ filter picks the books read in a given year, or those with no date yet. The order list beside the filters sorts
-**Books** by _Recently read_ (the latest date read first; books without one follow in series order) or _Recently added_
+for a second listen), or press **+ Listened today** under it. Quicker: open the book (its title) and press **+ Listened today**
+beside its dates listened, which saves at once and offers **Undo** for a few seconds. The date shows on the book, and on **Books** the
+_Listened in_ filter picks the books listened to in a given year, or those with no date yet. The order list beside the filters sorts
+**Books** by _Recently listened_ (the latest date listened first; books without one follow in series order) or _Recently added_
 (the books an import or _+ Add a book_ added last first) instead of by series; the address keeps it (`books.html#sort=read`). A Goodreads import
 fills in its _Date Read_ on books that have no dates yet (Goodreads keeps only the latest one); it never
-changes dates you already have. Audible imports do not set dates read.
+changes dates you already have. Audible imports do not set dates listened.
 
-**Keep track of the book you are reading now**: open the book and press **+ Start reading** beside its dates
-read. The book's page then shows since when you are reading it, and a _Place in the book_ field: type where you
+**Keep track of the book you are listening to now**: open the book and press **+ Start listening** beside its dates
+listened. The book's page then shows since when you are listening to it, and a _Place in the book_ field: type where you
 are (`3:12:45`, `12:45` or `3h 12m`) and press **Save place**. When the book has a length (its editions with
 one all agree on it), it says how far in that is (`at 3:12:45 (30%)`). **Finished today** adds today to its dates
-read and ends it; **Stop reading** ends it without a date. Each saves at once and offers **Undo**. The book's
-Edit page has the same as _Reading since_ (with **+ Today**) and _Place in the book_; empty both to end it. The
-book's card says _Reading now_, and on **Books** the _Reading now_ choice of the read filter lists the books you
-are reading (`books.html#read=reading`). A book you are reading for the first time (no date read yet) goes on
+listened and ends it; **Stop listening** ends it without a date. Each saves at once and offers **Undo**. The book's
+Edit page has the same as _Listening since_ (with **+ Today**) and _Place in the book_; empty both to end it. The
+book's card says _Listening now_, and on **Books** the _Listening now_ choice of the listened filter lists the books you
+are listening to (`books.html#read=reading`). A book you are listening to for the first time (no date listened yet) goes on
 Goodreads' _currently-reading_ shelf in an export, and is left off your _Read_ shelves on Hardcover and AudiobookDB;
-one you are reading again stays read.
+one you are listening to again stays on _read_.
 
 **Goodreads**: import from and export to Goodreads; see [Goodreads](goodreads.md).
 
-**Hardcover**: compare the catalog with your Hardcover shelves, take books from them and put books and reads on them; see [Hardcover](hardcover.md).
+**Hardcover**: compare the catalog with your Hardcover shelves, take books from them and put books and dates listened on them; see [Hardcover](hardcover.md).

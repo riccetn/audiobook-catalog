@@ -63,7 +63,7 @@ export const statusTag = (status: string | undefined): Child[] =>
 		: [];
 /** Where you are with a series, as its field and the filters offer it. */
 export const READING_CHOICES: Record<SeriesReading, string> = {
-	reading: 'Reading it now',
+	reading: 'Listening now',
 	waiting: 'Waiting for the next book',
 	paused: 'Paused, to come back to',
 	planned: 'Meaning to start it',
@@ -72,10 +72,10 @@ export const READING_CHOICES: Record<SeriesReading, string> = {
 };
 /** Where you are with a series, as its tag says it. */
 const READING_TAGS: Record<SeriesReading, string> = {
-	reading: 'reading now',
+	reading: 'listening now',
 	waiting: 'waiting for more',
 	paused: 'paused',
-	planned: 'to read',
+	planned: 'to listen to',
 	finished: 'finished',
 	dropped: 'dropped',
 };
@@ -236,7 +236,7 @@ export function alsoPublishedAs(titles: string[]): HTMLDivElement | false {
 }
 
 /**
- * A book in a list: only what tells it apart (its title, authors, narrators and when it was read); its
+ * A book in a list: only what tells it apart (its title, authors, narrators and when you listened to it); its
  * title links to its page. `withSeries` names its series too, in a list not grouped by series. When the
  * search `q` finds it by a title one of its editions was released under, that title is shown too.
  * @param q what was searched for
@@ -279,15 +279,15 @@ function bookCard(
 				joined([authorLinks(b.authors), bookNarrators(b)].filter(Boolean), ' — '),
 			),
 			b.read.length > 0 &&
-				buildElement('div', {class: 'read'}, spell('Read {dates}', {dates: b.read.join(', ')})),
+				buildElement('div', {class: 'read'}, spell('Listened {dates}', {dates: b.read.join(', ')})),
 			b.reading && buildElement('div', {class: 'reading'}, readingText(b)),
 		),
 	);
 }
 
 /**
- * That you are reading a book now, with since when and where in it you are, as far as they are known:
- * "Reading now since 2026-11-20, at 3:12:45 (42%)". Empty when you aren't.
+ * That you are listening to a book now, with since when and where in it you are, as far as they are known:
+ * "Listening now since 2026-11-20, at 3:12:45 (42%)". Empty when you aren't.
  */
 export function readingText(b: Book): string {
 	const r = b.reading;
@@ -300,12 +300,12 @@ export function readingText(b: Book): string {
 	};
 	if (r.since && r.at !== undefined)
 		return progress === null
-			? spell('Reading now since {since}, at {at}', values)
-			: spell('Reading now since {since}, at {at} ({percent}%)', values);
-	if (r.since) return spell('Reading now since {since}', values);
+			? spell('Listening now since {since}, at {at}', values)
+			: spell('Listening now since {since}, at {at} ({percent}%)', values);
+	if (r.since) return spell('Listening now since {since}', values);
 	return progress === null
-		? spell('Reading now, at {at}', values)
-		: spell('Reading now, at {at} ({percent}%)', values);
+		? spell('Listening now, at {at}', values)
+		: spell('Listening now, at {at} ({percent}%)', values);
 }
 
 /**

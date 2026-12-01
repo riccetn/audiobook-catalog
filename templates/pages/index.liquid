@@ -11,14 +11,14 @@
 		<input type="text" id="q" placeholder="Search series and authors&hellip;">
 		<button type="button" id="filtersBtn" class="filtersBtn" aria-expanded="false" aria-controls="missingFilter readingFilter">Filters</button>
 		<select id="missingFilter" aria-label="Which series"><option value="">All series</option><option value="missing">Series with missing books</option></select>
-		<select id="readingFilter" aria-label="Your reading status"></select>
+		<select id="readingFilter" aria-label="Your listening status"></select>
 	</div>
 
 	<div class="count-row">
 		<span id="resultCount"></span>
 		<div class="rowbtns">
 			<label class="coversToggle" title="Covers are fetched from other catalogs by the ids the books have there, and their ISBNs"><input type="checkbox" id="showCovers" checked> Covers</label>
-			<span class="seriesReading" id="seriesReadingBox" hidden title="Where you are with the series"><label for="seriesReading">Your reading</label><select id="seriesReading"></select></span>
+			<span class="seriesReading" id="seriesReadingBox" hidden title="Where you are with the series"><label for="seriesReading">Your listening</label><select id="seriesReading"></select></span>
 			<a class="iconbtn2" id="seriesEdit" href="edit.html" title="Edit the series and its books" hidden>Edit</a>
 			<a class="addbtn" id="toggleAdd" href="edit.html#add">+ Add a book</a>
 		</div>

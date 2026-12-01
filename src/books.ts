@@ -23,9 +23,9 @@ export let TOTAL_BOOKS = 0;
 /** the filters' choices */
 let FILTER_CHOICES: {authors: string[]; genres: string[]; years: string[]} = {authors: [], genres: [], years: []};
 
-// Filter value for books with no date read, in the "Read any time" select.
+// Filter value for books with no date listened, in the "Listened any time" select.
 const UNDATED = '__undated__';
-// Filter value for the books you are reading now.
+// Filter value for the books you are listening to now.
 const READING = '__reading__';
 const FILTERS = ['authorFilter', 'genreFilter', 'readFilter', 'sortBy']; // the order folds away with them
 
@@ -34,7 +34,7 @@ function uniqueSorted(arr: string[]) {
 }
 
 /**
- * The filters' choices, from the stored catalog: its authors, genres and the years books were read in.
+ * The filters' choices, from the stored catalog: its authors, genres and the years books were listened to in.
  */
 async function readFilterChoices(r: CatalogReader): Promise<typeof FILTER_CHOICES> {
 	// the authors' names are the keys of an index, so no record is read for them
@@ -73,10 +73,10 @@ function populateFilters() {
 	);
 	fillElement(
 		rSel,
-		option('', spell('Read any time')),
-		option(READING, spell('Reading now')),
-		years.map(y => option(y, spell('Read in {year}', {year: y}))),
-		option(UNDATED, spell('No date read')),
+		option('', spell('Listened any time')),
+		option(READING, spell('Listening now')),
+		years.map(y => option(y, spell('Listened in {year}', {year: y}))),
+		option(UNDATED, spell('No date listened')),
 	);
 	aSel.value = aCur;
 	gSel.value = gCur;
@@ -126,7 +126,7 @@ async function readListed(r: CatalogReader): Promise<string[]> {
 	const listed = await readOrdered(r, null, only);
 	const sort = fieldById('sortBy').value;
 	if (!sort) return listed;
-	// newest first: by the latest date read (books without one keep series order, after those with one), or
+	// newest first: by the latest date listened (books without one keep series order, after those with one), or
 	// by place in the catalog, where an import or a new book goes last
 	const order = (await r.indexKeys('books', sort === 'read' ? 'byLastRead' : 'byPosition'))
 		.map(([, id]) => String(id))
