@@ -1,18 +1,126 @@
-/* Import & export (import.html): panels of rows, each a label, its buttons and a line on what they do; a comparison's
-   preview with its ticks; the exclusions list; Set up another device. */
+/* Import & sync (import.html): three states on top, each with its one action; a card per external catalog, a row
+   with its mark, its name and the state of your key or server, and only its actions; then the panels for backups,
+   your server, syncing devices and setting up another device. A comparison opens full screen (48-compare-sheet.css). */
 @layer pages {
-	.pageSection {
-		margin: 36px 0 14px;
-		font-size: 24px;
-		font-weight: 800;
-		font-stretch: 86%;
-		letter-spacing: -0.02em;
+	/* ---------------------------------------------------------------- the three states */
+	.statusTiles {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 12px;
+		margin: 4px 0 0;
 	}
-	.pageSection:first-of-type {
-		margin-top: 8px;
+	.statusTile {
+		display: grid;
+		align-content: start;
+		gap: 2px;
+		padding: 14px 16px;
+		border-radius: var(--radius-md);
+		background: var(--surface);
+	}
+	.tileName {
+		margin: 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.tileValue {
+		margin: 0 0 10px;
+		font: 700 19px / 1.2 var(--font-display);
+		font-stretch: 92%;
+		letter-spacing: -0.01em;
+	}
+	.tileValue.ok,
+	.catalogState.ok {
+		color: color-mix(in oklab, var(--green) 75%, var(--ink));
+	}
+	.tileValue.due,
+	.catalogState.due {
+		color: color-mix(in oklab, var(--amber) 60%, var(--ink));
+	}
+	.statusTile .btn {
+		justify-self: start;
+	}
+
+	/* ---------------------------------------------------------------- the catalogs */
+	.pageSection + .lede {
+		margin-bottom: 2px;
+	}
+	.catalogCards {
+		margin-top: 14px;
+		border-bottom: 1px solid var(--line);
+	}
+	.catalogCard {
+		padding: 12px 0;
+		border-top: 1px solid var(--line);
+	}
+	.catalogRow {
+		display: grid;
+		grid-template-columns: 32px minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 14px;
+	}
+	.catalogMark .catIcon {
+		width: 32px;
+		height: 32px;
+		margin: 0;
+		border-radius: 8px;
+		font-size: 12px;
+		vertical-align: middle;
+	}
+	.catalogName {
+		margin: 0;
+		font: 600 15px / 1.3 var(--font-text);
+	}
+	.catalogState {
+		margin: 1px 0 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.catalogActions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		align-items: center;
+		gap: 8px;
+	}
+	.sitePick {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.sitePick select {
+		min-height: 28px;
+		padding-block: 2px;
+		font-size: var(--text-meta);
+	}
+	/* the field of your key, under the card's row, in line with its name */
+	.keyRow {
+		margin: 10px 0 0 46px;
+		padding: 12px 14px;
+		border-radius: var(--radius-md);
+		background: var(--surface);
+	}
+	.keyState {
+		margin: 8px 0 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.keyState:empty {
+		display: none;
+	}
+	.catalogCard details.more {
+		margin-left: 46px;
+	}
+
+	/* ---------------------------------------------------------------- backups, your server, sync, another device */
+	.ioPanel h3 {
+		margin: 0 0 4px;
+		font: 700 17px / 1.25 var(--font-display);
+		font-stretch: 92%;
 	}
 	/* what a panel goes through (a file, your server), as a plain pill beside its title */
-	.panel h2 .via {
+	.ioPanel .via {
 		margin-left: 8px;
 		padding: 1px 9px;
 		border-radius: 99px;
@@ -23,57 +131,31 @@
 		vertical-align: 0.15em;
 		white-space: nowrap;
 	}
-	/* every catalog's panel has the same rows: a label, its buttons, and a line on what they do */
-	.ioRow {
-		display: grid;
-		grid-template-columns: 6.5rem minmax(0, 1fr);
-		column-gap: 16px;
-		align-items: center;
-		padding: 14px 0;
-		border-top: 1px solid var(--line);
+	.ioPanel .rowbtns,
+	.fieldRow {
+		margin-top: 12px;
 	}
-	.panel h2 + .ioRow,
-	.ioRow:first-of-type {
-		border-top: 0;
-		padding-top: 4px;
+	.fieldRow {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
 	}
-	.ioLabel {
+	.fieldRow input {
+		flex: 1 1 14rem;
+		min-width: 0;
+	}
+	.ioPanel .backupState {
 		color: var(--ink);
 		font-weight: 600;
 	}
-	.ioRow .ioNote {
-		grid-column: 2;
-		margin: 8px 0 0;
-		color: var(--ink-2);
-		font-size: var(--text-meta);
-		line-height: 1.5;
-		max-width: 75ch;
-	}
-	.ioRow .ioLabel + .ioNote {
-		margin: 0;
-	}
-	.ioRow .ioNote:empty {
-		display: none;
-	}
-	.ioRow label {
-		display: inline-flex;
+	.syncChoice {
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
-		color: var(--ink-2);
 	}
-	.panel > .ioNote {
-		margin: 4px 0 0;
-		color: var(--ink-2);
-		font-size: var(--text-meta);
-	}
-	.panel p.backupState {
-		color: var(--ink);
-		font-weight: 600;
-	}
-	.panel .option {
-		display: block;
-		margin-top: 10px;
-		color: var(--ink-2);
+	.syncChoice span {
+		flex-basis: 100%;
 	}
 	/* a link from another device brought settings: the page asks before saving them */
 	.setupReceived {
@@ -85,6 +167,12 @@
 		padding-left: 20px;
 	}
 	/* Set up another device: the settings to hand over, and the QR code (at its own size, so its modules stay even) */
+	.setupPicks {
+		margin-top: 12px;
+	}
+	.setupPicks:empty {
+		display: none;
+	}
 	.setupPicks label {
 		display: flex;
 		align-items: center;
@@ -93,7 +181,6 @@
 		color: var(--ink);
 	}
 	.setupCode {
-		grid-column: 2;
 		margin-top: 12px;
 	}
 	.setupCode img {
@@ -105,182 +192,40 @@
 		background: #fff;
 		image-rendering: pixelated;
 	}
-	.exclusionsList {
-		flex-basis: 100%;
-		max-height: 20rem;
-		margin: 12px 0 0;
-		padding: 0;
-		overflow-y: auto;
-		list-style: none;
-		font-size: var(--text-meta);
-	}
-	.exclusionsList li {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 10px;
-		padding: 6px 0;
-		border-bottom: 1px solid var(--line);
-		overflow-wrap: anywhere;
-	}
 
-	/* ---------------------------------------------------------------- a comparison's preview */
-	.importPreview {
-		display: none;
-		margin-bottom: 24px;
-		background: var(--card);
-		box-shadow: var(--shadow-2);
-	}
-	.importPreview.open {
-		display: block;
-	}
-	.importPreview h3 {
-		font-size: 20px;
-		font-weight: 800;
-		font-stretch: 88%;
-	}
-	.importPreview p {
-		margin: 4px 0;
-	}
-	.importPreview ul {
-		max-height: 16rem;
-		margin: 6px 0 12px;
-		padding-left: 20px;
-		overflow-y: auto;
-		overflow-wrap: anywhere;
-	}
-	.importPreview .warn {
-		color: var(--error);
-	}
-	.importPreview pre {
-		max-height: 22rem;
-		margin: 6px 0 12px;
-		padding: 12px 14px;
-		overflow: auto;
-		border-radius: var(--radius);
-		background: var(--surface);
-		font: var(--text-meta) / 1.5 var(--font-mono);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
-	.importPreview .cmpGroup {
-		margin: 18px 0 0;
-		padding-top: 14px;
-		border-top: 1px solid var(--line);
-	}
-	.importPreview .cmpGroup h4 {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px;
-		margin: 0 0 6px;
-		font-size: 16px;
-	}
-	/* Tick all, Untick all: small chips beside a group's heading */
-	.importPreview .cmpTick {
-		min-height: 26px;
-		padding: 1px 10px;
-		border: 1px solid var(--line);
-		border-radius: 99px;
-		background: none;
-		color: var(--ink-2);
-		font: 500 var(--text-small) / 1.4 var(--font-text);
-		letter-spacing: 0;
-	}
-	.importPreview .cmpTick:hover {
-		background: var(--surface);
-		color: var(--ink);
-	}
-	.importPreview .cmpNote {
-		color: var(--ink-2);
-		font-size: var(--text-meta);
-	}
-	/* the page scrolls, not a box in it */
-	.importPreview .cmpRows {
-		max-height: none;
-		padding-left: 0;
-		overflow-y: visible;
-		list-style: none;
-	}
-	.importPreview .cmpRows > li {
-		padding: 4px 0;
-	}
-	.importPreview .cmpRows ul {
-		max-height: none;
-		margin: 2px 0 4px 26px;
-		padding-left: 0;
-		list-style: none;
-		color: var(--ink-2);
-	}
-	.importPreview .cmpPick {
-		cursor: pointer;
-	}
-	.importPreview .cmpPick input {
-		margin-right: 6px;
-	}
-	.importPreview .cmpIds {
-		display: block;
-		margin: 12px 0 0;
-	}
-	.importPreview .cmpBook {
-		font-weight: 600;
-	}
-	.importPreview .cmpHere {
-		color: var(--ink);
-	}
-	/* what the other catalog has */
-	.importPreview .cmpThere {
-		color: var(--accent-text);
-		font-weight: 600;
-	}
-	.importPreview .cmpOnlyHere {
-		margin: 14px 0 0;
-	}
-	/* Apply and Cancel stay in reach however long the preview is */
-	.importPreview > .formbtns {
-		position: sticky;
-		bottom: var(--tabbar);
-		z-index: 1;
-		margin: 18px -22px -20px;
-		padding: 12px 22px calc(12px + env(safe-area-inset-bottom, 0px));
-		border-top: 1px solid var(--line);
-		border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-		background: color-mix(in oklab, var(--card) 92%, transparent);
-		-webkit-backdrop-filter: blur(12px);
-		backdrop-filter: blur(12px);
-	}
-	/* on a phone the tab bar below takes the window's rounded corner and home bar */
-	@media (max-width: 720px) {
-		.importPreview > .formbtns {
-			padding-bottom: 12px;
-		}
-	}
-	.mergePrefer {
-		display: none;
-		margin: 0 0 10px;
-	}
-	.mergePrefer.show {
-		display: block;
-	}
-	.mergePrefer select {
-		margin-left: 6px;
-		max-width: 100%;
-	}
-
-	/* phones: a row's label goes above its buttons, leaving the buttons the width */
+	/* ---------------------------------------------------------------- a phone */
 	@media (max-width: 600px) {
-		.ioRow {
+		/* the states one under another, each a line with its action at its end */
+		.statusTiles {
 			grid-template-columns: minmax(0, 1fr);
-			row-gap: 8px;
+			gap: 8px;
 		}
-		.ioRow .ioNote,
-		.ioRow .ioLabel + .ioNote,
-		.setupCode {
+		.statusTile {
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: center;
+			column-gap: 12px;
+			padding: 10px 14px;
+		}
+		.tileName {
 			grid-column: 1;
 		}
-		.importPreview > .formbtns {
-			margin: 14px -16px -16px;
-			padding-inline: 16px;
+		.tileValue {
+			grid-column: 1;
+			margin: 0;
+			font-size: 17px;
+		}
+		.statusTile .btn {
+			grid-column: 2;
+			grid-row: 1 / span 2;
+		}
+		/* a card's actions go under its name */
+		.catalogRow {
+			grid-template-columns: 32px minmax(0, 1fr);
+			row-gap: 10px;
+		}
+		.catalogActions {
+			grid-column: 2;
+			justify-content: flex-start;
 		}
 	}
 }

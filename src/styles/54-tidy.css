@@ -1,0 +1,369 @@
+/* Tidy up (tidy.html): the summary, a row each with its count and what to do; then the sections: Possible duplicates
+   (a group per pair of books that look like one, the books side by side to pick from), Box sets, Check, Excluded, and
+   Gaps (a bar per value, filled as far as the catalog has it, and the table of the external catalogs). */
+@layer pages {
+	/* ---------------------------------------------------------------- the summary */
+	.tidyRows {
+		margin: 4px 0 0;
+		padding: 0;
+		border-bottom: 1px solid var(--line);
+		list-style: none;
+	}
+	.tidyRow {
+		display: grid;
+		grid-template-columns: 32px minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 14px;
+		padding: 11px 0;
+		border-top: 1px solid var(--line);
+	}
+	/* the count, on its hue: vermilion for what to review, red for errors, green for nothing to do */
+	.tidyCount {
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		border-radius: 8px;
+		background: var(--surface-2);
+		color: var(--ink);
+		font: 800 var(--text-meta) / 1 var(--font-text);
+		font-variant-numeric: tabular-nums;
+	}
+	.tidyCount.accent {
+		background: var(--accent);
+		color: var(--on-accent);
+	}
+	.tidyCount.error {
+		background: var(--error);
+		color: var(--bg);
+	}
+	.tidyCount.ok {
+		background: var(--green);
+		color: var(--bg);
+		font-size: 15px;
+	}
+	.tidyText b {
+		display: block;
+		font-weight: 600;
+	}
+	.tidyText small {
+		display: block;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		overflow-wrap: anywhere;
+	}
+
+	/* ---------------------------------------------------------------- the sections */
+	.tidySection {
+		margin-top: 40px;
+		scroll-margin-top: 16px;
+	}
+	.tidySection > .pageSection {
+		margin-top: 0;
+	}
+	.tidySection .rowbtns {
+		margin-top: 12px;
+	}
+	#dupBody {
+		margin-top: 16px;
+	}
+	.dup-heading {
+		margin: 28px 0 12px;
+		font: 700 17px / 1.25 var(--font-display);
+		font-stretch: 92%;
+	}
+	.dup-group {
+		margin-bottom: 16px;
+		padding: 18px 20px;
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+		font-size: var(--text-ui);
+	}
+	.dup-note {
+		margin: 0 0 10px;
+		color: var(--ink);
+		font-size: var(--text-meta);
+		font-weight: 600;
+	}
+	.dup-shared {
+		margin: 0 0 10px;
+		color: var(--ink-2);
+		overflow-wrap: anywhere;
+	}
+	.dup-books {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+	}
+	.dup-book {
+		flex: 1 1 240px;
+		min-width: 0;
+		padding: 12px 14px;
+		border-radius: var(--radius-md);
+		background: var(--card);
+		box-shadow: var(--shadow-1);
+		overflow-wrap: anywhere;
+	}
+	.dup-field {
+		display: block;
+		margin: 3px 0;
+	}
+	.dup-choice {
+		cursor: pointer;
+	}
+	.dup-choice input {
+		margin-right: 6px;
+	}
+	/* a field's label, before its value */
+	.dup-label {
+		color: var(--ink-2);
+		font-size: var(--text-small);
+	}
+	/* an entry's cover and number, on top of its box */
+	div.dup-label {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-bottom: 6px;
+	}
+	/* each book's cover beside its entry's label */
+	.dup-label .cover.card {
+		width: 48px;
+	}
+	.dup-extra {
+		margin-top: 4px;
+		color: var(--ink-2);
+		font-size: var(--text-small);
+	}
+	.dup-result {
+		margin: 12px 0 0;
+		font-weight: 600;
+	}
+	.dup-join {
+		display: block;
+		margin: 8px 0 0;
+		cursor: pointer;
+	}
+	.dup-join input {
+		margin-right: 6px;
+	}
+
+	/* Check: what it counted, then the errors and what needs a look */
+	.checkBody {
+		margin-top: 14px;
+		font-size: var(--text-ui);
+	}
+	.checkCounts {
+		margin: 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.checkGroup {
+		margin-top: 14px;
+	}
+	.checkGroup h3 {
+		margin: 0 0 6px;
+		font: 700 16px / 1.3 var(--font-display);
+		font-stretch: 92%;
+	}
+	.checkGroup.errors h3 {
+		color: color-mix(in oklab, var(--error) 80%, var(--ink));
+	}
+	.checkGroup.warnings h3 {
+		color: color-mix(in oklab, var(--amber) 60%, var(--ink));
+	}
+	.checkGroup ul {
+		max-height: 24rem;
+		margin: 0;
+		padding: 0 0 0 20px;
+		overflow-y: auto;
+		overflow-wrap: anywhere;
+		font-size: var(--text-meta);
+	}
+	.checkGroup li + li {
+		margin-top: 4px;
+	}
+	.checkClean {
+		margin: 10px 0 0;
+		color: color-mix(in oklab, var(--green) 75%, var(--ink));
+		font-weight: 600;
+	}
+
+	/* Excluded: the list, each with Remove */
+	.exclusionsList {
+		max-height: 20rem;
+		margin: 12px 0 0;
+		padding: 0;
+		overflow-y: auto;
+		list-style: none;
+		font-size: var(--text-meta);
+	}
+	.exclusionsList li {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 10px;
+		padding: 6px 0;
+		border-bottom: 1px solid var(--line);
+		overflow-wrap: anywhere;
+	}
+	#exclusionsList > .hint {
+		margin: 12px 0 0;
+	}
+
+	/* ---------------------------------------------------------------- Gaps */
+	#statsBody {
+		margin-top: 16px;
+	}
+	.gapKinds {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+		gap: 28px 44px;
+	}
+	.gapKind#stats-catalogs {
+		margin-top: 32px;
+	}
+	.gapHead {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		margin: 0 0 6px;
+		font: 700 16px / 1.3 var(--font-display);
+		font-stretch: 92%;
+	}
+	.gapTotal {
+		color: var(--ink-2);
+		font: 500 var(--text-meta) / 1.3 var(--font-text);
+		font-variant-numeric: tabular-nums;
+	}
+	/* a value: its label, how far the catalog has it, and the share */
+	.gapRow summary,
+	.gapDone {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 34% 44px;
+		align-items: center;
+		gap: 12px;
+		padding: 5px 4px;
+		font-size: var(--text-ui);
+	}
+	.gapRow summary {
+		border-radius: var(--radius-sm);
+		list-style: none;
+	}
+	.gapRow summary::-webkit-details-marker {
+		display: none;
+	}
+	.gapRow summary:hover {
+		background: var(--surface);
+	}
+	/* a chevron before the label, turned down when it is open */
+	.gapRow summary .gapLabel {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.gapRow summary .gapLabel::before {
+		content: '';
+		flex: none;
+		width: 14px;
+		height: 14px;
+		background: var(--ink-2);
+		-webkit-mask: url('icons/ui/next.svg') center / contain no-repeat;
+		mask: url('icons/ui/next.svg') center / contain no-repeat;
+		transition: rotate 0.15s;
+	}
+	.gapRow[open] summary .gapLabel::before {
+		rotate: 90deg;
+	}
+	.gapDone .gapLabel {
+		padding-left: 18px;
+	}
+	.gapTrack {
+		position: relative;
+		height: 6px;
+		overflow: hidden;
+		border-radius: 9px;
+		background: var(--surface-2);
+	}
+	.gapTrack i {
+		position: absolute;
+		inset: 0 auto 0 0;
+		border-radius: 9px;
+		background: var(--ink);
+	}
+	.gapDone .gapTrack i {
+		background: var(--green);
+	}
+	.gapShare {
+		color: var(--ink-2);
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+	}
+	.gapWithout {
+		margin: 4px 0 4px 22px;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.gapList {
+		margin: 0 0 12px;
+		padding-left: 40px;
+		columns: 14rem;
+		column-gap: 28px;
+		font-size: var(--text-meta);
+	}
+	.gapList li {
+		break-inside: avoid;
+		padding: 1px 0;
+	}
+	.gapMore {
+		color: var(--ink-2);
+		list-style: none;
+	}
+	/* the table scrolls in its own box when the window is narrower than it */
+	.statTableWrap {
+		max-width: 100%;
+		overflow-x: auto;
+		border-radius: var(--radius-sm);
+	}
+	.statTable {
+		min-width: 100%;
+		font-size: var(--text-ui);
+		font-variant-numeric: tabular-nums;
+	}
+	.statTable th,
+	.statTable td {
+		padding: 8px 10px;
+		border-bottom: 1px solid var(--line);
+		text-align: right;
+		white-space: nowrap;
+	}
+	.statTable th:first-child {
+		padding-left: 4px;
+		text-align: left;
+	}
+	.statTable thead th {
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		font-weight: 600;
+	}
+	.statTable tbody th {
+		font-weight: 500;
+	}
+
+	/* ---------------------------------------------------------------- a phone */
+	@media (max-width: 600px) {
+		.tidyRow {
+			grid-template-columns: 32px minmax(0, 1fr);
+			row-gap: 8px;
+		}
+		.tidyRow > .btn {
+			grid-column: 2;
+			justify-self: start;
+		}
+		.gapRow summary,
+		.gapDone {
+			grid-template-columns: minmax(0, 1fr) 28% 40px;
+			gap: 10px;
+		}
+	}
+}

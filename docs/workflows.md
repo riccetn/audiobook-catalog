@@ -36,7 +36,7 @@ opens its own page (`book.html`), and the cover moves into the page's own as it 
 less motion).
 
 **Getting around**: the sidebar lists the pages, what you browse first (_Home_, _Library_, _People_, _Places_), then
-under _Manage_ _Import & export_, _Duplicates_ (with how many it found) and _Stats_; the page you are on is raised (a
+under _Manage_ _Tidy up_ (with how many possible duplicates it found) and _Import & sync_; the page you are on is raised (a
 series', a book's and the _Edit_ page under _Library_, a person's under _People_). Each page's name is its heading, or the name of what it shows (a series, a book, a person).
 On a narrower window the sidebar is a column of icons (point at one for its name); on a phone a tab bar at the bottom
 takes its place ([On your phone](phone.md)). The sidebar's foot says how old your last backup is
@@ -148,7 +148,7 @@ sells it under on the edition when the book has another. Imports find the book b
 The book's ids in other catalogs each have a field, which takes the id or the address of the book's page there. The
 Hardcover book field takes, since the Hardcover app doesn't show the id, the address of the book's page
 (`https://hardcover.app/books/the-salt-road`) or of one of its editions' pages: the page looks the book up on Hardcover
-and puts its id in the field when you leave it. That needs your Hardcover API token, saved on the _Import & export_
+and puts its id in the field when you leave it. That needs your Hardcover API token, saved on the _Import & sync_
 page (see [Hardcover](hardcover.md)). The Goodreads book field takes the id of the book's work on Goodreads (all its
 editions), or the address of its page (`https://www.goodreads.com/work/editions/99`); the AudiobookDB, Open Library, ISFDB, BookBrainz and
 Wikidata book fields likewise take the id of the book's work (title, item) there or its page's address, and show just the id when you leave them. Several authors, or several narrators or publishers of an
@@ -169,7 +169,19 @@ to the edition and the book on Hardcover (`hardcover.app/id/edition/501`, an add
 when Hardcover renames the book). Every save is kept in the browser (see
 [Running the app and keeping your catalog](saving.md)).
 
-**Back up and move the catalog**: **Export** on the _Import & export_ page downloads a backup with the
+**Import & sync** (`import.html`) opens on three states, each with its one action: _Last backup_ (how long ago, in
+amber when a new one is due, with **Export backup**), _Synced_ (when this browser last synced, with **Sync now**; **Set up
+sync** when no server or passphrase is saved yet) and _Your server_ (_Not saved_, _Not checked_ until you check or save it,
+then _Answering_ or what went wrong, with **Settings**). Then _Catalogs_, a card each (Audible, Goodreads, Hardcover,
+AudiobookDB) with its mark, a line on what it needs (_Needs your API token_, _Needs your server_, _API token saved_) and
+only what it does: **Import CSV** (with the site the export is from), **Download CSV**, **Compare shelves**, and **Add
+key** or **Change token**, which opens the field of your key (shown already while the catalog can't be asked without
+it). Then _Backups and devices_: Backups, Your server, Sync between devices and Set up another device. Every longer
+note is behind its _How this works_. An import, a comparison of your shelves and Merge of a backup open full screen,
+with a step line (Pick, Review, Apply), and **Apply** (or **Merge**) and **Cancel** at the foot; Esc or the close button
+at the top closes it, changing nothing.
+
+**Back up and move the catalog**: **Export** on the _Import & sync_ page downloads a backup with the
 books, the series info, the author, narrator and publisher info, the list of books imports must skip and the pairs marked
 **Not duplicates** (`{"books": [...], "seriesInfo": {...}, "authors": {...}, "narrators": {...}, "publishers": {...}, "excluded": [...], "notDuplicates": [...]}`).
 **Restore** replaces the catalog with one. Backups from before series info was exported (a plain list of
@@ -177,7 +189,14 @@ books), or before the author info or the exclusions were, still work and keep wh
 backup's exclusions and **Not duplicates** marks are added to the ones it already has. When both
 catalogs have changed, merge the backup instead: see [Merge a backup from another device](backups.md).
 
-**Check the catalog**: **Check** on the _Import & export_ page lists errors and warnings (a series
+**Tidy up** (`tidy.html`) is everything that fixes the catalog, on one page. Its top is a summary, a row each with a
+count and what to do: _Possible duplicates_ (**Review**), _Box sets to keep as their titles_ (**Preview**), what
+**Check** found (its errors, and the warnings to look at) and _Excluded from imports_ (**Show**). Under it a section
+each: Possible duplicates, Box sets, Check, Excluded and Gaps (`tidy.html#duplicates`, `#boxsets`, `#check`,
+`#excluded`, `#gaps` go straight to one). It holds the whole catalog, as finding duplicates and every count go
+through all of it. The old _Duplicates_ and _Stats_ pages open their sections of it.
+
+**Check the catalog**: **Check** on _Tidy up_, run as the page opens (and again with **Check again**), lists errors and warnings (a series
 untidy name, a link to the wrong site...).
 
 **People**: _People_ (`people.html`) lists the authors (`#authors`, the first tab), narrators (`#narrators`) and
@@ -256,10 +275,10 @@ as written but keeps nothing out, and **Check** names it.
 Removing a book in the page does not add its ISBNs, since another book may share them. An edition removed
 on the _Edit_ page can be kept out too, with entries that start with `Edition` (`Edition B0…`,
 `Edition ISBN 978…`, `Edition Goodreads 4242`, `Edition Hardcover 501`): imports leave that edition out, but its book
-still matches and gains everything else. To let an import add something again, press **Show** beside
-_Excluded_ on _Import & export_, which lists every entry, and **Remove** it there.
+still matches and gains everything else. To let an import add something again, press **Show** under
+_Excluded_ on _Tidy up_, which lists every entry, and **Remove** it there.
 
-**Merge duplicates**: the _Duplicates_ page (its link shows how many it found) lists books that look like
+**Merge duplicates**: _Possible duplicates_ on _Tidy up_ (its link's badge shows how many it found) lists books that look like
 one title entered twice, found the way an import matches books (same author, series and number,
 or same author and title, forgiving Audible's long titles); books that only share a box set's edition
 are not duplicates. What the entries have alike is said once above them; for each pair, pick the title, author and series to keep where they
@@ -268,7 +287,7 @@ as one already kept fills it in). **Merge into one** keeps a single book and rem
 adding them to the exclusion list, since the kept book carries their ids and imports find it. **Not
 duplicates** stops offering that pair. To merge two books the list misses (say, an
 author spelled two ways), pick **Merge with another book** under **More** on one book's page and search for the other (by title, author,
-series or ISBN, as the catalog's search does); picking it opens the duplicates page with the two.
+series or ISBN, as the catalog's search does); picking it opens _Possible duplicates_ with the two (`tidy.html#merge=…`).
 
 When the merged entries' editions don't disagree on an ASIN or Goodreads id (typically one book
 imported from Audible with its ASIN and from Goodreads with its Goodreads id), they become one edition
@@ -276,20 +295,21 @@ with both ids; untick _Make the editions one edition_ to keep them separate. Whe
 detail such as the length, the first entry's value is kept. A box set's shared edition is never
 joined this way. Books merged before this, or that got two such editions some other way, are listed
 under _Editions that look like one_: **Make one edition** joins them, **Keep separate** stops
-listing that book. The _Duplicates_ link counts both.
+listing that book. The _Tidy up_ link's badge counts both.
 
 Both marks are kept in the browser with the books they name, so they still hold after you retitle a
 book; backups carry them by title and author (`notDuplicates`), so Restore and Merge bring them to
 another browser. Like the exclusion list, they are only ever added to.
 
-**See what is missing**: the _Stats_ page counts, for books, editions, series, authors, narrators and publishers,
-how many lack each value worth filling in, with its share of the whole: an id in any external catalog (a book's own or
-one of its editions'); a book's editions, genres and date listened (a book without one has an unknown date, not one you never
-listened to); an edition's ASIN, ISBN, narrators, publisher, release date, length and description; a series' number of books
-and status; and a person's bio. Open a line to list the ones without it (the first 100), each linked to its page, where
-_Edit_ or _Fill in from another catalog_ adds what is missing. A box set's edition counts once. Below, _In external
-catalogs_ counts how many of each have an id in each catalog (every Audible or Amazon site together; a book counts its
-editions' ids too). The page only reads the catalog.
+**See what is missing**: _Gaps_ on _Tidy up_ shows, for books, editions, series, authors, narrators, publishers and
+places, how much of each has each value worth filling in, as a bar filled that far and its share: an id in any external
+catalog (a book's own or one of its editions'); a book's editions, genres, place and date listened (a book without one has an
+unknown date, not one you never listened to); an edition's ASIN, ISBN, narrators, publisher, release date, length and
+description; a series' number of books and status; and a person's bio. Open a line to list the ones without it (the
+first 100), each linked to where it is filled in: a book's (and an edition's) or a series' _Edit_ page, a person's or a
+place's page, whose _Edit_ or _Fill in from another catalog_ adds what is missing. A box set's edition counts once.
+Below, _In external catalogs_ counts how many of each have an id in each catalog (every Audible or Amazon site together;
+a book counts its editions' ids too), in a table that scrolls in its box on a phone. Gaps only read the catalog.
 
 **ISBNs**: both importers store the ISBN in the export (Audible Library Extractor's `ISBN10` and `ISBN13` columns,
 Goodreads' `ISBN` and `ISBN13`) on the edition they import. An edition has one ISBN: two different ISBNs are two

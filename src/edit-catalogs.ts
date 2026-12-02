@@ -51,9 +51,9 @@ export function setSkipped(catalog: string, skip: boolean) {
 /** What keeps a catalog from being asked now ('' when nothing does): no server saved, or no key where it needs one. */
 function cantAsk(Sync: SyncClass): string {
 	const Client = Sync.CLIENT;
-	if (Client.VIA_PROXY && !savedServer()) return spell("needs your server's catalog proxy (on Import & export)");
+	if (Client.VIA_PROXY && !savedServer()) return spell("needs your server's catalog proxy (on Import & sync)");
 	if (Client.KEY_NEEDED && !savedKey(Client))
-		return spell('needs your {catalog} {key} (on Import & export)', {
+		return spell('needs your {catalog} {key} (on Import & sync)', {
 			catalog: Client.LABEL,
 			key: spell(Client.KEY_NAME),
 		});

@@ -55,14 +55,14 @@ const ACTIONS: (Hit & {words: string})[] = [
 	},
 	{
 		name: 'Export a backup',
-		about: 'Backups, on Import & export',
+		about: 'Backups, on Import & sync',
 		href: 'import.html#backupPanel',
 		icon: 'sync',
 		words: 'download save',
 	},
 	{
 		name: 'Sync now',
-		about: 'Sync between devices, on Import & export',
+		about: 'Sync between devices, on Import & sync',
 		href: 'import.html#syncPanel',
 		icon: 'sync',
 		words: 'devices phone',

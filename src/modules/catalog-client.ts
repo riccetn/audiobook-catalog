@@ -1,7 +1,7 @@
 // What every client of an external catalog's API shares: the fetch and pause it is given (so the tests give it
 // fakes), the wait between requests, and your key for that catalog. A key (Hardcover calls its key a token) is
 // kept in this browser only, never in a backup; store.ts reads and saves it by the client class's KEY_STORAGE,
-// and the Import & export page shows its field by the class's KEY_NAME and KEY_HELP, so no page names a catalog.
+// and the Import & sync page shows its field by the class's KEY_NAME and KEY_HELP, so no page names a catalog.
 import {Text} from './text.js';
 import type {Phrase} from './text.js';
 import type {ExternalKind} from './external-catalog.js';
@@ -31,7 +31,7 @@ export type ClientClass<C extends CatalogClient = CatalogClient> = (new (
 
 /** Asks one external catalog's API, one request at a time; a subclass says how (ask) and what it asks. */
 export class CatalogClient {
-	/** Its catalog's key in ExternalCatalog ('hardcover'); also the prefix of its fields on Import & export. */
+	/** Its catalog's key in ExternalCatalog ('hardcover'); also the prefix of its fields on Import & sync. */
 	static CATALOG = '';
 	/** Its catalog's name, as the page says it ('Hardcover'). */
 	static LABEL = '';
@@ -39,7 +39,7 @@ export class CatalogClient {
 	static ID = /^$/;
 	/** What the catalog calls your key ('API token' on Hardcover). */
 	static KEY_NAME = 'API key';
-	/** What the buttons of the key's row on Import & export call it ('token'). */
+	/** What the buttons of the key's row on Import & sync call it ('token'). */
 	static KEY_WORD = 'key';
 	/** Where this browser keeps your key (localStorage). */
 	static KEY_STORAGE = '';

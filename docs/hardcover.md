@@ -4,8 +4,9 @@ The catalog can compare itself with your shelves on [Hardcover](https://hardcove
 values from them, and put your books and dates listened on them, through Hardcover's API. Make a token on Hardcover (**Settings → Hardcover API**, `hardcover.app/account/api`)
 with the scopes `read:me`, `read:catalog`, `read:library` and, for exports, `write:library`.
 
-The _Import & export_ page has a **Hardcover** panel, and the page asks Hardcover itself. Paste the token
-and press **Save token**: it is kept in this browser only, never put in a backup or sent anywhere but to
+The _Import & sync_ page has a **Hardcover** card, and the page asks Hardcover itself. Its line says _Needs your API
+token_ until you save one: paste the token in the field under it and press **Save token** (later **Change token** opens
+the field again): it is kept in this browser only, never put in a backup or sent anywhere but to
 Hardcover, and **Remove token** forgets it. Only save it on a device that is yours. Any other page on the
 same site can read it too: on GitHub Pages every project site of an account (`<name>.github.io/...`)
 shares one site, so host the app on its own (sub)domain if you publish other pages there.
@@ -19,7 +20,7 @@ spelled `Gull Isle Series`, still counts). Hardcover finds a series or author by
 Hardcover id in its form, from a series or author there named exactly as yours, or from your books of it that
 Hardcover knows. Its books not on your shelves there (and the dates listened Hardcover lacks) are offered under _Other
 catalogs_ to tick, and sent when you save ([Your shelves there](editing-series.md#your-shelves-there)). The comparison
-on _Import & export_ has more groups for Hardcover:
+on _Import & sync_ has more groups for Hardcover:
 
 - **Not on your Hardcover Read shelf**: your books Hardcover knows (by an id, ASIN, ISBN or Goodreads id) that
   aren't on your shelves there, with their dates listened. Unticked: tick a book to put it on your _Read_ shelf.

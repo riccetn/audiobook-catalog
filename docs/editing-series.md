@@ -82,8 +82,8 @@ a field of its own.
   the edition kept.
 - **Remove edition** takes it off the book. Tick **Don't let imports add it again** to put its ids on the
   exclusion list as `Edition` entries: imports then leave that edition out, but its book still matches by
-  its other editions or its title and gains everything else. **Show** beside _Excluded_ on _Import &
-  export_ lists every entry, and **Remove** takes one off.
+  its other editions or its title and gains everything else. **Show** under _Excluded_ on _Tidy up_
+  lists every entry, and **Remove** takes one off.
 - **+ Add an edition** adds an empty one to fill in.
 
 ## One book
@@ -118,7 +118,7 @@ book's and gives the book's title before to its other editions.
 The bar on top has the mark of every catalog you have set up, each a tick, and **Ask the catalogs** asks those ticked
 about the series' (or author's, or book's) books: Hardcover with your token, AudiobookDB through your server's catalog proxy, and Audible
 through it too (a series only). Nothing is asked until you press it, so a small edit doesn't wait on them. Each is
-read as its **Compare** on _Import & export_ would read it, but only for these books, and nothing is sent to any
+read as its **Compare** on _Import & sync_ would read it, but only for these books, and nothing is sent to any
 catalog unless you tick it (see [Your shelves there](#your-shelves-there)). A book's own Edit page asks about that book alone, not the rest of its series or its author's books, so
 it offers no other books. Untick one (its mark dims) to leave it out: it stays left out in this browser until you tick it again. A catalog that can't
 be asked is dimmed, its tooltip says why (no token, or no server saved), and the line under the bar says how many
@@ -157,7 +157,7 @@ list, offers to keep the ids the catalogs found for the series and its people wh
 
 An edition you keep out of imports (an `Edition` entry, as **Remove edition** below puts) offers nothing: its
 values aren't shown beside the fields and taking its book leaves it out. A book lists those editions behind
-**excluded editions**, to see what they are; **Show** beside _Excluded_ on _Import & export_ lets them in again.
+**excluded editions**, to see what they are; **Show** under _Excluded_ on _Tidy up_ lets them in again.
 
 ### Your shelves there
 
@@ -168,7 +168,7 @@ already on your _Read_ shelf there without some of them. Each is unticked: tick 
 lists them with your other changes, and **Save** sends them once the catalog is saved, with a banner on top while it
 goes; the status line then says what was put there, and names any book that didn't go through. Leaving the page
 while it sends stops it, so the browser asks first; nothing already there is added twice, so ask again and tick
-what is still missing. As on _Import & export_, sending only adds: nothing is taken off a shelf or changed there.
+what is still missing. As on _Import & sync_, sending only adds: nothing is taken off a shelf or changed there.
 See [Hardcover](hardcover.md) and [AudiobookDB](audiobookdb.md).
 
 ## Saving

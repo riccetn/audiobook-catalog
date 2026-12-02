@@ -66,7 +66,7 @@ ids shortened.)
 | `series`       | `name`, `total`, `status`, `reading`, `note`, `external`, `links`                                                                                                                                                                                                                                                                                                                       |
 | `contributors` | `kind` (`author`, `narrator` or `publisher`), `name`, `bio`, `url`, `external`, `links`                                                                                                                                                                                                                                                                                                 |
 | `places`       | `name`, `parentIds` (the places it is part of), `creatorIds` (the authors who created it), `owner` (who holds its rights), `note`, `external`, `links`                                                                                                                                                                                                                                  |
-| `marks`        | the Duplicates page's marks: "Not duplicates" (`kind` `notDuplicates`, `bookIds`), "Keep separate" (`keepSeparate`, `bookIds`, `editionIds`, `key`), or a mark from an older backup that matched no book (`text`, `key`)                                                                                                                                                                |
+| `marks`        | the marks of Tidy up's Possible duplicates: "Not duplicates" (`kind` `notDuplicates`, `bookIds`), "Keep separate" (`keepSeparate`, `bookIds`, `editionIds`, `key`), or a mark from an older backup that matched no book (`text`, `key`)                                                                                                                                                 |
 | `exclusions`   | the entries imports skip (an ASIN, `ISBN 978…`, `Goodreads 12345`, `Title \| Author`; `Edition` and an id, `Edition B0…`, skips that edition only)                                                                                                                                                                                                                                      |
 
 The values mean what the same fields of the browser's records mean ([below](#how-the-browser-keeps-it), and
@@ -153,7 +153,7 @@ The details of each of them show "Also in this edition: …", and editing the ed
 the others. **Check** warns when the copies disagree. A box set is also a book of its own, whose
 series number is the range it holds (`"sn": "2-3"`), with the same edition. Imports keep a box set this
 way, as its own book and as its titles ([Box sets](imports.md#box-sets)), and **Box sets** on the
-_Import & export_ page brings older box sets up to date. (A box set with nothing to tie it to its titles is just the one book
+_Tidy up_ page brings older box sets up to date. (A box set with nothing to tie it to its titles is just the one book
 with a range.)
 
 **Older files**: before editions, a book held its `id`, `gr` and `isbn` itself, and its narrator (`n`)
@@ -176,7 +176,7 @@ The series info (`seriesInfo`, `series-info.json` before) maps a series name (as
 `waiting` (for its next book), `paused` (to come back to), `planned` (meaning to start it), `finished` or
 `dropped`; left out when you haven't said (Check warns of `waiting` for a series that is `complete`).
 Each part may be left out (a series kept only by the id another catalog found for it has no `total` or
-`status` yet; _Stats_ lists those), but one that is there must be right.
+`status` yet; _Gaps_ on _Tidy up_ lists those), but one that is there must be right.
 `total` is the number of books released so far (a total over 1000 is taken for a typo: no missing books are listed
 for it, and Check warns); `ext` (the
 series' ids in [external catalogs](#external-catalogs), `{"audible.com": "B0…", "goodreads": "90001", "hardcover": "3101"}`) and `links`

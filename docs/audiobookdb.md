@@ -4,13 +4,14 @@ The catalog can find its books on [AudiobookDB](https://audiobookdb.org), compar
 there, take books and values from them, and put your books on your _Listened_ shelf there (AudiobookDB's Read
 shelf), through AudiobookDB's API.
 AudiobookDB's API doesn't answer web pages (it sends no CORS headers), so the page asks it through your own
-[server's catalog proxy](server.md): save your server on the _Import & export_ page first.
+[server's catalog proxy](server.md): save your server on the _Import & sync_ page first.
 
 ## Your API key
 
 Finding your books and reading AudiobookDB's catalog needs no account. Reading your shelves and putting books
-on them needs your API key: sign in on audiobookdb.org and make one under your account. On the _Import & export_
-page, the **AudiobookDB** panel has a field for it: paste the key and press **Save key**. It is kept in this
+on them needs your API key: sign in on audiobookdb.org and make one under your account. On the _Import & sync_
+page, **Add key** on the **AudiobookDB** card opens a field for it: paste the key and press **Save key** (its line then
+says _API key saved_; until your server is saved it says _Needs your server_). It is kept in this
 browser only, never put in a backup, and **Remove key** forgets it. Like the [Hardcover token](hardcover.md),
 only save it on a device that is yours.
 

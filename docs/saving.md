@@ -20,8 +20,8 @@ kept (the tab shows the other's changes from then on). When both tabs changed th
 edition, a series, a person), the tab that saves second saves nothing, names the entry and asks you to
 reload it and make the change again, rather than overwriting the other.
 
-Since the catalog is only in this browser, keep a backup: **Export** on the _Import & export_ page (its
-**Backups** panel comes first there) downloads one. The panel says when this browser last downloaded or
+Since the catalog is only in this browser, keep a backup: **Export backup** at the top of the _Import & sync_ page
+(or **Export** in its **Backups** panel) downloads one. The tile says how long ago the last one was, and the panel says when this browser last downloaded or
 restored a backup and how many changes were saved since, and the foot of the sidebar on every page (in the **More**
 sheet on a phone) says how old it is (_Backed up 12 days ago_, _No backup yet_) and links to the panel. It turns amber,
 with _Export a new one_, when changes were saved and the last backup is two weeks old, or 50 changes old (10 when there
@@ -40,11 +40,11 @@ A page reads only what it shows, so a large catalog opens as fast as a small one
   then 50 more with each press of **Show more**.
 - **Authors**, **Narrators**, **Publishers**: the list is read from the people's records alone (each keeps
   how many books and series they have); someone's page reads their books.
-- **Duplicates**: every book, since finding duplicates means comparing them all.
-- **Import & export**: only how many books there are, until you press Import, Check, Box sets, a Hardcover
-  button, Export, Restore or Merge; then the whole catalog, which the page keeps from then on.
+- **Tidy up**: every book, since finding duplicates, Check, Box sets and Gaps go through them all.
+- **Import & sync**: only how many books there are, until you press Import, a Hardcover or AudiobookDB
+  button, Export, Restore, Merge or Sync now; then the whole catalog, which the page keeps from then on.
 
-The Duplicates link's count takes every book too: it is kept with the catalog, and a page that changed
+The count of possible duplicates on the _Tidy up_ link takes every book too: it is kept with the catalog, and a page that changed
 the catalog counts again in the background after it saved.
 
 tied to the address the app is served from: `localhost:8000` and
@@ -70,7 +70,7 @@ the values the message names, and Restore it.
 
 ## Backups
 
-**Export** on _Import & export_ downloads a backup: the books, series, author, narrator and publisher info, the list of books
+**Export** on _Import & sync_ downloads a backup: the books, series, author, narrator and publisher info, the list of books
 imports skip and the "Not duplicates" marks, as one JSON file (its format is in [Data format](data-format.md#backups)). It is the only copy of your catalog
 outside the browser, so export now and then and keep the files somewhere safe.
 

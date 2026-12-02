@@ -4,7 +4,8 @@
 catalog made apart from this one (the same export imported on two devices) is restored too, under the
 backup's ids. When both
 sides have changed (books added, listened to or removed on the phone _and_ on the PC), merge instead: **Merge**
-on the _Import & export_ page previews the result first, and changes nothing until you confirm it.
+under _Backups_ on the _Import & sync_ page previews the result first, full screen, and changes nothing until you press
+**Merge** there (**Cancel** or Esc closes it).
 
 With sync set up on your server, **Sync now** does this for you, and better: it knows what the two
 had in common when they last synced ([Syncing devices](server.md#syncing-devices)).
@@ -28,4 +29,4 @@ Goodreads or Hardcover id (so each title of a box set finds its own book).
   marks here.
 
 A book renamed on one side that has no ASIN or Goodreads id, and no series number, can't be matched,
-so both names end up in the catalog; the _Duplicates_ page finds them for you to merge.
+so both names end up in the catalog; _Possible duplicates_ on _Tidy up_ finds them for you to merge.

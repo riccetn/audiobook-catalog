@@ -1324,9 +1324,7 @@ function excludedEditions(d: Draft): HTMLElement[] {
 			buildElement(
 				'p',
 				{class: 'hint'},
-				spell(
-					'You keep these out of imports: nothing of theirs is taken or offered. Import & export lists them.',
-				),
+				spell('You keep these out of imports: nothing of theirs is taken or offered. Tidy up lists them.'),
 			),
 			buildElement('ul', {}, ...rows),
 		),
@@ -2102,7 +2100,7 @@ async function askAboutBooks(part: {kind: 'series' | 'author'; name: string}): P
 				spell(
 					choices.some(c => !c.cantAsk)
 						? 'No catalog is ticked: tick one, and Ask again.'
-						: 'No catalog can be asked yet: save your server or a key on Import & export.',
+						: 'No catalog can be asked yet: save your server or a key on Import & sync.',
 				),
 			),
 		);

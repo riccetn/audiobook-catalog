@@ -24,10 +24,16 @@ src/                  the app's TypeScript, which make pages compiles into publi
                         them) with the fetched ones over them, the lists grouped by series, the series' pills
   edit.ts             the Edit page: a series and its books, an author's books, one book or a new one, edited in place,
                         with what the other catalogs have (edit-catalogs.ts, loaded when asked) and Fill in
-  import.ts           export file imports (Audible, Goodreads) and exports (Goodreads), catalogs' shelves (Hardcover, AudiobookDB), Check / Box sets, backups (Export / Restore / Merge)
-  sync.ts             Import & export's Sync between devices: the passphrase, and syncing with the copy on your server
-  duplicates.ts       find and merge books entered twice
-  stats.ts            how complete the catalog is: what lacks each value, and ids per external catalog (modules/catalog-stats.ts counts)
+  import.ts           Import & sync: the last backup, sync and your server on top; a card per catalog: export file
+                        imports (Audible, Goodreads) and exports (Goodreads), catalogs' shelves (Hardcover,
+                        AudiobookDB); backups (Export / Restore / Merge), your server, Set up another device
+  compare-sheet.ts    the full-screen comparison (Import & sync's, and Tidy up's Box sets): its steps, title, buttons
+  sync.ts             Import & sync's Sync between devices: the passphrase, and syncing with the copy on your server
+  tidy.ts             Tidy up: the summary of what to look at, then its sections:
+  tidy-duplicates.ts    find and merge books entered twice (tidy.html#merge=<id>,<id> from a book's Merge)
+  tidy-checks.ts        Check, Box sets and the exclusions list
+  tidy-gaps.ts          how complete the catalog is: what has each value, as bars, and ids per external catalog
+                        (modules/catalog-stats.ts counts)
   people.ts           People (people.html): the authors, narrators and publishers, a tab each, with their monograms
   credit.ts           one author's, narrator's or publisher's page: their monogram, bio, links, ids, the other kinds
                         they are, their books by series as covers, and the form behind Edit
@@ -102,7 +108,7 @@ layout: a page added to the nav is a line there, and a template in `pages/`. `do
 (System, Light or Dark, localStorage `audiobook-catalog-theme`, which a small script in the `<head>` puts on `<html
 data-theme>` before the page is first drawn), the More sheet (`showSheet`), the current link (`markNav`, which the
 Edit page calls) and Search's keys (`/` outside a field, Ctrl K or ⌘K), which load `search.js` with `import()`.
-`store.js` fills in the Duplicates badge and the backup's age. Pages cross-fade into each other (CSS view
+`store.js` fills in Tidy up's badge (the possible duplicates) and the backup's age. Pages cross-fade into each other (CSS view
 transitions), unless less motion is asked for.
 The build is strict, so a misspelled variable fails it. Nothing is rendered in the browser: Liquid never reaches
 `public/`.
@@ -121,18 +127,19 @@ them (a smoke test checks both):
 A rule in a later layer wins over one in an earlier layer whatever its selector, so a page's own rules (`pages`) change
 a component's without longer selectors, and the utilities (`[hidden]`, reduced motion) win over all.
 
-| Partial                                  | Layer      | What it holds                                                                          |
-| ---------------------------------------- | ---------- | -------------------------------------------------------------------------------------- |
-| `10-tokens.css`                          | tokens     | the colors, type, radii and shadows as custom properties                               |
-| `20-fonts.css`                           | tokens     | `@font-face` for Archivo and Inter                                                     |
-| `30-base.css`                            | base       | elements: the page's ground and type, links, headings, form controls, `<button>`       |
-| `35-layout.css`                          | layout     | the shell: sidebar, icon rail, tab bar and More sheet; the column, the page's heading  |
-| `40-components.css`                      | components | buttons, pills, chips, panels, notes, the search box and filters, fields, drawn covers |
-| `42-lists.css`                           | components | the cards of series, people and places, series headings, books' cards, the place tree  |
-| `45-icons.css`                           | components | `.icon` and `.i-<name>`                                                                |
-| `47-search.css`                          | components | Search's dialog                                                                        |
-| `50-book.css` ... `56-people-places.css` | pages      | a page's own: the book, a series, Edit, Import & export, Duplicates, Stats, people     |
-| `90-utilities.css`                       | utilities  | `[hidden]`, `.visuallyHidden`, less motion                                             |
+| Partial                            | Layer      | What it holds                                                                          |
+| ---------------------------------- | ---------- | -------------------------------------------------------------------------------------- |
+| `10-tokens.css`                    | tokens     | the colors, type, radii and shadows as custom properties                               |
+| `20-fonts.css`                     | tokens     | `@font-face` for Archivo and Inter                                                     |
+| `30-base.css`                      | base       | elements: the page's ground and type, links, headings, form controls, `<button>`       |
+| `35-layout.css`                    | layout     | the shell: sidebar, icon rail, tab bar and More sheet; the column, the page's heading  |
+| `40-components.css`                | components | buttons, pills, chips, panels, notes, the search box and filters, fields, drawn covers |
+| `42-lists.css`                     | components | the cards of series, people and places, series headings, books' cards, the place tree  |
+| `45-icons.css`                     | components | `.icon` and `.i-<name>`                                                                |
+| `47-search.css`                    | components | Search's dialog                                                                        |
+| `48-compare-sheet.css`             | components | the full-screen comparison, and the ticks and groups of a comparison                   |
+| `50-book.css` ... `58-library.css` | pages      | a page's own: the book, a series, Edit, Import & sync, Tidy up, people, Home, Library  |
+| `90-utilities.css`                 | utilities  | `[hidden]`, `.visuallyHidden`, less motion                                             |
 
 Colors come only from the tokens, each written `light-dark(<light>, <dark>)`, so the dark theme is the same rules: it
 follows the system's setting (`color-scheme: light dark`), and `<html data-theme="light">` or `"dark"` picks one. The
@@ -181,14 +188,16 @@ and whether it is asked through the catalog proxy (`VIA_PROXY`); `connections.ts
 
 - its ids and addresses go in `ExternalCatalog` (`external-catalog.ts`), with what its ids can do (below), and a
   proxied API's route in `server/proxy.ts`;
-- its panel on Import & export is written by `make pages` from the classes themselves (`CatalogConnectors.panels()`,
-  which `build.mjs` hands `templates/pages/import.liquid`): an importer's `SITES`, `PANEL_TITLE` and `PANEL_NOTE`, an
-  exporter's `PANEL_TITLE` and `PANEL_NOTE`, a shelf sync's `PANEL_NOTE`, its client's `KEY_NAME` and `KEY_WORD`. The
-  panel's ids start with the class's `CATALOG` (`<catalog>ImportBtn`, `<catalog>ExportBtn`, `<catalog>CompareBtn`),
-  which is how `import.ts` finds them. No template names a catalog.
+- its card on Import & sync is written by `make pages` from the classes themselves (`CatalogConnectors.panels()`,
+  which `build.mjs` hands `templates/pages/import.liquid`): an importer's `SITES`, `VIA`, `PANEL_TITLE` and
+  `PANEL_NOTE`, an exporter's `FORMAT`, `PANEL_TITLE` and `PANEL_NOTE`, a shelf sync's `PANEL_NOTE`, its client's
+  `KEY_NAME` and `KEY_WORD` (the notes go behind the card's _How this works_; its one line, `summary`, is worked out
+  from what it has). The card's ids start with the class's `CATALOG` (`<catalog>ImportBtn`, `<catalog>ExportBtn`,
+  `<catalog>CompareBtn`, `<catalog>Key`, `<catalog>State`), which is how `import.ts` finds them; its mark is
+  `catalogIcon` of its `CATALOG`. No template names a catalog.
 - a catalog without shelves of yours can still compare a series: `AudibleSync` plans nothing (`plan` is null), its
   client has no `KEY_STORAGE` (so `CatalogConnectors.CLIENTS` leaves it out), `PARTS` says it compares only
-  series, and `EVERY_BOOK` is false, so its panel on Import & export has no Compare row.
+  series, and `EVERY_BOOK` is false, so its card on Import & sync has no Compare shelves.
 - a shelf sync listed in `SYNCS` is also asked by the Edit series page for each kind in its `PARTS`
   (`edit-catalogs.ts`, `BookReview`), with nothing more to write.
 

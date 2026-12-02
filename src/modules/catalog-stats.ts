@@ -1,6 +1,6 @@
 // How complete the catalog is: for books, editions, series and people, how many lack each value worth having
 // (an external id, a length, a release date, a bio, ...), and how many have an id in each external catalog.
-// It only reads the catalog; the Stats page (stats.ts) draws what it gives.
+// It only reads the catalog; Tidy up's Gaps (tidy-gaps.ts) draws what it gives.
 import {Catalog} from './catalog.js';
 import {Contributor} from './contributor.js';
 import {ExternalCatalog} from './external-catalog.js';
@@ -16,7 +16,7 @@ export type StatKind = 'books' | 'editions' | NamedKind;
  * or person's id) and what the page shows it as.
  */
 export type StatEntry = {id: string; name: string};
-/** one value, and the entries without it */
+/** one value (`label` says what has it: "With genres"), and the entries without it */
 export type StatRow = {key: string; label: string; missing: StatEntry[]};
 export type StatSection = {kind: StatKind; label: string; total: number; rows: StatRow[]};
 /** how many of each kind have an id in a catalog */
@@ -99,7 +99,7 @@ export class CatalogStats {
 	 */
 	sections(): StatSection[] {
 		/**
-		 * @param checks key, label and whether it has the value
+		 * @param checks key, label (what has the value: "With genres") and whether it has the value
 		 */
 		const section = <T>(
 			kind: StatKind,
@@ -117,40 +117,40 @@ export class CatalogStats {
 		});
 		const external: [string, string, (x: Counted<any>) => boolean] = [
 			'external',
-			'No external catalog id',
+			'With an external catalog id',
 			x => hasAny(x.external),
 		];
 		return [
 			section('books', this.books, [
 				external,
-				['editions', 'No editions', x => x.value.editions.length > 0],
-				['genres', 'No genres', x => x.value.genres.length > 0],
-				['places', 'No place', x => x.value.places.length > 0],
+				['editions', 'With editions', x => x.value.editions.length > 0],
+				['genres', 'With genres', x => x.value.genres.length > 0],
+				['places', 'With a place', x => x.value.places.length > 0],
 				// a book without a date listened has an unknown date, not none: you may well have listened to it (but
 				// not one you are listening to for the first time)
-				['read', 'Date listened unknown', x => x.value.read.length > 0 || !!x.value.reading],
+				['read', 'With a date listened', x => x.value.read.length > 0 || !!x.value.reading],
 			]),
 			section('editions', this.editions, [
 				external,
 				...ExternalCatalog.SITE_FAMILIES.map((family): [string, string, (x: Counted<any>) => boolean] => [
 					family.key,
-					`No ${family.idName}`,
+					`With ${/^[AEIOU]/.test(family.idName) ? 'an' : 'a'} ${family.idName}`,
 					x => Boolean(x.value.ids(family.key).length),
 				]),
-				['isbn', 'No ISBN', x => Boolean(x.value.isbn)],
-				['narrators', 'No narrators', x => x.value.narrators.length > 0],
-				['publisher', 'No publisher', x => x.value.publishers.length > 0],
-				['released', 'No release date', x => Boolean(x.value.released)],
-				['minutes', 'No length', x => x.value.minutes !== undefined],
-				['description', 'No description', x => Boolean(x.value.description)],
+				['isbn', 'With an ISBN', x => Boolean(x.value.isbn)],
+				['narrators', 'With narrators', x => x.value.narrators.length > 0],
+				['publisher', 'With a publisher', x => x.value.publishers.length > 0],
+				['released', 'With a release date', x => Boolean(x.value.released)],
+				['minutes', 'With a length', x => x.value.minutes !== undefined],
+				['description', 'With a description', x => Boolean(x.value.description)],
 			]),
 			section('series', this.named('series'), [
 				external,
-				['total', 'No number of books', x => x.value?.total !== undefined],
-				['status', 'No status (ongoing or complete)', x => x.value?.status !== undefined],
+				['total', 'With a number of books', x => x.value?.total !== undefined],
+				['status', 'With a status (ongoing or complete)', x => x.value?.status !== undefined],
 			]),
 			...Contributor.KINDS.map(kind =>
-				section(kind, this.named(kind), [external, ['bio', 'No bio', x => Boolean(x.value?.bio)]]),
+				section(kind, this.named(kind), [external, ['bio', 'With a bio', x => Boolean(x.value?.bio)]]),
 			),
 			section('places', this.named('places'), [external]),
 		];

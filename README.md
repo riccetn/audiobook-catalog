@@ -2,7 +2,7 @@
 
 A personal audiobook library, merged from Audible, Goodreads and Hardcover exports, grouped by series
 and searchable by title, author, series and genre. The app is plain pages (the series and books, the people and
-places, _Import & export_, _Duplicates_ and _Stats_) with a script each and one stylesheet, served from `public/` with its
+places, _Tidy up_ and _Import & sync_) with a script each and one stylesheet, served from `public/` with its
 fonts and icons. Everything runs in the browser,
 and the catalog is kept in the browser's IndexedDB. The app needs no server (an optional one of your own, `server/`, asks the
 catalogs that don't answer web pages and syncs your devices). The build (`make pages`) compiles the TypeScript in `src/`
@@ -31,7 +31,7 @@ On Windows without make, `.\make.ps1 test` (or `check`, `pages`, `typecheck`, `l
 
 ## Start your own catalog
 
-The first time the app opens in a browser, the catalog is empty. Fill it from _Import & export_:
+The first time the app opens in a browser, the catalog is empty. Fill it from _Import & sync_:
 import an [Audible](docs/audible.md), [Goodreads](docs/goodreads.md), [Hardcover](docs/hardcover.md) or
 [AudiobookDB](docs/audiobookdb.md) library, restore a backup, or add books by hand with **+ Add a book**, whose form can fill itself in from a book's
 page on Open Library, Wikidata or Hardcover, or its ISBN.
@@ -55,8 +55,12 @@ page on Open Library, Wikidata or Hardcover, or its ISBN.
   [Narrators and publishers](docs/narrators-publishers.md)).
 - _Places_ keeps where each story takes place: worlds (Earth, or invented ones with their authors and rights
   holders) and the places within them, so a book set in a city is set in its country and world too ([Places](docs/places.md)).
-- _Import & export_ imports CSVs, runs Hardcover and AudiobookDB, checks the catalog, makes backups and merges them; _Duplicates_
-  merges books entered twice; _Stats_ shows how complete the catalog is (what lacks an external id, a length, a release date, ...).
+- _Tidy up_ keeps the catalog in order on one page: the books entered twice to merge, box sets to keep as their titles,
+  what **Check** finds, the list of what imports skip, and _Gaps_, how complete the catalog is (what lacks an external
+  id, a length, a release date, ...); the nav's badge counts the possible duplicates.
+- _Import & sync_ says at its top how old your last backup is, when you last synced and whether your server answers;
+  under it a card per catalog imports its CSV or compares your shelves there (each comparison opens full screen, to
+  tick what to take), then backups (Export, Restore, Merge), your server, syncing devices and setting up another one.
 - Every edit is saved in the browser as you make it. Each browser (and each phone) keeps its own
   catalog, so **Export** a backup now and then: it is the only copy outside the browser.
 - The pages speak British English ("catalogue") when your browser's first English language is a British

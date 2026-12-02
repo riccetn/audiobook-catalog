@@ -6058,7 +6058,7 @@ test('CatalogLookup finds a book on Open Library and Wikidata, without an accoun
 	// a title is searched on those two, and the others that can't be asked are named
 	await assert.rejects(
 		lookup.find('just a title'),
-		/^Error: no catalog has a book titled just a title \(to ask Audible, AudiobookDB and Hardcover too, save your server and save your Hardcover API token on the Import & export page\)$/,
+		/^Error: no catalog has a book titled just a title \(to ask Audible, AudiobookDB and Hardcover too, save your server and save your Hardcover API token on the Import & sync page\)$/,
 	);
 	await assert.rejects(lookup.find('ab'), /paste the address of a book or edition .* or type its title$/);
 	await assert.rejects(
@@ -6143,7 +6143,7 @@ test('CatalogLookup asks Audible and AudiobookDB through the catalog proxy', asy
 	// what neither has, and a proxy that can't be reached (said, rather than failing the lookup)
 	await assert.rejects(
 		lookup.find('B0NOTHERE1'),
-		/no catalog has a book with ASIN B0NOTHERE1 \(to ask Hardcover too, save your Hardcover API token on the Import & export page\)$/,
+		/no catalog has a book with ASIN B0NOTHERE1 \(to ask Hardcover too, save your Hardcover API token on the Import & sync page\)$/,
 	);
 	await assert.rejects(
 		lookup.find('audiobookdb.org/releases/RlsNothere01'),
@@ -6154,7 +6154,7 @@ test('CatalogLookup asks Audible and AudiobookDB through the catalog proxy', asy
 	});
 	await assert.rejects(
 		down.find('B0LANTERN2'),
-		/\(Audible couldn't be asked: this browser could not reach your server \(offline, or check it on the Import & export page\); AudiobookDB couldn't be asked/,
+		/\(Audible couldn't be asked: this browser could not reach your server \(offline, or check it on the Import & sync page\); AudiobookDB couldn't be asked/,
 	);
 	const refused = new CatalogLookup(fakeCatalogs().fetch, [], async () => ({
 		ok: false,
@@ -6171,7 +6171,7 @@ test('CatalogLookup asks Audible and AudiobookDB through the catalog proxy', asy
 	);
 	await assert.rejects(
 		new CatalogLookup(fakeCatalogs().fetch, []).find('B0LANTERN2'),
-		/save your Hardcover API token on the Import & export page first, or save your server there to ask Audible and AudiobookDB$/,
+		/save your Hardcover API token on the Import & sync page first, or save your server there to ask Audible and AudiobookDB$/,
 	);
 	assert.ok(AudibleSource.isSite('audible.de') && !AudibleSource.isSite('amazon.de'));
 	assert.equal(AudiobookdbSource.minutes({duration: '26:05:31'}), 1566);
@@ -6220,7 +6220,7 @@ test('CatalogLookup asks Hardcover, with a token, for its books and for the ASIN
 	);
 	await assert.rejects(
 		lookup.find('B0NOTHERE1'),
-		/no catalog has a book with ASIN B0NOTHERE1 \(to ask Audible and AudiobookDB too, save your server on the Import & export page\)$/,
+		/no catalog has a book with ASIN B0NOTHERE1 \(to ask Audible and AudiobookDB too, save your server on the Import & sync page\)$/,
 	);
 	// Open Library's edition, and Hardcover's for what it lacks (by its ISBN, which Hardcover doesn't have here)
 	const keeper = await lookup.find('OL901M');
@@ -6406,7 +6406,7 @@ test('CatalogLookup searches a typed title on each catalog that can be searched,
 	assert.deepEqual(despite.sources, ['Open Library']);
 	await assert.rejects(
 		down.find('The Salt Harbor'),
-		/^Error: no catalog has a book titled The Salt Harbor \(Audible couldn't be asked: this browser could not reach your server .*; AudiobookDB couldn't be asked: .*\) \(to ask Hardcover too, save your Hardcover API token on the Import & export page\)$/,
+		/^Error: no catalog has a book titled The Salt Harbor \(Audible couldn't be asked: this browser could not reach your server .*; AudiobookDB couldn't be asked: .*\) \(to ask Hardcover too, save your Hardcover API token on the Import & sync page\)$/,
 	);
 	// Hardcover, with the token: its search's books, told apart by their authors (79 was merged into 77)
 	const hc = fakeHardcover(hardcoverState());
@@ -6458,11 +6458,11 @@ test('CatalogLookup asks a source written against BookSource alone: its own ids,
 	const unkeyed = new CatalogLookup(fakeCatalogs().fetch, [], null, [ShelfmarkSource, OpenLibrarySource]);
 	await assert.rejects(
 		unkeyed.find('sm7'),
-		/to look it up on Shelfmark, save your Shelfmark API key on the Import & export page first/,
+		/to look it up on Shelfmark, save your Shelfmark API key on the Import & sync page first/,
 	);
 	const noted = await unkeyed.find('OL901M');
 	assert.deepEqual(noted.notes.map(en), [
-		'to fill in narrators and length from Shelfmark too, save your Shelfmark API key on the Import & export page',
+		'to fill in narrators and length from Shelfmark too, save your Shelfmark API key on the Import & sync page',
 	]);
 });
 
@@ -7599,7 +7599,7 @@ test('a catalog says what its ids can do, so nothing else names it', () => {
 	assert.equal(ExternalCatalog.byLabel('open library edition')!.key, 'openlibrary');
 });
 
-test('Import & export gets a panel per catalog from the classes listed in CatalogConnectors', () => {
+test('Import & sync gets a card per catalog from the classes listed in CatalogConnectors', () => {
 	const panels = CatalogConnectors.panels();
 	assert.deepEqual(
 		panels.map(p => p.catalog),
@@ -7614,6 +7614,16 @@ test('Import & export gets a panel per catalog from the classes listed in Catalo
 	assert.deepEqual([hardcover.via, hardcover.key], ['Online', {name: 'API token', word: 'token'}]);
 	assert.deepEqual([audiobookdb.via, audiobookdb.key], ['Through the proxy', {name: 'API key', word: 'key'}]);
 	assert.ok(hardcover.compare!.note && audiobookdb.compare!.note && !hardcover.importer);
+	// each card's one line on what it does, by what it has
+	assert.deepEqual(
+		panels.map(p => p.summary),
+		[
+			'Your library export, as a CSV file',
+			'Your library export in, a CSV for its import out',
+			'Your shelves there, beside this catalog',
+			'Your shelves there, beside this catalog',
+		],
+	);
 });
 
 // ------------------------------------------------------------------ series and people looked up in other catalogs
@@ -7658,9 +7668,9 @@ test('EntryLookup finds an author by name on Open Library and Wikidata, without 
 	});
 	// the catalogs that need something saved are named, not asked
 	assert.deepEqual(found.notes.map(en), [
-		'to ask Audible too, save your server on the Import & export page',
-		'to ask AudiobookDB too, save your server on the Import & export page',
-		'to ask Hardcover too, save your Hardcover API token on the Import & export page',
+		'to ask Audible too, save your server on the Import & sync page',
+		'to ask AudiobookDB too, save your server on the Import & sync page',
+		'to ask Hardcover too, save your Hardcover API token on the Import & sync page',
 	]);
 	// found by name alone, they may be someone else: everything is offered, nothing is ticked
 	const offers = EntryLookup.offers(noInfo(), found.answers);
@@ -7869,14 +7879,14 @@ test('EntryLookup asks a source written against BookSource alone, notes the one 
 	assert.deepEqual(answered(byName), [['Ledger', 'Q1', 'name']]);
 	assert.deepEqual(byName.answers[0].info, {external: {wikidata: 'Q1'}, links: [], status: 'ongoing'});
 	assert.deepEqual(byName.notes.map(en), [
-		'to ask Keyed too, save your server on the Import & export page',
+		'to ask Keyed too, save your server on the Import & sync page',
 		"Down couldn't be asked: out to lunch",
 	]);
 	const byId = await lookup.find('series', 'Gull Isle', {external: {wikidata: 'Q1'}, links: []});
 	assert.deepEqual(byId.answers[0].info, {external: {wikidata: 'Q1'}, links: [], total: 4});
 	await assert.rejects(
 		lookup.find('author', 'Ann Vale', noInfo()),
-		/no catalog can be asked yet: to ask Keyed too, save your server on the Import & export page$/,
+		/no catalog can be asked yet: to ask Keyed too, save your server on the Import & sync page$/,
 	);
 	await assert.rejects(lookup.find('narrator', 'Hollis Marr', noInfo()), /no catalog can be asked about this/);
 	// the catalogs listed say which kinds they know

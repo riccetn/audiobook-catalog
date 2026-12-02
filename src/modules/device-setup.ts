@@ -1,5 +1,5 @@
 // What makes a browser yours beside the catalog: your server, the sync passphrase and your keys for the catalogs,
-// which are kept in each browser only (never in a backup). Import & export's Set up another device hands them to
+// which are kept in each browser only (never in a backup). Import & sync's Set up another device hands them to
 // another device in one link, shown as a QR code; the phone's camera opens it, and the page asks before saving them.
 // They travel after the # (`import.html#setup=…`), which a browser never sends to any server, as base64url JSON, so
 // the link is plain ASCII and as short as a QR code can hold it.
@@ -18,7 +18,7 @@ export class DeviceSetup {
 	static HASH_KEY = 'setup';
 
 	/**
-	 * The link that hands `settings` to another device: `page` (the Import & export page's address) with them after the #.
+	 * The link that hands `settings` to another device: `page` (the Import & sync page's address) with them after the #.
 	 */
 	static link(page: string, settings: DeviceSettings): string {
 		return `${page.replace(/#.*$/, '')}#${DeviceSetup.HASH_KEY}=${DeviceSetup.encode(settings)}`;

@@ -11,7 +11,7 @@ import {Series} from './series.js';
 import {ExternalCatalog} from './external-catalog.js';
 
 /**
- * A mark of the duplicates page: two books that are "Not duplicates", a book whose editions are to be kept
+ * A mark of Tidy up's possible duplicates: two books that are "Not duplicates", a book whose editions are to be kept
  * separate ("Keep separate") with the editions it had when they were marked, or a mark as its text (from a
  * backup, or one whose books are not known), under `id` (pairMark(), keepMark(), textMark() make them).
  */

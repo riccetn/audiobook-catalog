@@ -726,7 +726,7 @@ export function showEmptyCatalog() {
 				'No books yet. {add}, import your library from another catalog on {import}, or restore a backup there.',
 				{
 					add: buildElement('a', {href: 'edit.html#add'}, spell('Add one')),
-					import: buildElement('a', {href: 'import.html'}, spell('Import & export')),
+					import: buildElement('a', {href: 'import.html'}, spell('Import & sync')),
 				},
 			),
 		),

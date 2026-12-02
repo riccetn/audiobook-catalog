@@ -83,7 +83,7 @@ export class AudiobookdbClient extends CatalogClient {
 				throw new Error(
 					keyed && this.key
 						? 'AudiobookDB refused your API key (make a new one on audiobookdb.org, under your account)'
-						: 'AudiobookDB needs your API key for that: save it on the Import & export page',
+						: 'AudiobookDB needs your API key for that: save it on the Import & sync page',
 				);
 			if (res.status === 403)
 				throw new PhraseError(

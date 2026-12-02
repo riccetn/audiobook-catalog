@@ -2,7 +2,7 @@
 
 ## Import from Goodreads
 
-**Import CSV** in the **Goodreads** panel of the _Import & export_ page takes Goodreads' library
+**Import CSV** on the **Goodreads** card of the _Import & sync_ page takes Goodreads' library
 export; it works like [the Audible import](audible.md#add-new-audible-purchases), showing the export's books beside
 yours to pick what to take ([the comparison](imports.md#the-comparison)). Goodreads has no "audiobook" flag, so books are picked by edition (Audible Audio, Audiobook, Audio CD,
 MP3...) and the _read_ shelf. The edition's narrator comes from the "Additional Authors" column, which is a guess
@@ -15,7 +15,7 @@ become the title `The First Adventure` in series `Fantasy Adventures`, number `1
 
 ## Export to Goodreads
 
-**Download CSV** in the **Goodreads** panel of the _Import & export_ page downloads the catalog as a Goodreads library export,
+**Download CSV** on the **Goodreads** card of the _Import & sync_ page downloads the catalog as a Goodreads library export,
 the format Goodreads' [import page](https://www.goodreads.com/review/import) takes. Every book goes on the
 _read_ shelf, also those with no date listened (a missing date means unknown, not that you never listened to it), but for a book you are
 listening to for the first time (no date listened yet), which goes on _currently-reading_; with the series in

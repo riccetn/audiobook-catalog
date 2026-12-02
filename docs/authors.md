@@ -55,7 +55,7 @@ by the name alone is listed with what tells them apart (their best known book, a
 it may be someone else of that name. Of several bios, tick the one you want. Nothing is changed by asking: **Add
 the ticked** puts those values in the form's empty fields (a field you filled in is never replaced), where you
 can still edit them, and nothing is kept until you press **Save author**. A catalog that can't be asked is named,
-with what to save on Import & export to ask it. Nothing is sent to any catalog but the questions.
+with what to save on Import & sync to ask it. Nothing is sent to any catalog but the questions.
 
 An author is an entry of their own, under the name exactly as the books write it: they stay in the catalog,
 and on _People_ ("No books yet"), when no book names them any more, until you remove them. The _Edit_ page

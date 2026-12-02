@@ -62,7 +62,7 @@ export class EntryLookup {
 		const usable = sources.filter(s => s.available);
 		const unasked = sources.filter(s => !s.available);
 		const notes: Phrase[] = unasked.map(s =>
-			Text.phrase('to ask {catalog} too, {needs} on the Import & export page', {
+			Text.phrase('to ask {catalog} too, {needs} on the Import & sync page', {
 				catalog: s.label,
 				needs: s.needsText || '',
 			}),

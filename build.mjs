@@ -25,8 +25,8 @@ const fonts = path.join(root, 'fonts');
 /**
  * The app's nav, the one list layout.liquid draws the sidebar, the icon rail, the phone's tab bar and its More sheet
  * from: groups of pages (the first unnamed, what you browse; then what you manage), each link with its icon
- * (public/icons/ui/<icon>.svg, drawn as .icon.i-<icon>) and, on Duplicates, the id of its count's badge. A page in
- * the nav is a line here, and its template in templates/pages/.
+ * (public/icons/ui/<icon>.svg, drawn as .icon.i-<icon>) and, on Tidy up, the id of its badge, the count of possible
+ * duplicates. A page in the nav is a line here, and its template in templates/pages/.
  */
 export const NAV = [
 	{
@@ -41,9 +41,8 @@ export const NAV = [
 	{
 		label: 'Manage',
 		links: [
-			{href: 'import.html', label: 'Import & export', icon: 'sync'},
-			{href: 'duplicates.html', label: 'Duplicates', icon: 'tidy', badge: 'dupCount'},
-			{href: 'stats.html', label: 'Stats', icon: 'insights'},
+			{href: 'tidy.html', label: 'Tidy up', icon: 'tidy', badge: 'dupCount'},
+			{href: 'import.html', label: 'Import & sync', icon: 'sync'},
 		],
 	},
 ];
@@ -121,7 +120,7 @@ async function build() {
 	const engine = new Liquid({root: templates, extname: '.liquid', strictVariables: true, strictFilters: true});
 
 	// What the pages say of the external catalogs comes from the catalogs' own classes, as just compiled, so no
-	// template names one: Import & export's panels, and the catalogs the Edit page's Fill in reads addresses of
+	// template names one: Import & sync's catalog cards, and the catalogs the Edit page's Fill in reads addresses of
 	// and searches by title.
 	const {CatalogConnectors} = await import(pathToFileURL(path.join(site, 'modules', 'catalog-connectors.js')).href);
 	const listed = names => [...new Set(names)].join(', ').replace(/, ([^,]*)$/, ' or $1');
@@ -144,7 +143,7 @@ async function build() {
 		fs.writeFileSync(path.join(site, page), html);
 	}
 
-	// The QR code library (Import & export's Set up another device), copied from node_modules as npm installed it, as
+	// The QR code library (Import & sync's Set up another device), copied from node_modules as npm installed it, as
 	// the browser loads it as it is. TypeScript knows it by src/vendor/qrcode.d.mts, from the package's own types.
 	const VENDOR = [['qrcode-generator/dist/qrcode.mjs', 'qrcode.mjs']];
 	fs.mkdirSync(path.join(site, 'vendor'), {recursive: true});

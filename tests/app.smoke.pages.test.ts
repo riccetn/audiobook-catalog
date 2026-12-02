@@ -62,6 +62,9 @@ const IMPORT_PAGE_ONLY = [
 	'modules/catalog-sync.js',
 	'sync.js',
 ];
+// what Tidy up needs of it too: Box sets keeps box sets as their titles as an import would (Merger), and lists the
+// books it adds as a comparison does
+const TIDY_TOO = ['modules/merger.js', 'modules/comparison.js'];
 for (const page of ALL_PAGES) {
 	const html = read(page);
 	assert.equal(entryOf(page).length, 1, `${page} loads one module`);
@@ -74,11 +77,15 @@ for (const page of ALL_PAGES) {
 	assert.ok(html.indexOf('<script>') < html.indexOf('</head>'), page);
 	for (const shared of ['store.js', 'modules/catalog.js'])
 		assert.ok(modulesOf(entryOf(page)[0]).includes(shared), `${page} imports ${shared}`);
-	// what only Import & export needs (the catalogs' connectors, backups, imports and comparisons) no other page
-	// loads; the Edit page loads the lookup of other catalogs with import() when Fill in is used
+	// what only Import & sync needs (the catalogs' connectors, backups, imports and comparisons) no other page
+	// loads, but Tidy up's Box sets; the Edit page loads the lookup of other catalogs with import() when Fill in is used
 	if (page !== 'import.html')
 		for (const only of IMPORT_PAGE_ONLY)
-			assert.ok(!modulesOf(entryOf(page)[0]).includes(only), `${page} doesn't load ${only}`);
+			assert.equal(
+				modulesOf(entryOf(page)[0]).includes(only),
+				page === 'tidy.html' && TIDY_TOO.includes(only),
+				`${page} doesn't load ${only}`,
+			);
 	assert.ok(html.includes('<link rel="stylesheet" href="styles.css">'), page);
 	for (const other of PAGES) assert.ok(html.includes(`href="${other}"`), `${page} links to ${other}`);
 	assert.doesNotMatch(html, /Catalog<\/a>/, `${page}: Series and Books in the nav instead`);
@@ -208,8 +215,8 @@ test('the sidebar lists the pages in their groups, each with its icon, and marks
 		// aria-current only on that page itself, not on a book's page under Books
 		assert.equal(current[0].getAttribute('aria-current'), PAGES.includes(page) ? 'page' : null, page);
 		assert.equal(nav.querySelectorAll('[aria-current]').length, PAGES.includes(page) ? 1 : 0);
-		// the Duplicates link's count is a badge, empty until it is counted
-		assert.equal(nav.querySelector('a[href="duplicates.html"]')!.querySelector('.badge')!.id, 'dupCount');
+		// Tidy up's count of possible duplicates is a badge, empty until it is counted
+		assert.equal(nav.querySelector('a[href="tidy.html"]')!.querySelector('.badge')!.id, 'dupCount');
 
 		// a phone's tab bar: Home, Library, Search, People, then More, which stands for every other page
 		const bar = body.querySelector('nav.tabBar')!;
@@ -240,7 +247,7 @@ test('on a phone, More opens the sidebar as a sheet over the page, and Esc, the 
 	const {els, run, fire} = await boot({page: 'import.html'});
 	const more = els.moreBtn;
 	assert.equal(more.getAttribute('aria-controls'), 'side');
-	assert.ok(more.classList.contains('current'), 'Import & export has no tab: More stands for it');
+	assert.ok(more.classList.contains('current'), 'Import & sync has no tab: More stands for it');
 	assert.equal(more.getAttribute('aria-expanded'), 'false');
 	assert.ok(els.sheetShade.hasAttribute('hidden'));
 	let focused = '';
@@ -302,7 +309,7 @@ test("the theme switch shows the app in the system's theme, light or dark, kept 
 	assert.deepEqual(metas(), ['#0f0f11', '#0f0f11']);
 
 	// the next page opens in it: the <head>'s script sets it before anything is drawn, and dom.ts presses its button
-	const next = await boot({page: 'stats.html', storage});
+	const next = await boot({page: 'tidy.html', storage});
 	assert.equal(next.ctx.document.documentElement.getAttribute('data-theme'), 'dark');
 	assert.deepEqual(
 		next
@@ -310,7 +317,7 @@ test("the theme switch shows the app in the system's theme, light or dark, kept 
 			.map((b: any) => b.dataset.pick),
 		['dark'],
 	);
-	const head = parseBody(read('stats.html'), 'head');
+	const head = parseBody(read('tidy.html'), 'head');
 	const script = head.querySelector('script')!.textContent;
 	const page = (theme: string | null) => {
 		const html = new FakeElement('html');
@@ -690,7 +697,7 @@ test("the Filters button (a phone's) opens the filters and counts those on; a bo
 });
 test('text from the catalog is shown as text, never read as HTML', async () => {
 	const odd = '<img src=x onerror=alert(1)> & "Co"';
-	// twice, so the duplicates page shows it too
+	// twice, so Tidy up's duplicates show it too, and its Gaps list both
 	// listened to and listening now, in a series you are listening to that lacks a book, so Home shows it all
 	const mine = JSON.stringify([
 		{t: odd, a: [odd], s: odd, sn: '1', g: [odd], cr: {since: '2026-01-02'}, e: [{desc: odd, n: [odd]}]},
@@ -709,7 +716,8 @@ test('text from the catalog is shown as text, never read as HTML', async () => {
 		['book.html', 'results', '#book=' + encodeURIComponent(odd)],
 		['author.html', 'creditBody', '#a=' + encodeURIComponent(odd)],
 		['author.html', 'personHead', '#a=' + encodeURIComponent(odd)],
-		['duplicates.html', 'dupBody', ''],
+		['tidy.html', 'dupBody', ''],
+		['tidy.html', 'statsBody', ''],
 	];
 	for (const [page, id, hash] of pages) {
 		const {els} = await boot({page, files, hash});
@@ -848,12 +856,14 @@ test('addresses of Home from when it was the list of series, and before that a s
 	assert.match(empty.els.results.innerHTML, /No books yet\. <a href="edit\.html#add">Add one<\/a>/);
 	assert.equal(empty.els.seriesEdit.hidden, true);
 });
-test('the pages that moved send their addresses on: the books to the Library, the lists of people to People', async () => {
+test('the pages that moved send their addresses on: the books to the Library, the lists of people to People, Duplicates and Stats to Tidy up', async () => {
 	const LINKED: Record<string, string> = {
 		'books.html': 'library.html#view=books',
 		'authors.html': 'people.html#authors',
 		'narrators.html': 'people.html#narrators',
 		'publishers.html': 'people.html#publishers',
+		'duplicates.html': 'tidy.html#duplicates',
+		'stats.html': 'tidy.html#gaps',
 	};
 	for (const [page, hash, to] of [
 		['books.html', '', 'library.html#view=books'],
@@ -875,6 +885,12 @@ test('the pages that moved send their addresses on: the books to the Library, th
 		['narrators.html', '#n=Tobias+Frane', 'narrator.html#n=Tobias+Frane'],
 		['publishers.html', '#p=Gullwing+Audio', 'publisher.html#p=Gullwing+Audio'],
 		['authors.html', '#a=', 'people.html#authors'],
+		// Duplicates and Stats are sections of Tidy up, and a pair to merge (a book's Merge, from before) is kept
+		['duplicates.html', '', 'tidy.html#duplicates'],
+		['duplicates.html', '#merge=id-4,id-9', 'tidy.html#merge=id-4,id-9'],
+		['duplicates.html', '#q=x', 'tidy.html#duplicates'],
+		['stats.html', '', 'tidy.html#gaps'],
+		['stats.html', '#books', 'tidy.html#gaps'],
 	]) {
 		const {ctx, els} = await boot({page, hash, files: null});
 		assert.equal(ctx.location.replaced, to, page + hash);
@@ -1769,7 +1785,7 @@ test('with a catalog proxy saved, a new book is filled in from Audible and Audio
 	await without.ctx.fillFromCatalog();
 	assert.match(
 		without.els.bookFormError.textContent,
-		/AudiobookDB can't be read from a web page; to ask it through a server of your own, save your server on the Import & export page first\.$/,
+		/AudiobookDB can't be read from a web page; to ask it through a server of your own, save your server on the Import & sync page first\.$/,
 	);
 });
 test('a new book is filled in from another catalog: only its empty fields, and the edition', async () => {

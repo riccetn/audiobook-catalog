@@ -361,7 +361,6 @@
 	/* A panel: a quiet surface with room inside, no border. The fields in it stand out on the card ground. */
 	.panel,
 	.creditForm,
-	.importPreview,
 	.editPanel {
 		margin: 0 0 16px;
 		padding: 20px 22px;
@@ -371,7 +370,6 @@
 	}
 	.panel h2,
 	.creditForm h3,
-	.importPreview h3,
 	.editPanel h2 {
 		margin: 0 0 8px;
 		font-size: 18px;
@@ -384,14 +382,93 @@
 	@media (max-width: 600px) {
 		.panel,
 		.creditForm,
-		.importPreview,
 		.editPanel {
 			padding: 16px;
 			border-radius: var(--radius-md);
 		}
 	}
 
-	/* ---------------------------------------------------------------- notes and messages */
+	/* ---------------------------------------------------------------- headings, notes and messages */
+	/* a heading of a part of a page (Import & sync's Catalogs, Tidy up's sections) */
+	.pageSection {
+		margin: 36px 0 6px;
+		font-size: 24px;
+		font-weight: 800;
+		font-stretch: 86%;
+		letter-spacing: -0.02em;
+		line-height: 1.1;
+	}
+	/* the one line on what a part of a page does, under its heading */
+	.lede {
+		margin: 0;
+		color: var(--ink-2);
+		font-size: var(--text-ui);
+		max-width: 72ch;
+	}
+	.lede:empty {
+		display: none;
+	}
+	/* a line on how something stands (a key saved, the last sync), under what it is about */
+	.state {
+		margin: 8px 0 0;
+		color: var(--ink);
+		font-size: var(--text-meta);
+		font-weight: 500;
+		overflow-wrap: anywhere;
+	}
+	.state:empty {
+		display: none;
+	}
+	/* "How this works": a long note behind one line, opened when wanted */
+	details.more {
+		display: block;
+		margin: 8px 0 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		line-height: 1.55;
+	}
+	details.more > summary {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		min-height: 24px;
+		border-radius: var(--radius-sm);
+		color: var(--ink-2);
+		font-weight: 600;
+		list-style: none;
+	}
+	details.more > summary::-webkit-details-marker {
+		display: none;
+	}
+	details.more > summary::before {
+		content: '';
+		flex: none;
+		width: 14px;
+		height: 14px;
+		background: currentColor;
+		-webkit-mask: url('icons/ui/next.svg') center / contain no-repeat;
+		mask: url('icons/ui/next.svg') center / contain no-repeat;
+		transition: rotate 0.15s;
+	}
+	details.more[open] > summary::before {
+		rotate: 90deg;
+	}
+	details.more > summary:hover {
+		color: var(--ink);
+	}
+	details.more > :not(summary) {
+		max-width: 72ch;
+		margin: 6px 0 0 18px;
+	}
+	details.more b {
+		color: var(--ink);
+		font-weight: 600;
+	}
+	@media (pointer: coarse) {
+		details.more > summary {
+			min-height: 44px;
+		}
+	}
 	.hint {
 		margin: 0 0 16px;
 		color: var(--ink-2);
@@ -610,7 +687,7 @@
 		color: var(--ink);
 	}
 	/* Show more, under a long list */
-	.more {
+	p.more {
 		display: flex;
 		justify-content: center;
 		margin: 20px 0 0;

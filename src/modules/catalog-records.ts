@@ -188,7 +188,7 @@ export interface CreditRecord {
 	seriesId?: string;
 	numberKey?: number;
 }
-/** a mark of the duplicates page, as Catalog.marks holds it */
+/** a mark of Tidy up's possible duplicates, as Catalog.marks holds it */
 export type MarkRecord = Mark;
 /** an entry of the exclusions list, and its place in it */
 export type ExclusionRecord = {entry: string; position: number};

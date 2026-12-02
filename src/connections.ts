@@ -9,7 +9,7 @@ import type {CatalogClient, ClientClass, CatalogFetch} from './modules/catalog-c
 
 // ------------------------------------------------------------ the catalogs' keys and clients
 // Your key for a catalog (Hardcover's token, AudiobookDB's API key) is kept in this browser only (never in a
-// backup), under its client class's KEY_STORAGE, and saved on Import & export. A catalog whose API answers web
+// backup), under its client class's KEY_STORAGE, and saved on Import & sync. A catalog whose API answers web
 // pages (Hardcover) is asked from the page itself; one that doesn't (AudiobookDB) through your server's catalog
 // proxy, which passes the key on only with the requests that need it and never keeps it.
 
@@ -100,7 +100,7 @@ export async function lookupBookId(group: string, text: string): Promise<{id: st
 	if (!Client || (Client.KEY_NEEDED && !key))
 		throw new Error(
 			Client
-				? spell('to look it up on {catalog}, save your {catalog} {key} on the Import & export page first', {
+				? spell('to look it up on {catalog}, save your {catalog} {key} on the Import & sync page first', {
 						catalog,
 						key: spell(Client.KEY_NAME),
 					})
@@ -147,7 +147,7 @@ export function lookupIdField(prefix: string, kind: ExternalKind, group: string)
 		if (!Client || (Client.KEY_NEEDED && !key))
 			return kept(
 				spell(
-					"Kept {catalog}'s {kind} by the name in its address, as no {catalog} {key} is saved on the Import & export page to look up its id.",
+					"Kept {catalog}'s {kind} by the name in its address, as no {catalog} {key} is saved on the Import & sync page to look up its id.",
 					{catalog, kind: spell(kind), key: spell(Client ? Client.KEY_NAME : 'key')},
 				),
 			);
@@ -211,7 +211,7 @@ export function lookupIdFields(prefix: string, kind: ExternalKind): Promise<Fiel
 
 // ------------------------------------------------------------ your server
 // The app's optional server (server/worker.ts: a Cloudflare Worker, or make serve on this computer), when its
-// address and key are saved on Import & export, does two things: its catalog proxy asks the catalogs whose APIs
+// address and key are saved on Import & sync, does two things: its catalog proxy asks the catalogs whose APIs
 // don't answer web pages (AudiobookDB, Audible, BookBrainz, ISFDB), and it keeps the copy devices sync with.
 // Like the Hardcover token they are kept in this browser only (never in a backup); without them those catalogs
 // are not asked. Hardcover is never asked through it, so the token never leaves for anywhere but Hardcover.
@@ -280,7 +280,7 @@ export async function fetchFromServer(
 	server: ServerSettings | null = savedServer(),
 	init: {body?: string; key?: string} = {},
 ): Promise<Response> {
-	if (!server) throw new Error(spell('save your server on the Import & export page'));
+	if (!server) throw new Error(spell('save your server on the Import & sync page'));
 	const headers: Record<string, string> = {[SERVER_KEY_HEADER]: server.key};
 	if (init.key) headers[CATALOG_KEY_HEADER] = init.key;
 	if (init.body !== undefined) headers['Content-Type'] = 'application/json';

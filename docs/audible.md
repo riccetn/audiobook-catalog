@@ -3,7 +3,7 @@
 ## Add new Audible purchases
 
 1. Export your library with the Audible Library Extractor.
-2. On the _Import & export_ page, press **Import CSV** in the **Audible** panel and pick the export. For an export from another
+2. On the _Import & sync_ page, press **Import CSV** on the **Audible** card and pick the export. For an export from another
    site than audible.com, pick the site beside the button first, so its ASINs are kept as that site's.
 3. The page shows the export's books beside yours ([the comparison](imports.md#the-comparison)): what is
    new, what it would fill in on books you have, the values that differ, and what needs a look (for example
@@ -17,7 +17,7 @@ export has them.
 ## Fill in a series' books from Audible
 
 Audible's catalog doesn't let a web page ask it about books, so it is asked through your
-[server's catalog proxy](server.md); without one, set up on the _Import & export_ page, there is nothing to compare.
+[server's catalog proxy](server.md); without one, set up on the _Import & sync_ page, there is nothing to compare.
 No Audible account is needed, and nothing is sent to Audible.
 
 1. Press **Edit** at the top of a series' page (open it from the _Library_): on its _Edit_ page, press **Ask the catalogs**

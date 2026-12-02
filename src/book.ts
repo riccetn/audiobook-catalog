@@ -282,7 +282,7 @@ function bookActions(id: string, b: Book): Child[] {
 }
 /**
  * Merge's search for the book to merge with: what is typed finds books as the books page's search does, and
- * each found links to the duplicates page with the two (which checks they are still the same books).
+ * each found links to Tidy up's Possible duplicates with the two (which checks they are still the same books).
  * @param id the book's
  */
 function mergeSearch(id: string): HTMLDivElement {
@@ -319,7 +319,7 @@ function mergeFoundItems(id: string): Child[] {
 				buildElement(
 					'a',
 					{
-						href: 'duplicates.html#merge=' + [id, b.id as string].map(encodeURIComponent).join(','),
+						href: 'tidy.html#merge=' + [id, b.id as string].map(encodeURIComponent).join(','),
 					},
 					b.title,
 				),

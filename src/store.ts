@@ -188,7 +188,7 @@ let DATABASE: CatalogDatabase | null = null;
 let SAVED: Snapshot = new Map(); // the records as this page last read or wrote them, so a save writes only what changed
 let SAVE_REFUSED = ''; // why nothing can be saved in this browser, when nothing can
 let SAVING: Promise<boolean> = Promise.resolve(true); // the saves asked for, one after another
-let COUNTING: Promise<void> = Promise.resolve(); // what waits for the saves: the Duplicates link's count, and pages drawn again (afterSaving)
+let COUNTING: Promise<void> = Promise.resolve(); // what waits for the saves: Tidy up's count of possible duplicates, and pages drawn again (afterSaving)
 let READING = Promise.resolve(); // the reads pages wait on (see reading())
 let STARTUP_NOTICE = '';
 // A page holds only what it shows (loadRecords() brings in more), unless it asked for the whole catalog
@@ -296,7 +296,7 @@ async function showBackupAge() {
 	link.setAttribute('title', backupAgeText(age));
 }
 
-/** @returns when the saves asked for so far are done, and the Duplicates link counted after them */
+/** @returns when the saves asked for so far are done, and Tidy up's link counted after them */
 export function whenSaved(): Promise<void> {
 	return Promise.all([SAVING, COUNTING, READING]).then(() => {});
 }
@@ -310,7 +310,7 @@ function reading<T>(read: Promise<T>): Promise<T> {
 }
 
 /**
- * How many duplicate groups and books with split editions a catalog has, as the Duplicates link counts them.
+ * How many duplicate groups and books with split editions a catalog has, as Tidy up's badge counts them.
  */
 function duplicateCount(catalog: Catalog): number {
 	const duplicates = catalog.duplicates();
@@ -318,14 +318,14 @@ function duplicateCount(catalog: Catalog): number {
 }
 
 /**
- * The Duplicates link's badge.
+ * Tidy up's badge: the count of possible duplicates.
  * @param n how many, or null while that isn't known
  */
 function showDuplicateCount(n: number | null) {
 	byId('dupCount').textContent = n ? String(n) : '';
 }
 
-// The sidebar: the Duplicates link's badge says how many duplicates and books with split editions there are.
+// The sidebar: Tidy up's badge says how many duplicates and books with split editions there are.
 // That takes every book, so a page that holds only some shows the count kept with the revision it was
 // counted at; when the catalog changed since, it counts again after the page is drawn, reading every
 // book but keeping none, and keeps the count for the next page. Its foot says how old the last backup is,
@@ -979,7 +979,7 @@ function setAsideOldCatalog() {
 }
 
 // ------------------------------------------------------------ what syncing devices needs
-// Syncing devices is sync.ts's, which only Import & export loads; what it needs of the stored catalog is here, so
+// Syncing devices is sync.ts's, which only Import & sync loads; what it needs of the stored catalog is here, so
 // the database and the saves stay this module's own.
 
 /**

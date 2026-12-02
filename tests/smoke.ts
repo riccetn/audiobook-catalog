@@ -26,15 +26,7 @@ export const read = (file: string): string => {
 };
 // the pages in the nav bar, and the pages they link to: a series' (series.html), a book's (book.html), an author's, a
 // narrator's and a publisher's
-export const PAGES = [
-	'index.html',
-	'library.html',
-	'people.html',
-	'places.html',
-	'import.html',
-	'duplicates.html',
-	'stats.html',
-];
+export const PAGES = ['index.html', 'library.html', 'people.html', 'places.html', 'tidy.html', 'import.html'];
 export const ALL_PAGES = [
 	...PAGES,
 	'series.html',
@@ -46,7 +38,14 @@ export const ALL_PAGES = [
 	'place.html',
 ];
 // the pages that moved, each a small page that sends its address on (moved.ts)
-export const MOVED_PAGES = ['books.html', 'authors.html', 'narrators.html', 'publishers.html'];
+export const MOVED_PAGES = [
+	'books.html',
+	'authors.html',
+	'narrators.html',
+	'publishers.html',
+	'duplicates.html',
+	'stats.html',
+];
 // someone's page shows the one its address names; without one it goes to the list
 export const PAGE_HASH: Record<string, string> = {
 	'series.html': '#series=The+Lantern+Coast',
@@ -872,6 +871,13 @@ export const saveEdit = async ({els}: {els: Record<string, FakeElement>}) => {
 	await idle();
 	return true;
 };
+// The full-screen comparison (compare-sheet.ts) as it stands: whether it is open over the page, the catalog whose mark
+// is beside its title (null for a backup or box sets), and the step it is at (Pick, Review, Apply).
+export const sheet = (els: Record<string, FakeElement>) => ({
+	open: els.importPreview.open === true,
+	catalog: /class="catIcon cat-([\w.]+)/.exec(els.importPreviewMark.innerHTML)?.[1] ?? null,
+	step: els.compareSteps.querySelector('[aria-current="step"]')?.dataset.step ?? null,
+});
 // the first of the demo books
 export const SALT_ROAD: string = JSON.parse(DEMO_BOOKS)[0].t;
 // The books in a list: its cards, or its tiles.

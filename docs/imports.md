@@ -2,9 +2,11 @@
 
 ## The comparison
 
-An Audible or Goodreads import, and **Compare** in the Hardcover and AudiobookDB panels, first show the other catalog's books
-beside yours, under the panel you started from, and change nothing until you press **Apply**. Each group
-lists its books with a tickbox, and **Tick all** and **Tick none** for the group:
+An Audible or Goodreads import, and **Compare shelves** on the Hardcover and AudiobookDB cards of _Import & sync_, first
+show the other catalog's books beside yours, full screen over the page with that catalog's mark beside its title, and
+change nothing until you press **Apply**. A step line on top says where you are: _Pick_ (the file, or the catalog's
+shelves), _Review_ (this), _Apply_ (what sending to the catalog's shelves did, after applying). Each group lists its
+books with a tickbox, and **Tick all** and **Tick none** for the group:
 
 - **New from …**: books you don't have yet, ticked. Untick a book to leave it out; it is offered again the
   next time.
@@ -38,8 +40,10 @@ Novel`), or one an edition of the book was released under. An Audible export or 
   another format, as they may be data problems. Comparing every book with Hardcover offers to put your
   editions right (unticked); see [Hardcover](hardcover.md) and [Audible](audible.md).
 
-**Apply** (with **Cancel**, kept at the bottom of the screen while you scroll the comparison) says how many changes are ticked. It takes them into the catalog as it is then (a value that no
-longer differs is left alone), checks the result first and changes nothing when it has errors, then saves.
+**Apply** (with **Cancel**, at the foot of the screen while you scroll the comparison) says how many changes are ticked.
+It takes them into the catalog as it is then (a value that no longer differs is left alone), checks the result first and
+changes nothing when it has errors, then saves. **Cancel**, the close button at the top or Esc close it, changing
+nothing.
 
 ## A series or an author
 
@@ -47,8 +51,8 @@ A series' or an author's books are compared on their _Edit_ page, with every cat
 AudiobookDB and, for a series, Audible): each catalog's values beside your fields, what its book would add, and
 its books none of yours are, to pick on the page and save with your other changes. See
 [Editing books and series](editing-series.md#other-catalogs). Nothing is sent to any catalog from there: putting books on
-your shelves stays with each catalog's own **Compare** on _Import & export_. Old links to a series' or author's
-comparison on _Import & export_ open their _Edit_ page.
+your shelves stays with each catalog's own **Compare shelves** on _Import & sync_. Old links to a series' or author's
+comparison on _Import & sync_ open their _Edit_ page.
 
 ## Matching
 
@@ -105,10 +109,11 @@ say which titles it holds), or when it has no ASIN, Goodreads id or ISBN to tie 
 In a series, a box set (any book whose number is a range) is listed after the titles, and the series
 counts its titles, not the set: "3 owned + 1 box set".
 
-**Box sets already in your catalog**: **Box sets** on the _Import & export_ page brings the box sets you
+**Box sets already in your catalog**: _Box sets_ on _Tidy up_ (its summary counts the books it would add) brings the box sets you
 imported before this up to date: a set kept as one book (a range and an
 ASIN, Goodreads id, Hardcover id or ISBN) gains its titles as an import would add them, and titles that
 share an edition and are numbers in a row of one series gain the set as its own book, named by the
 edition's description (the set's name, from an import) or else `Series, Books 1-3`, with the dates listened
 all its titles have. Nothing on the exclusion list is added, so a title or set you removed stays away.
-It lists what it would add, and changes nothing until you confirm.
+**Preview** lists what it would add, full screen as a comparison is, and changes nothing until you press its **Add**
+button (_Add 2 books_).

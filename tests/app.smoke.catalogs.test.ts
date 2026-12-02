@@ -31,6 +31,7 @@ import {
 	read,
 	root,
 	saveEdit,
+	sheet,
 	site,
 } from './smoke.ts';
 
@@ -95,7 +96,7 @@ test('"Not duplicates" marks are kept in this browser and travel in backups', as
 	const pairKey = (x: any, y: any) => Duplicates.pairKey(Book.fromJSON(books[x]), Book.fromJSON(books[y]));
 	const ledger = pairKey(0, 1);
 	const files = {'books.json': JSON.stringify(books), 'not-duplicates.txt': '# header\n' + ledger + '\n'};
-	const {ctx, get, run, els, storage} = await boot({page: 'duplicates.html', files});
+	const {ctx, get, run, els, storage} = await boot({page: 'tidy.html', files});
 	const at = get('CATALOG.books.map(b => b.id)');
 	// the marks kept hide that pair
 	assert.deepEqual(get('DUP_GROUPS'), [[at[2], at[3]]]);
@@ -147,7 +148,7 @@ test('"Not duplicates" marks are kept in this browser and travel in backups', as
 		target: {files: [{name: 'b.json', text: JSON.stringify(backup)}], value: ''},
 	});
 	await idle();
-	const after = await boot({page: 'duplicates.html', storage: other.storage});
+	const after = await boot({page: 'tidy.html', storage: other.storage});
 	assert.deepEqual(after.get('DUP_GROUPS'), []);
 });
 test("Merge previews a backup from another device and keeps both sides' changes", async () => {
@@ -171,7 +172,7 @@ test("Merge previews a backup from another device and keeps both sides' changes"
 	});
 	await idle();
 	assert.equal(els.importPreviewTitle.textContent, 'Merge a backup');
-	assert.equal(els.importPreview.place, 'after backupPanel');
+	assert.deepEqual(sheet(els), {open: true, catalog: null, step: 'review'}, 'full screen, at Review');
 	assert.ok(els.mergePrefer.classList.contains('show'));
 	assert.match(els.importPreviewBody.innerHTML, /New from the backup: 1<\/p><ul><li>New There — Ann Vale/);
 	assert.match(
@@ -194,7 +195,7 @@ test("Merge previews a backup from another device and keeps both sides' changes"
 	assert.deepEqual((await kept(storage)).notDuplicates, ['["editions","id B1"]']);
 	assert.match(els.ioStatus.textContent, /^Merged: 1 added, 2 updated, 0 removed\./);
 	assert.deepEqual((await kept(storage)).books, backup.books);
-	assert.ok(!els.importPreview.classList.contains('open'));
+	assert.equal(sheet(els).open, false);
 
 	// merging the same backup again has nothing to do
 	els.mergeFile.listeners.change[0]({
@@ -229,6 +230,12 @@ test('the page compares the catalog with Hardcover itself, with a token kept in 
 	const page = await boot({page: 'import.html', files: {'books.json': JSON.stringify(mine)}, hardcover, setTimeout});
 	const {els, get, readable, storage} = page;
 	assert.notEqual(els.hardcoverPanel.style.display, 'none');
+	// its card says what it needs, with the token's field open, as nothing can be asked without it
+	assert.equal(els.hardcoverState.textContent, 'Needs your API token');
+	assert.ok(els.hardcoverState.classList.contains('due'));
+	assert.match(els.hardcoverMark.innerHTML, /<span class="catIcon cat-hardcover" data-mark="Hc"/);
+	assert.equal(els.hardcoverKeyRow.hidden, false);
+	assert.equal(els.hardcoverKeyEdit.hidden, true);
 	assert.match(els.hardcoverKeyState.textContent, /Paste an API token .* kept in this browser only/);
 	await els.hardcoverCompareBtn.listeners.click[0]();
 	await idle();
@@ -241,6 +248,17 @@ test('the page compares the catalog with Hardcover itself, with a token kept in 
 	assert.equal(storage.get('audiobook-catalog-hardcover-token'), 'tok-123');
 	assert.equal(els.hardcoverKey.value, '', 'the token is not left in the page');
 	assert.match(els.hardcoverKeyState.textContent, /saved in this browser only/);
+	// saved, the field closes behind Change token
+	assert.equal(els.hardcoverState.textContent, 'API token saved');
+	assert.ok(els.hardcoverState.classList.contains('ok'));
+	assert.equal(els.hardcoverKeyRow.hidden, true);
+	assert.equal(els.hardcoverKeyEdit.hidden, false);
+	assert.equal(els.hardcoverKeyEdit.textContent, 'Change token');
+	els.hardcoverKeyEdit.dispatch('click');
+	assert.equal(els.hardcoverKeyRow.hidden, false);
+	assert.equal(els.hardcoverKeyEdit.getAttribute('aria-expanded'), 'true');
+	els.hardcoverKeyEdit.dispatch('click');
+	assert.equal(els.hardcoverKeyRow.hidden, true);
 
 	// the comparison: asked from the page, nothing changed anywhere
 	await els.hardcoverCompareBtn.listeners.click[0]();
@@ -249,7 +267,7 @@ test('the page compares the catalog with Hardcover itself, with a token kept in 
 	assert.ok(!hc.sent.some(s => s.query.startsWith('mutation')));
 	assert.ok(!els.bgTask.classList.contains('show'));
 	assert.equal(els.importPreviewTitle.textContent, 'Compare with Hardcover');
-	assert.equal(els.importPreview.place, 'after hardcoverPanel');
+	assert.deepEqual(sheet(els), {open: true, catalog: 'hardcover', step: 'review'});
 	const html = readable(els.importPreviewBody.innerHTML);
 	assert.match(html, /^<p>2 books on your Hardcover Read shelf \(took 0:00\)<\/p>/);
 	assert.match(
@@ -302,6 +320,7 @@ test('the page compares the catalog with Hardcover itself, with a token kept in 
 		els.importPreviewBody.innerHTML,
 		/put 1 book\(s\) on your Hardcover Read shelf and added 1 date\(s\) listened/,
 	);
+	assert.deepEqual(sheet(els), {open: true, catalog: 'hardcover', step: 'apply'}, 'what was sent, at Apply');
 	assert.match(els.ioStatus.textContent, /^Added 1 book, saved Hardcover ids found for 1 book; Hardcover updated\./);
 	assert.ok(
 		!JSON.stringify(get('CATALOG.books')).includes('tok-123') &&
@@ -439,6 +458,10 @@ test('your server is kept in this browser, checked when saved, and only ever sen
 	const {els} = await boot({page: 'import.html', proxy, storage});
 	assert.match(els.serverState.textContent, /Paste your server's address and key/);
 	assert.equal(els.serverCheck.style.display, 'none');
+	// the tile on top says so, and AudiobookDB's card, asked through it, says it needs it
+	const tile = () => [els.serverTile.textContent, els.serverTile.className];
+	assert.deepEqual(tile(), ['Not saved', 'tileValue']);
+	assert.equal(els.audiobookdbState.textContent, 'Needs your server');
 
 	els.serverUrl.value = 'http://catalog-proxy.example.workers.dev';
 	els.serverKey.value = 'right-key';
@@ -450,6 +473,7 @@ test('your server is kept in this browser, checked when saved, and only ever sen
 	els.serverKey.value = 'wrong-key';
 	await els.serverSave.listeners.click[0]();
 	assert.match(els.ioStatus.textContent, /^Server saved; your server refused the key\. Dismiss$/);
+	assert.deepEqual(tile(), ['Refused the key', 'tileValue due']);
 
 	els.serverUrl.value = 'https://catalog-proxy.example.workers.dev/';
 	els.serverKey.value = ' right-key ';
@@ -464,6 +488,10 @@ test('your server is kept in this browser, checked when saved, and only ever sen
 	});
 	assert.equal(els.serverKey.value, '', 'the key is not left in the page');
 	assert.match(els.serverState.textContent, /Saved in this browser only .*catalog-proxy\.example\.workers\.dev/);
+	assert.deepEqual(tile(), ['Answering', 'tileValue ok']);
+	assert.equal(els.audiobookdbState.textContent, 'Without your API key, finds your books only');
+	assert.equal(els.audiobookdbKeyEdit.textContent, 'Add key', 'its key, not needed for that, behind Add key');
+	assert.equal(els.audiobookdbKeyRow.hidden, true);
 	assert.ok(sent.every(s => s.url === 'https://catalog-proxy.example.workers.dev/ping'));
 	assert.equal(JSON.stringify(sent.at(-1).headers), '{"X-Server-Key":"right-key"}');
 
@@ -472,6 +500,7 @@ test('your server is kept in this browser, checked when saved, and only ever sen
 	await els.serverRemove.listeners.click[0]();
 	assert.equal(storage.get('audiobook-catalog-proxy'), undefined);
 	assert.match(els.serverState.textContent, /Paste your server's address/);
+	assert.deepEqual(tile(), ['Not saved', 'tileValue']);
 
 	// a proxy the browser can't reach (or that refuses this page, which a browser can't tell apart)
 	const away = await boot({
@@ -480,8 +509,11 @@ test('your server is kept in this browser, checked when saved, and only ever sen
 			['audiobook-catalog-proxy', JSON.stringify({url: 'https://gone.example.workers.dev', key: 'k'})],
 		]),
 	});
+	// (saved, but not asked until Check: a page asks nothing as it opens)
+	assert.equal(away.els.serverTile.textContent, 'Not checked');
 	await away.els.serverCheck.listeners.click[0]();
 	assert.match(away.els.ioStatus.textContent, /could not reach your server/);
+	assert.equal(away.els.serverTile.textContent, 'Not answering');
 
 	// a server deployed before the proxy moved under /proxy/ says so
 	const before = await boot({
@@ -491,6 +523,7 @@ test('your server is kept in this browser, checked when saved, and only ever sen
 	});
 	await before.els.serverCheck.listeners.click[0]();
 	assert.equal(before.els.ioStatus.textContent, 'Your server is from before this version: deploy it again. Dismiss');
+	assert.equal(before.els.serverTile.textContent, 'Out of date');
 });
 test('another device is set up from a QR code of the settings saved here, and asks before saving them', async () => {
 	const saved = new Map<string, string>([
@@ -657,13 +690,26 @@ test('devices sync through your server: encrypted, taking in what the others cha
 	};
 	const titles = async (storage: any) => (await kept(storage)).books.map((b: any) => b.t).sort();
 
+	// without a passphrase, the Synced tile on top goes to setting it up
+	const unset = await device(DEMO, '');
+	assert.equal(unset.els.syncTile.textContent, 'Not set up');
+	assert.deepEqual([unset.els.tileSyncBtn.hidden, unset.els.tileSyncSetup.hidden], [true, false]);
+	assert.equal(unset.els.tileSyncSetup.getAttribute('href'), '#syncPanel');
+
 	const pc = await device(DEMO);
 	assert.match(pc.els.syncState.textContent, /Not synced from this browser yet/);
 	assert.match(pc.els.syncPassphraseState.textContent, /saved in this browser only/);
-	assert.equal(await sync(pc), "Synced: nothing new from your other devices; this device's catalog sent.");
+	assert.equal(pc.els.syncTile.textContent, 'Not yet');
+	assert.deepEqual([pc.els.tileSyncBtn.hidden, pc.els.tileSyncSetup.hidden], [false, true]);
+	// its Sync now syncs, as the panel's does
+	assert.equal(
+		await sync(pc, 'tileSyncBtn'),
+		"Synced: nothing new from your other devices; this device's catalog sent.",
+	);
 	assert.equal(row().revision, 1);
 	assert.ok(!row().data.includes('The Salt Road'), 'the server keeps nothing it can read');
 	assert.match(pc.els.syncState.textContent, /^Last synced /);
+	assert.deepEqual([pc.els.syncTile.textContent, pc.els.syncTile.className], ['Just now', 'tileValue ok']);
 
 	// a phone with nothing yet takes the whole catalog
 	const phone = await device(null);
@@ -763,7 +809,7 @@ test('a Hardcover comparison sends nothing unticked, nothing once another tab sa
 	assert.ok(add, 'Lantern Hours is still to be put on Hardcover');
 	add.checked = true;
 	add.dispatch('change');
-	const other = await boot({page: 'duplicates.html', storage}); // a page that holds every book
+	const other = await boot({page: 'tidy.html', storage}); // a page that holds every book
 	await other.run("CATALOG.books[0].genres = ['Fantasy']; persist();");
 	await other.saved();
 	await els.importConfirm.listeners.click[0]();
@@ -848,20 +894,20 @@ test("the Edit page says in one line how many catalogs can't be asked, why behin
 	assert.deepEqual(
 		why.querySelector('ul')!.children.map(li => li.textContent),
 		[
-			"AudiobookDB needs your server's catalog proxy (on Import & export).",
-			"Audible needs your server's catalog proxy (on Import & export).",
+			"AudiobookDB needs your server's catalog proxy (on Import & sync).",
+			"Audible needs your server's catalog proxy (on Import & sync).",
 		],
 	);
 	assert.equal(
 		two.els['catalog-audiobookdb'].parentNode!.getAttribute('title'),
-		"AudiobookDB needs your server's catalog proxy (on Import & export)",
+		"AudiobookDB needs your server's catalog proxy (on Import & sync)",
 	);
 	assert.equal(two.els['catalog-hardcover'].parentNode!.getAttribute('title'), 'Ask Hardcover');
 	// with your server but no token: Hardcover alone
 	const one = await bootEdit('Gull Isle', {files: {'books.json': mine}, storage: new Map([SERVER_SAVED])});
 	await one.ctx.ASKING;
 	assert.equal(one.els.catalogWhy.querySelector('summary')!.textContent, "1 catalog can't be asked yet Why");
-	assert.match(one.els.catalogWhy.textContent, /Hardcover needs your Hardcover API token \(on Import & export\)\./);
+	assert.match(one.els.catalogWhy.textContent, /Hardcover needs your Hardcover API token \(on Import & sync\)\./);
 	// with both: no line at all
 	const all = await bootEdit('Gull Isle', {
 		files: {'books.json': mine},
@@ -1276,10 +1322,10 @@ test('the page compares the catalog with AudiobookDB through the proxy, with a k
 	await els.audiobookdbCompareBtn.listeners.click[0]();
 	await idle();
 	assert.equal(els.importPreviewTitle.textContent, 'Compare with AudiobookDB');
-	assert.equal(els.importPreview.place, 'after audiobookdbPanel');
+	assert.deepEqual(sheet(els), {open: true, catalog: 'audiobookdb', step: 'review'});
 	let html = readable(els.importPreviewBody.innerHTML);
 	assert.match(html, /^<p>2 books in this catalog, 2 of them on AudiobookDB \(took 0:00\)<\/p>/);
-	assert.match(html, /Save your AudiobookDB API key \(below the buttons\) to compare your shelves too/);
+	assert.match(html, /Save your AudiobookDB API key in its card to compare your shelves too/);
 	assert.match(
 		html,
 		/<input type="checkbox" data-pick="ids" checked=""> Save the AudiobookDB ids and covers found for 2 books, 3 series and people/,

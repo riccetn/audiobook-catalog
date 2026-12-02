@@ -200,7 +200,7 @@ export class CatalogLookup {
 			else if (source.kind.NEEDS === 'key' && (!ed.narrators.length || !ed.minutes))
 				found.notes.push(
 					Text.phrase(
-						'to fill in narrators and length from {catalog} too, {needs} on the Import & export page',
+						'to fill in narrators and length from {catalog} too, {needs} on the Import & sync page',
 						{
 							catalog: source.label,
 							needs: source.needsText || '',
@@ -285,7 +285,7 @@ export class CatalogLookup {
 		return new PhraseError(
 			'no catalog has a book {where}' +
 				(notes.length ? ' ({notes})' : '') +
-				(unasked.length ? ' (to ask {unasked} too, {needs} on the Import & export page)' : ''),
+				(unasked.length ? ' (to ask {unasked} too, {needs} on the Import & sync page)' : ''),
 			{
 				where,
 				notes: Text.joinPhrases(notes),
@@ -316,14 +316,14 @@ export class CatalogLookup {
 		if (!keyed.length)
 			return Text.phrase(
 				proxied.length > 1
-					? "{proxied} can't be read from a web page; to ask them through a server of your own, save your server on the Import & export page first"
-					: "{proxied} can't be read from a web page; to ask it through a server of your own, save your server on the Import & export page first",
+					? "{proxied} can't be read from a web page; to ask them through a server of your own, save your server on the Import & sync page first"
+					: "{proxied} can't be read from a web page; to ask it through a server of your own, save your server on the Import & sync page first",
 				values,
 			);
 		return Text.phrase(
 			proxied.length
-				? "{proxied} can't be read from a web page; to look it up on {keyed}, {needs} on the Import & export page first, or save your server there to ask {proxied}"
-				: 'to look it up on {keyed}, {needs} on the Import & export page first',
+				? "{proxied} can't be read from a web page; to look it up on {keyed}, {needs} on the Import & sync page first, or save your server there to ask {proxied}"
+				: 'to look it up on {keyed}, {needs} on the Import & sync page first',
 			values,
 		);
 	}

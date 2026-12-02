@@ -185,7 +185,8 @@ export function webLinks(links: string[], cls: string = 'authorlink'): HTMLAncho
  * their favicons; a book's page shows only the marks, so viewing a book asks no other site for anything.
  */
 export function catalogIcon(catalog: string, favicon: boolean = true): HTMLElement {
-	const of = ExternalCatalog.groupOf(catalog);
+	// a site's group, or the group itself ('audible', which is no site's key)
+	const of = ExternalCatalog.groupOf(catalog) || ExternalCatalog.GROUPS.find(g => g.key === catalog) || null;
 	const group = of?.key || catalog;
 	const home = ExternalCatalog.home(catalog);
 	const src = favicon && (of?.favicon || (home && `${home}/favicon.ico`));
