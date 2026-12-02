@@ -2166,12 +2166,12 @@ function comparedPart(): {kind: 'series' | 'author'; name: string} | undefined {
 	return name === undefined ? undefined : {kind: editing.kind, name};
 }
 
-/** The page the Edit page came from: the series', the author's, the book's, or (adding one) its series' or Books. */
+/** The page the Edit page came from: the series', the author's, the book's, or (adding one) its series' or the Library's books. */
 function returnHref(): string | null {
 	const editing = EDITING;
 	if (editing.kind === 'author') return creditPageHref('authors', editing.id);
 	if (editing.kind === 'book') return bookPageHref(editing.id);
-	if (editing.kind === 'add') return editing.series ? seriesPageHref(editing.series) : 'books.html';
+	if (editing.kind === 'add') return editing.series ? seriesPageHref(editing.series) : 'library.html#view=books';
 	if (editing.kind === 'missing') return null;
 	return editing.id === null ? null : seriesPageHref(editing.id);
 }
@@ -2526,12 +2526,12 @@ async function removeSeries() {
 		return;
 	}
 	CATALOG.removeEntry('series', id);
-	if (await persist()) location.replace('index.html');
+	if (await persist()) location.replace('library.html');
 }
 
 /**
  * Remove book: the first press says what it does, the second takes the book out of the catalog and adds it to
- * the exclusions, so imports skip it, then goes to its series' page (or to Books).
+ * the exclusions, so imports skip it, then goes to its series' page (or to the Library's books).
  */
 async function removeBook() {
 	const id = EDITING.kind === 'book' ? EDITING.id : null;
@@ -2557,7 +2557,7 @@ async function removeBook() {
 	CATALOG.addExclusions(removed.exclusionEntries(shared)); // so the next import does not bring it back
 	if (!(await persist())) return;
 	openWithStatus(
-		series === undefined ? 'books.html' : seriesPageHref(series),
+		series === undefined ? 'library.html#view=books' : seriesPageHref(series),
 		spell('Removed {title}; imports will skip it.', {title: removed.title}),
 	);
 }
@@ -2809,8 +2809,8 @@ export async function loadNew() {
 			: [];
 	document.title = spell('Add a book · Audiobook Catalog');
 	byId('subtitle').textContent = spell('A new book');
-	byId('backLink').setAttribute('href', returnHref() || 'books.html');
-	byId('backLink').textContent = series ? spell('← {name}', {name: series}) : spell('← All books');
+	byId('backLink').setAttribute('href', returnHref() || 'library.html#view=books');
+	byId('backLink').textContent = series ? spell('← {name}', {name: series}) : spell('← Library');
 	byId('bookFormError').textContent = '';
 	startDrafts([]);
 	const book = new Book({title: '', authors});
@@ -2860,7 +2860,6 @@ export const READY = startPage(
 		const parts = hashParts(location.hash);
 		if (parts.has('add') || book !== null) {
 			const adding = parts.has('add');
-			markNav('books.html');
 			byId('seriesPanel').hidden = true;
 			byId('bookPanel').hidden = false;
 			byId('eyebrow').textContent = spell(adding ? 'Add a book' : 'Edit book');
@@ -2883,7 +2882,7 @@ export const READY = startPage(
 				if (id !== asked) setAddress('replace', '#book=' + hashValue(id));
 			}
 		} else if (author !== null) {
-			markNav('authors.html');
+			markNav('people.html');
 			byId('seriesPanel').hidden = true;
 			byId('eyebrow').textContent = spell("Edit an author's books");
 			EDITING = {kind: 'missing'};

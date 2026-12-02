@@ -268,6 +268,20 @@
 		letter-spacing: -0.02em;
 		line-height: 1.05;
 	}
+	/* the heading in a row with what the page does: a view's switch after it, its main action at the end */
+	.pageHead {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px 16px;
+		margin: 0 0 6px;
+	}
+	.pageHead .pageTitle {
+		margin: 0;
+	}
+	.pageHead .addbtn {
+		margin-left: auto;
+	}
 	/* the line under the heading that says what the page holds */
 	.sub {
 		margin: 0 0 20px;

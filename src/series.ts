@@ -1,8 +1,8 @@
 // A series' page (series.html#series=<id>): a band tinted with the series' colors (its covers fanned, its name,
 // authors, how much of it you have, where you are with it, Edit and + Add a book, its pages elsewhere), then its
 // books as a tracklist, a row each in order, with a dashed row for each number you don't have, and its box sets
-// after. #standalone is the same page for the books in no series. The list of every series is index.html
-// (series-list.ts); the book cards and covers are book-list.ts's; loading and saving live in store.ts.
+// after. #standalone is the same page for the books in no series. The list of every series is the Library's
+// (library.html, library.ts); the book cards and covers are book-list.ts's; loading and saving live in store.ts.
 import {Series} from './modules/series.js';
 import type {SeriesReading} from './modules/series.js';
 import {Cover} from './modules/cover.js';
@@ -337,7 +337,7 @@ function gapRow(n: number, note: string): HTMLLIElement {
 // ------------------------------------------------------------------ the address
 // #series=<id> shows a series, by the id it is stored under, so a link holds when it is renamed (an address from
 // before, with its name, is still understood); #standalone the books in no series. An address naming neither goes
-// to the list of every series. index.html showed a series' page before; its addresses for one come here.
+// to the Library's list of every series. index.html showed a series' page before; its addresses for one come here.
 
 /**
  * The address's #... -> the series it shows (an id, a name from before, or STANDALONE); null when it names none.
@@ -374,7 +374,7 @@ export function openSeries(series: string): Promise<void> {
 function showAddress() {
 	const series = seriesFromHash(location.hash);
 	if (series === null) {
-		location.replace('index.html');
+		location.replace('library.html');
 		return;
 	}
 	SERIES_FILTER = series;
@@ -427,7 +427,7 @@ watchCoversBox(() => render());
 // The page starts on what the address shows (a link, a bookmark, or Back from another page); an address naming no
 // series goes to the list of them.
 const START = seriesFromHash(location.hash);
-if (START === null) location.replace('index.html');
+if (START === null) location.replace('library.html');
 export const READY =
 	START === null
 		? Promise.resolve()

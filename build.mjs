@@ -32,11 +32,9 @@ export const NAV = [
 	{
 		label: '',
 		links: [
-			{href: 'index.html', label: 'Series', icon: 'list'},
-			{href: 'books.html', label: 'Books', icon: 'library'},
-			{href: 'authors.html', label: 'Authors', icon: 'people'},
-			{href: 'narrators.html', label: 'Narrators', icon: 'mic'},
-			{href: 'publishers.html', label: 'Publishers', icon: 'building'},
+			{href: 'index.html', label: 'Home', icon: 'home'},
+			{href: 'library.html', label: 'Library', icon: 'library'},
+			{href: 'people.html', label: 'People', icon: 'people'},
 			{href: 'places.html', label: 'Places', icon: 'place'},
 		],
 	},
@@ -53,7 +51,7 @@ export const NAV = [
  * The phone's tab bar, in its order: links of NAV by address, and `search` for the Search button. More comes last,
  * and opens the sidebar as a sheet with the rest.
  */
-export const TABS = ['index.html', 'books.html', 'search', 'authors.html'];
+export const TABS = ['index.html', 'library.html', 'search', 'people.html'];
 
 /**
  * NAV and TABS as layout.liquid draws them: the groups as they are, and the tab bar's entries, each a link of NAV

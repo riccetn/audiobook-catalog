@@ -1,18 +1,10 @@
-{% layout 'layout' nav: 'index.html' script: 'series-list.js' %}
-	<h1 class="pageTitle" id="pageTitle">Series</h1>
+{% layout 'layout' nav: 'index.html' script: 'home.js' %}
+	<div class="pageHead">
+		<h1 class="pageTitle" id="pageTitle">Home</h1>
+		<a class="addbtn" id="toggleAdd" href="edit.html#add">+ Add a book</a>
+	</div>
 	<p class="sub" id="subtitle">Loading&hellip;</p>
-
-	<div class="controls" id="controls">
-		<input type="text" id="q" placeholder="Search series and authors&hellip;">
-		<button type="button" id="filtersBtn" class="filtersBtn" aria-expanded="false" aria-controls="missingFilter readingFilter">Filters</button>
-		<select id="missingFilter" aria-label="Which series"><option value="">All series</option><option value="missing">Series with missing books</option></select>
-		<select id="readingFilter" aria-label="Your listening status"></select>
-	</div>
-
-	<div class="count-row">
-		<span id="resultCount"></span>
-	</div>
 	<div id="bgTask" class="bgTask" role="status" aria-live="polite"></div>
 	<p id="ioStatus" class="ioStatus" role="status"></p>
 
-	<div id="results"></div>
+	<div id="results" class="home"></div>

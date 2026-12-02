@@ -5801,6 +5801,35 @@ test("every drawn cover palette's type reads on its ground at 4.5:1 or more", ()
 	}
 });
 
+test("a person's monogram: their initials, on a palette's ground picked by their name, in its type's color", () => {
+	assert.equal(Cover.initials('Marisol Quenby'), 'MQ');
+	assert.equal(Cover.initials('Ursula K. Le Guin'), 'UG', 'the first word and the last');
+	assert.equal(Cover.initials('Gullwing Audio'), 'GA');
+	assert.equal(Cover.initials('Tern & Pike Press'), 'TP', 'a word without a letter is passed over');
+	assert.equal(Cover.initials('Odalys'), 'O');
+	assert.equal(Cover.initials('jean-luc ashford'), 'JA');
+	assert.equal(Cover.initials('Bram Teller Jr.'), 'BT', 'a suffix left out');
+	assert.equal(Cover.initials('Bram Teller III'), 'BT');
+	assert.equal(Cover.initials('Émile Zola'), 'ÉZ');
+	assert.equal(Cover.initials('"Old" Ned'), 'ON');
+	assert.equal(Cover.initials('7th Street Audio'), '7A');
+	assert.equal(Cover.initials('   '), '?');
+	const monogram = Cover.monogram('Priya Ostrander');
+	assert.deepEqual(Cover.monogram('Priya Ostrander'), monogram, 'stable');
+	const palette = Cover.palette('Priya Ostrander');
+	assert.deepEqual(monogram, {initials: 'PO', bg: palette.bg, fg: palette.fg});
+	// names spread over the palettes, each of which reads at 4.5:1 or more (the test above)
+	const names = ['Ann Vale', 'Bo Reed', 'Cy Hale', 'Di Moss', 'Ed Lund', 'Fay Orr', 'Gus Pike', 'Hal Quinn'];
+	assert.ok(new Set(names.map(n => Cover.monogram(n).bg)).size >= 4);
+	for (const n of names)
+		assert.ok(Cover.PALETTES.some(p => p.bg === Cover.monogram(n).bg && p.fg === Cover.monogram(n).fg));
+});
+test('series numbers as words read them: runs joined', () => {
+	assert.equal(Series.numbersText([5]), '5');
+	assert.equal(Series.numbersText([5, 7, 8, 9]), '5, 7–9');
+	assert.equal(Series.numbersText([]), '');
+});
+
 test('dates in words: as much of a date as is kept, in the language asked for', () => {
 	assert.equal(Text.dateInWords('2023-06-02', ['en-US']), 'June 2, 2023');
 	assert.equal(Text.dateInWords('2023-06-02', ['en-GB']), '2 June 2023');

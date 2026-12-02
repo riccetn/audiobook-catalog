@@ -46,7 +46,7 @@ an open world may have books by many, each of them set there.
 - On the **Edit** page each book has a **Places** field, which offers the catalog's places as you type and says
   which names are new: they are added when you save. Separate names with commas; a place with a comma in its name
   ("Fernhold, Upper Reach") stays whole once the catalog has it.
-- The search on the Books page finds a book by its places' names too, and **Stats** counts the books without a
+- The Library's search of the books finds a book by its places' names too, and **Stats** counts the books without a
   place and the places without an external id.
 
 Imports don't bring places: Goodreads' export has none, and the other catalogs aren't asked for them. A book an

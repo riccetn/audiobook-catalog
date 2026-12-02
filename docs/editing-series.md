@@ -8,7 +8,7 @@ Everything is edited in place, and nothing is saved until you press **Review & s
 each with its series and number among its fields; the author's own name, bio and links stay in their form.
 
 **Edit** under a book's title on its page opens it for that book alone (`edit.html#book=<id>`), with its series and number
-among its fields, and `+ Add a book` (on _Books_ and on a series' page) for a new one (`edit.html#add`). See
+among its fields, and `+ Add a book` (on _Home_, the _Library_ and a series' page) for a new one (`edit.html#add`). See
 [One book](#one-book).
 
 ## The series
@@ -75,7 +75,7 @@ A book's _Edit_ page has the book's card, open, and above it:
   that is the same, else in the gaps of one it fits, else becomes an edition of its own; nothing you typed is
   replaced. [Everyday workflows](workflows.md) says which catalogs answer what.
 - **Remove book**: the first press says what it does, the second takes the book out of the catalog and adds it to
-  the exclusion list, so imports skip it, and opens its series' page (or _Books_).
+  the exclusion list, so imports skip it, and opens its series' page (or the Library's books).
 
 A new book (`+ Add a book`) starts with the series and author of where you were, and no editions: **+ Add an
 edition** adds one. It needs a title and an author. No other catalog is asked about it until it is saved; Save

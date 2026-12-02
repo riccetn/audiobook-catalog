@@ -1,6 +1,6 @@
-// What the pages that show books share (a series' page, series.html and series.ts; the books page, books.html and
-// books.ts; a book's page, book.html and book.ts; and the people's and places' pages): the book cards and their
-// drawn covers, the lists of books grouped by series, and the links on them.
+// What the pages that show books share (Home, index.html and home.ts; the Library, library.html and library.ts; a
+// series' page, series.html and series.ts; a book's page, book.html and book.ts; and the people's and places' pages):
+// the book cards and tiles and their drawn covers, the lists of books grouped by series, and the links on them.
 import {Text} from './modules/text.js';
 import {Book} from './modules/book.js';
 import type {Edition} from './modules/edition.js';
@@ -19,20 +19,8 @@ import {
 	bookPageHref,
 	seriesPageHref,
 	standalonePageHref,
-	setAddress,
 } from './store.js';
-import {
-	byId,
-	fieldById,
-	spell,
-	spellParts,
-	plural,
-	buildElement,
-	fillElement,
-	joined,
-	datesText,
-	dateText,
-} from './dom.js';
+import {byId, spell, spellParts, plural, buildElement, fillElement, joined, datesText, dateText} from './dom.js';
 import {externalLinks, webLinks} from './id-fields.js';
 import type {Child} from './dom.js';
 
@@ -103,6 +91,31 @@ export const readingTag = (reading: SeriesReading | undefined): Child[] =>
 				),
 			]
 		: [];
+/** Where you are with a series, as its pill says it, in a word. */
+const READING_PILLS: Record<SeriesReading, string> = {
+	reading: 'Listening',
+	waiting: 'Waiting',
+	paused: 'Paused',
+	planned: 'Planned',
+	finished: 'Finished',
+	dropped: 'Dropped',
+};
+/**
+ * Where you are with a series, as a pill in its hue with its dot ("Listening"); nothing when it isn't set.
+ */
+export const readingPill = (reading: SeriesReading | undefined): HTMLElement | false =>
+	!!reading &&
+	buildElement(
+		'span',
+		{class: `pill ${reading}`, title: spell(READING_CHOICES[reading])},
+		buildElement('span', {class: 'dot', 'aria-hidden': 'true'}),
+		spell(READING_PILLS[reading]),
+	);
+/**
+ * Whether a series' author means to write more, as a plain pill ("Ongoing", "Complete"); nothing when unknown.
+ */
+export const statusPill = (status: string | undefined): HTMLElement | false =>
+	!!status && buildElement('span', {class: 'pill'}, spell(status === 'complete' ? 'Complete' : 'Ongoing'));
 /**
  * The options of a field of where you are with a series: `first` (its value '', as it says), each of
  * Series.READINGS, then the `last` ones given ([value, text]).
@@ -342,12 +355,7 @@ export function bookCard(
 ): HTMLDivElement {
 	const id = b.id as string;
 	const href = bookPageHref(id);
-	const wanted = q.trim().toLowerCase();
-	const foundBy = wanted
-		? b
-				.alternativeTitles(shared)
-				.filter(t => t.toLowerCase().includes(wanted) && !b.title.toLowerCase().includes(wanted))
-		: [];
+	const found = foundBy(b, q, shared);
 	const cover = coverImage(b, 'small', 'card');
 	const leaving = movingCover(cover);
 	const by = byLine(b);
@@ -359,7 +367,7 @@ export function bookCard(
 			'div',
 			{class: 'info'},
 			buildElement('div', {class: 'title'}, buildElement('a', {href, onclick: leaving}, b.title)),
-			alsoPublishedAs(foundBy),
+			alsoPublishedAs(found),
 			withSeries && b.series && buildElement('div', {class: 'meta'}, seriesLine(b)),
 			by.length > 0 && buildElement('div', {class: 'meta'}, by),
 			b.read.length > 0 &&
@@ -367,6 +375,75 @@ export function bookCard(
 			b.reading && buildElement('div', {class: 'reading'}, readingText(b)),
 		),
 	);
+}
+
+/**
+ * A book as a tile of a cover grid: its cover, its title (both linking to its page), and `lines` under it (each
+ * left out when empty).
+ */
+export function bookTile(b: Book, lines: Child[][] = []): HTMLDivElement {
+	const id = b.id as string;
+	const href = bookPageHref(id);
+	const cover = coverImage(b, 'small', 'tileCover');
+	const leaving = movingCover(cover);
+	return buildElement(
+		'div',
+		{class: b.reading ? 'tile on' : 'tile', 'data-id': id},
+		buildElement('a', {class: 'coverLink', href, tabindex: -1, 'aria-hidden': 'true', onclick: leaving}, cover),
+		buildElement('a', {class: 'tileTitle', href, onclick: leaving}, b.title),
+		lines.filter(line => line.length > 0).map(line => buildElement('div', {class: 'tileMeta'}, line)),
+	);
+}
+
+/**
+ * A book's tile in a list of books: its cover and title, then (`withSeries`, in a list not grouped by series) its
+ * series and number, its authors, and when you listened to it, or how far you are now. When the search `q` finds
+ * it by a title one of its editions was released under, that title is shown too.
+ * @param shared Book.sharedEditionTest() of the books listed
+ */
+export function listTile(
+	b: Book,
+	withSeries: boolean = false,
+	q: string = '',
+	shared: (ed: Edition) => boolean = () => false,
+): HTMLDivElement {
+	const found = foundBy(b, q, shared);
+	return bookTile(b, [
+		found.length ? [alsoPublishedAs(found)] : [],
+		withSeries ? seriesLine(b) : [],
+		authorLinks(b.authors),
+		listenedLine(b),
+	]);
+}
+
+/**
+ * When you listened to a book, in short words ("Listened Jun 2, 2023"), or, while you listen to it, how far you are
+ * after the on-air dot ("Listening now, 57%"); nothing when neither is known.
+ */
+export function listenedLine(b: Book): Child[] {
+	const progress = b.progress();
+	if (b.reading)
+		return [
+			buildElement('span', {class: 'live', 'aria-hidden': 'true'}),
+			progress === null
+				? spell('Listening now')
+				: spell('Listening now, {percent}%', {percent: Math.floor(progress * 100)}),
+		];
+	return b.read.length ? [spell('Listened {dates}', {dates: datesText(b.read, 'short')})] : [];
+}
+
+/**
+ * The titles a book's editions were released under besides its own that hold what was searched for (`q`), when
+ * its own title doesn't.
+ * @param shared Book.sharedEditionTest() of the books listed
+ */
+function foundBy(b: Book, q: string, shared: (ed: Edition) => boolean): string[] {
+	const wanted = q.trim().toLowerCase();
+	return wanted
+		? b
+				.alternativeTitles(shared)
+				.filter(t => t.toLowerCase().includes(wanted) && !b.title.toLowerCase().includes(wanted))
+		: [];
 }
 
 /**
@@ -503,11 +580,14 @@ export class BookList {
 	}
 }
 
+/** How a list of books is laid out: a grid of covers, or a list of cards, a line each. */
+export type Layout = 'grid' | 'list';
+
 /**
  * Books as a list draws them: grouped by series, each under its heading (what is kept about it), then the books
- * in no series; or, `sorted`, one list with each book's series. Then a Show more button that calls `onMore`, when
- * `more` books are not shown yet. A book the search `q` found by a title one of its editions was released under
- * shows that title.
+ * in no series; or, `sorted`, one list with each book's series. Each book a tile of a cover grid, or (`layout`
+ * 'list') a card in a list. Then a Show more button that calls `onMore`, when `more` books are not shown yet. A book
+ * the search `q` found by a title one of its editions was released under shows that title.
  */
 export function bookGroups(
 	books: Book[],
@@ -516,22 +596,26 @@ export function bookGroups(
 		more = 0,
 		onMore = () => {},
 		q = '',
+		layout = 'list',
 	}: {
 		sorted?: boolean;
 		more?: number;
 		onMore?: () => void;
 		q?: string;
+		layout?: Layout;
 	} = {},
 ): Child[] {
 	const out: Child[] = [];
 	const shared = q ? Book.sharedEditionTest(CATALOG.books) : () => false;
+	const grid = layout === 'grid';
 	const card: (b: Book, withSeries?: boolean) => HTMLDivElement = (b, withSeries = false) =>
-		bookCard(b, withSeries, q, shared);
+		grid ? listTile(b, withSeries, q, shared) : bookCard(b, withSeries, q, shared);
+	const listClass = grid ? 'tiles' : 'cards';
 	if (sorted)
 		out.push(
 			buildElement(
 				'div',
-				{class: 'cards'},
+				{class: listClass},
 				books.map(b => card(b, true)),
 			),
 		);
@@ -576,7 +660,7 @@ export function bookGroups(
 						note.length > 0 && buildElement('p', {class: 'series-note'}, note.join(' — ')),
 						buildElement(
 							'div',
-							{class: 'cards'},
+							{class: listClass},
 							group.map(b => card(b)),
 						),
 					),
@@ -598,7 +682,7 @@ export function bookGroups(
 					),
 					buildElement(
 						'div',
-						{class: 'cards'},
+						{class: listClass},
 						standalone.map(b => card(b)),
 					),
 				),
@@ -647,32 +731,4 @@ export function showEmptyCatalog() {
 			),
 		),
 	);
-}
-
-/**
- * A list page's search box and Filters button. Typing a search is one step back, however many letters it
- * took: the first change of the search adds a history entry, the rest of the typing updates it. On a phone
- * the filters fold away behind the button (styles.css), which opens them.
- * @param addressNow the address of what the page shows now
- * @param showView shows what the search says
- */
-export function watchSearchAndFilters(addressNow: () => string, showView: () => unknown) {
-	byId('filtersBtn').addEventListener('click', () => {
-		const open = byId('controls').classList.toggle('filtersOpen');
-		byId('filtersBtn').setAttribute('aria-expanded', String(open));
-	});
-	byId('q').addEventListener('input', () => {
-		const typing = !!(history.state && history.state.search);
-		setAddress(typing ? 'replace' : 'push', addressNow(), {search: true});
-		showView();
-	});
-}
-
-/**
- * On a phone the filters fold away behind a button (styles.css), which says how many of them are on.
- * @param filters the ids of the filters' fields
- */
-export function showFilterCount(filters: string[]) {
-	const on = filters.filter(id => fieldById(id).value).length;
-	byId('filtersBtn').textContent = on ? spell('Filters · {count}', {count: on}) : spell('Filters');
 }

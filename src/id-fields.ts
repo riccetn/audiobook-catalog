@@ -207,6 +207,23 @@ export function catalogIcon(catalog: string, favicon: boolean = true): HTMLEleme
 }
 
 /**
+ * An id in an external catalog as a chip: the catalog's mark (only the mark: viewing a page asks no other site for
+ * anything), its name (or `label`) and the id, linking to its page there when there is one.
+ * @param catalog the catalog's key (or a site's)
+ * @param kind what the id is of
+ */
+export function catalogChip(catalog: string, kind: ExternalKind, id: string, label?: string): HTMLElement {
+	const url = ExternalCatalog.url(catalog, kind, id);
+	const inner = [
+		catalogIcon(catalog, false),
+		buildElement('span', {}, buildElement('b', {}, label ?? ExternalCatalog.name(catalog)), ' ', id),
+	];
+	return url
+		? buildElement('a', {class: 'cat', href: url, target: '_blank', rel: 'noopener'}, inner)
+		: buildElement('span', {class: 'cat'}, inner);
+}
+
+/**
  * Put an entry's external ids in the fields externalFields() made.
  */
 export function fillExternalFields(prefix: string, kind: ExternalKind, ids: Record<string, string>) {

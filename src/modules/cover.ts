@@ -183,4 +183,33 @@ export class Cover {
 	static isCover(width: number, height: number): boolean {
 		return width > 1 && height > 1;
 	}
+
+	/**
+	 * A person's initials, for their monogram: the first letter (or digit) of their name's first word and of its
+	 * last, "Marisol Quenby" MQ, "Ursula K. Le Guin" UG, "Gullwing Audio" GA; one letter for a one-word name, and a
+	 * suffix ("Jr.", "III") left out. "?" for a name without a letter.
+	 */
+	static initials(name: string): string {
+		const words = name
+			.split(/[\s\-‐-―]+/)
+			.map(word => ({word, first: /[\p{L}\p{N}]/u.exec(word)?.[0]}))
+			.filter(x => x.first !== undefined);
+		while (words.length > 1 && /^(?:jr|sr|ii|iii|iv)\.?,?$/i.test(words[words.length - 1].word)) words.pop();
+		if (!words.length) return '?';
+		const letters = words.length > 1 ? [words[0], words[words.length - 1]] : [words[0]];
+		return letters.map(x => (x.first as string).toUpperCase()).join('');
+	}
+
+	/**
+	 * A person's monogram, the picture of them every list and page shows, as no catalog gives portraits: their
+	 * initials on the ground of a palette picked by their name (the same name always has the same one), in that
+	 * palette's type color, which reads on it at 4.5:1 or more.
+	 */
+	static monogram(name: string): Monogram {
+		const {bg, fg} = Cover.palette(name);
+		return {initials: Cover.initials(name), bg, fg};
+	}
 }
+
+/** A person's monogram (Cover.monogram): their initials, and the colors of its ground and its letters. */
+export type Monogram = {initials: string; bg: string; fg: string};

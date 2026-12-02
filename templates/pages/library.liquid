@@ -1,0 +1,39 @@
+{% layout 'layout' title: 'Library' nav: 'library.html' script: 'library.js' %}
+	<div class="pageHead">
+		<h1 class="pageTitle" id="pageTitle">Library</h1>
+		<div class="seg viewSwitch" role="group" aria-label="Show">
+			<button type="button" id="viewSeries" aria-pressed="true">Series</button>
+			<button type="button" id="viewBooks" aria-pressed="false">Books</button>
+		</div>
+		<a class="addbtn" id="toggleAdd" href="edit.html#add">+ Add a book</a>
+	</div>
+	<p class="sub" id="subtitle">Loading&hellip;</p>
+
+	<div class="controls libraryControls" id="controls">
+		<div class="searchField"><span class="icon i-search" aria-hidden="true"></span><input type="text" id="q" aria-label="Search the library" placeholder="Search series and authors&hellip;"></div>
+		<button type="button" id="filtersBtn" class="filtersBtn chip" aria-expanded="false" aria-controls="missingFilter readingFilter">Filters</button>
+		<div class="chips filterChips" id="filterChips">
+			<button type="button" class="chip" id="missingFilter" aria-pressed="false">Missing books</button>
+			<span class="chip pick"><select id="readingFilter" aria-label="Your listening status"></select><span class="icon i-down" aria-hidden="true"></span></span>
+			<span class="chip pick" hidden><select id="authorFilter" aria-label="Author"><option value="">All authors</option></select><span class="icon i-down" aria-hidden="true"></span></span>
+			<span class="chip pick" hidden><select id="genreFilter" aria-label="Genre"><option value="">All genres</option></select><span class="icon i-down" aria-hidden="true"></span></span>
+			<span class="chip pick" hidden><select id="readFilter" aria-label="When listened"><option value="">Listened any time</option></select><span class="icon i-down" aria-hidden="true"></span></span>
+			<span class="chip pick" hidden><select id="sortBy" aria-label="Order"><option value="">In series order</option><option value="read">Recently listened</option><option value="added">Recently added</option></select><span class="icon i-down" aria-hidden="true"></span></span>
+		</div>
+		<details class="viewMenu" id="viewMenu">
+			<summary class="chip" title="How the library is shown"><span class="icon i-grid" id="layoutIcon" aria-hidden="true"></span><span id="layoutLabel">Grid</span><span class="icon i-down" aria-hidden="true"></span></summary>
+			<div class="menu" role="group" aria-label="How the library is shown">
+				<button type="button" id="layoutGrid" aria-pressed="true"><span class="icon i-grid" aria-hidden="true"></span>Grid of covers</button>
+				<button type="button" id="layoutList" aria-pressed="false"><span class="icon i-list" aria-hidden="true"></span>List</button>
+				<label class="coversToggle" title="Covers are fetched from other catalogs by the ids the books have there, and their ISBNs; every book has its drawn cover without them"><input type="checkbox" id="showCovers" checked> Covers from other catalogs</label>
+			</div>
+		</details>
+	</div>
+
+	<div class="count-row">
+		<span id="resultCount"></span>
+	</div>
+	<div id="bgTask" class="bgTask" role="status" aria-live="polite"></div>
+	<p id="ioStatus" class="ioStatus" role="status"></p>
+
+	<div id="results"></div>

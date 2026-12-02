@@ -2,28 +2,49 @@
 
 **Add new Audible purchases or Goodreads books**: see [Audible](audible.md) and [Goodreads](goodreads.md).
 
-**The pages**: _Series_ (`index.html`) lists every series; a series' name opens its page (`series.html`). At its
+**Home** (`index.html`), where the app opens: the book you are listening to now, on a card in its cover's colors
+(since when, its title, series and number, who wrote and narrates it, where you are on a bar, and the _Place in the
+book_ field with **Save place**, **Finished today** and **Stop listening**, as on the book's page); when you are
+listening to none, it says so and points to the _Library_. Under it, _Up next in your series_: for each series you
+are listening to (_Your listening_ set to _Listening now_ on its page), the book after the last one you listened to or
+are listening to, with **+ Start listening**; _Missing from your series_: the numbers missing from the series you are
+listening to or waiting on, with the series' note, and those with no total yet (_How many books? No total yet_), each
+with **Ask the catalogs**, which opens the series' _Edit_ page to ask them; and _Recently finished_: the last books you
+listened to, as covers with the date, and _All you listened to_ (the books, by when you listened to them). Home reads
+only what it shows, so it opens as quickly on a large catalog. **+ Add a book** is at its top.
+
+**The Library** (`library.html`) holds the series and the books, two views of one page (**Series** and **Books** at its
+top), with one search box. The series (the first view) are cards: each its first three covers fanned out on the
+series' colors, its name and authors, a strip with a mark per number up to its released total (solid for the ones you
+have, dotted for the ones you lack), how much of it you have (_4 of 5, book 5 missing_; _3 books and 1 box set, total
+unknown_), and pills for where you are with it and whether more are coming; a card for the books in no series
+(_Standalone_) comes last. The filters are chips: **Missing books** (only the series that lack some) and _Your
+listening_; a page of 24 cards shows at a time, with **Show more**. A series' name opens its page (`series.html`). At its
 top, a band in the series' colors fans out its first covers beside its name, its authors, how many of its books you
 have of how many released and whether more are coming (_4 of 5 books, ongoing_), where you are with it (_Your
 listening_), **Edit** and `+ Add a book`, and its pages in other catalogs. Below, its books are a tracklist: a row each
 in order, with its number, cover, title, length and when you listened to it (or how far you are into the one you are
 listening to now, _Listening now, 57%_), and a check once you have listened to it. Each number you don't have is a
 dashed row in its place (_Book 5, not in your catalog_), the first with the series' note; box sets come after the
-books. _Standalone_ is the same page for the books in no series (`series.html#standalone`), by title. _Books_
-(`books.html`) lists every book, 50 at a time, with the search, filters and order. A book's title or cover, anywhere,
+books. _Standalone_ is the same page for the books in no series (`series.html#standalone`), by title. The Library's
+**Books** (`library.html#view=books`) lists every book, 50 at a time, grouped by series (or as one list when sorted),
+with the search, the filters as chips (_Author_, _Genre_, _Listened_ (a year, or _Listening now_) and the order). The
+view menu at the end of the chips (_Grid_) shows the series and books as a grid of covers or as a _List_ (the books as
+cards, the series as rows without covers), kept in this browser, and turns _Covers from other catalogs_ on or off. A
+book's title or cover, anywhere,
 opens its own page (`book.html`), and the cover moves into the page's own as it opens (not when your device asks for
 less motion).
 
-**Getting around**: the sidebar lists the pages, what you browse first (_Series_, _Books_, _Authors_, _Narrators_,
-_Publishers_, _Places_), then under _Manage_ _Import & export_, _Duplicates_ (with how many it found) and _Stats_; the
-page you are on is raised. Each page's name is its heading, or the name of what it shows (a series, a book, a person).
+**Getting around**: the sidebar lists the pages, what you browse first (_Home_, _Library_, _People_, _Places_), then
+under _Manage_ _Import & export_, _Duplicates_ (with how many it found) and _Stats_; the page you are on is raised (a
+series', a book's and the _Edit_ page under _Library_, a person's under _People_). Each page's name is its heading, or the name of what it shows (a series, a book, a person).
 On a narrower window the sidebar is a column of icons (point at one for its name); on a phone a tab bar at the bottom
 takes its place ([On your phone](phone.md)). The sidebar's foot says how old your last backup is
 ([Running the app and keeping your catalog](saving.md)) and picks the theme: _System_ (as your device is set), _Light_
 or _Dark_, kept in this browser.
 
 **Search**: **Search** at the top of the sidebar (or `/` anywhere but in a field, or Ctrl K, ⌘K on a Mac) finds what
-you type from any page: books by their title (or, when no title has it, by what the _Books_ search looks in: an
+you type from any page: books by their title (or, when no title has it, by what the Library's search of books looks in: an
 author, a narrator, an ISBN, an id), series, authors, narrators and publishers, and places, by any part of their name,
 a few of each, with the part that matched marked, and the actions _Add a book_, _Export a backup_, _Sync now_ and
 _Add a place_. The arrow keys move through them, Enter opens one and Esc closes it. It reads only what it lists, so it
@@ -61,7 +82,7 @@ edition has one: _Fill in from another catalog_ and AudiobookDB's **Compare** ke
 book's editions already have, first Amazon's image of each ASIN (an audiobook's square cover), then Open Library's of
 the edition's Open Library id and of its ISBN, and shows the first that loads; when none does, the drawn cover stays.
 Asking tells AudiobookDB, Amazon and Open Library which covers you look at, so _Covers from other catalogs_ (at the
-end of a series' page, and beside `+ Add a book` on _Books_) turns asking off, and every book shows its drawn cover;
+end of a series' page, and in the Library's view menu) turns asking off, and every book shows its drawn cover;
 the choice is kept in this browser. Firefox's strict tracking protection blocks Amazon's images; the cover then comes
 from Open Library when it has one.
 
@@ -69,7 +90,7 @@ from Open Library when it has one.
 
 Edit books on the _Edit_ page ([Editing books and series](editing-series.md)). **Edit** at the end of a book's page
 opens it for that book (`edit.html#book=…`): the book's fields and a card per edition, edited in place, with what
-the other catalogs you set up have for it when you ask them. `+ Add a book`, on _Books_ and on a series' page, opens it for a new book
+the other catalogs you set up have for it when you ask them. `+ Add a book`, on _Home_, the _Library_ and a series' page, opens it for a new book
 (`edit.html#add`), with the series and author filled in from where you were: the series you were looking at, and
 the author picked in the author filter (else the author of every book in the series). Nothing is saved until you
 press **Review & save** (**Save** in the list it opens); then the book's page opens, saying what was saved.
@@ -159,15 +180,16 @@ catalogs have changed, merge the backup instead: see [Merge a backup from anothe
 **Check the catalog**: **Check** on the _Import & export_ page lists errors and warnings (a series
 untidy name, a link to the wrong site...).
 
-**Authors' bios and links**: the _Authors_ page lists every author; each author's page (`author.html`) shows a bio,
-links to their website and their pages on Audible, Goodreads, Hardcover and the other catalogs, and their series and titles.
-Author names on the books link there. See [Authors](authors.md).
-
-**Narrators and publishers**: the _Narrators_ and _Publishers_ pages list everyone named on the editions,
-each with a page of their bio, links, series and titles; their names on the books link there. See
+**People**: _People_ (`people.html`) lists the authors (`#authors`, the first tab), narrators (`#narrators`) and
+publishers (`#publishers`), each with their monogram (their initials on colors picked by their name), how many books
+they have, and whether their name is another kind too (_1 book, narrates too_); the search box narrows the tab shown.
+Each has a page (`author.html`, `narrator.html`, `publisher.html`) with their monogram, the other kinds they are
+(_Narrates too_, linking to that page), a bio, their website and other links, their ids in other catalogs as chips
+(Audible, Goodreads, Hardcover, ...), **Edit** and, for an author, **Edit their books**, then their books as covers by
+series. Their names on the books link there. See [Authors](authors.md) and
 [Narrators and publishers](narrators-publishers.md).
 
-**Edit a series and its books**: press **Edit** at the top of a series' page (open it from _Series_). The
+**Edit a series and its books**: press **Edit** at the top of a series' page (open it from the _Library_). The
 _Edit series_ page shows the series and every book in it, each book with its fields (title, authors, number,
 genres, dates listened and its ids) and its editions, all of them editable in place, and what the other catalogs
 you set up have for them, to pick. **Edit their books** on an author's page does the same for their books, and a
@@ -186,15 +208,16 @@ Changing the series' name renames it on every book in the series.
 Renaming it to a series you already have moves its books into that one; the review says so, and what the
 page has replaces what the other series has.
 
-A series is an entry of its own: it stays when no book is in it any more ("no books yet" on _Series_), until you
+A series is an entry of its own: it stays when no book is in it any more ("No books yet" in the _Library_), until you
 remove it. **Remove series** on its _Edit series_ page takes it off its books, which stay in the catalog without a series
 or a number in it, and removes it; the first press says how many books it changes, the second does it.
 
-**Find books missing from a series**: when a series has a released total,
-the _Series_ page and the series' own page list the numbers you don't own (for example
-"missing #3, #5–7"). A boxed set (`"4-6"`) counts for every number in it, but not as one more book owned; a
-novella such as `"2.5"` doesn't count for book 2. Pick **Series with missing books** on _Series_ to see only
-those series. Series whose total is `"many"`, or that have no release info, are left out.
+**Find books missing from a series**: when a series has a released total, its card in the _Library_ names the
+numbers you don't own (_3 of 7, books 3, 5–7 missing_, and dotted marks on its strip), and the series' own page lists
+each as a dashed row. A boxed set (`"4-6"`) counts for every number in it, but not as one more book owned; a
+novella such as `"2.5"` doesn't count for book 2. The **Missing books** chip in the _Library_ shows only those
+series, and _Home_ lists the numbers missing from the series you are listening to or waiting on. Series whose total
+is `"many"`, or that have no release info, are left out (Home lists those you listen to as having no total yet).
 
 **Keep track of where you are with a series**: a series' _Status_ says whether its author means to write more
 (ongoing or complete); **Your listening**, the pill beside **Edit** on the series' page, says where you are with it:
@@ -210,9 +233,10 @@ those series. Series whose total is `"many"`, or that have no release info, are 
 
 Picking one saves it at once (with **Undo** in the status line), and the pill takes its color; _No listening
 status_ takes it off. It is also a field of the
-series on its _Edit series_ page. _Series_ shows it as an outlined tag beside the series' status (_listening now_,
-_waiting for more_, _paused_, _to listen to_, _finished_, _dropped_), and its filter (beside **Series with missing books**)
-shows the series with one of them, or with none (**No listening status**). **Check** warns about a series you are
+series on its _Edit series_ page. The _Library_ shows it as a pill on the series' card (_Listening_, _Waiting_,
+_Paused_, _Planned_, _Finished_, _Dropped_), and its _Your listening_ chip (beside **Missing books**) shows the series
+with one of them, or with none (**No listening status**). _Home_ shows the next book of the series you are listening
+to, and the books missing from those you listen to or wait on. **Check** warns about a series you are
 waiting for more of that is complete. It is yours alone: imports, comparisons and the other catalogs never set or send it.
 
 The status line says what an action did for a few seconds; an error (one starting _Not saved_, say) stays
@@ -220,7 +244,7 @@ until the next message or until you press **Dismiss** beside it. Screen readers 
 
 **Remove a book for good**: press **Edit** at the end of the book's page, then **Remove book** at the top of its
 _Edit_ page; the first press says what it does, the second takes it out of the catalog (with any changes not saved
-yet), opens its series' page (or _Books_) and adds it to
+yet), opens its series' page (or the Library's books) and adds it to
 the import exclusion list, as the ASINs, Goodreads ids (`Goodreads 4242`) and Hardcover
 ids (`Hardcover 501`) of its editions, and as `Title | Author`, so no later Audible, Goodreads or Hardcover
 import brings it back. Backups carry the list (`excluded`), one entry per line: an ASIN,
@@ -276,27 +300,31 @@ searching for an ASIN, a Goodreads id or a publisher works too.
 
 **Link to a series, a book or a search**: the address after the `#` says what a page shows, so
 you can bookmark it, share it with yourself or reload it: `series.html#series=…` (a series, from its name in the
-list), `series.html#standalone`, `index.html#q=coast&missing` (the series searched, only those with gaps), `index.html#reading=waiting` (the series
+list), `series.html#standalone`, `library.html#q=coast&missing` (the series searched, only those with gaps), `library.html#reading=waiting` (the series
 you are waiting for the next book of; `reading=none` for those with no listening status),
 `book.html#book=…` (a book's page: its title on its card links here, as do the other titles of a
-box set on theirs), and on _Books_ the search, filters and order: `books.html#q=quenby&genre=Fantasy&read=2023`
-(`read=undated` for books with no date listened). The browser's back and forward buttons step through what
+box set on theirs), the Library's books with the search, filters and order: `library.html#view=books&q=quenby&genre=Fantasy&read=2023`
+(`read=undated` for books with no date listened), and People's tabs, `people.html#narrators`. The browser's back and forward buttons step through what
 you looked at: each series, book and filter you pick is one step, and so is a search, however
 many letters you type. A series or book is named in the address by the id the catalog keeps for it, so
 the link still works after you retitle the book or rename the series; an address with the name or title
-(`series.html#series=The+Lantern+Coast`, `book.html#book=The+Salt+Road`) opens it too, and so do the addresses from
-when one page showed it all (`index.html#series=…` and `index.html#standalone` open the series' page,
-`index.html#books…` _Books_, `index.html#book=…` the book's page). An author's,
-a narrator's or a publisher's page is `author.html#a=…`, `narrator.html#n=…` or `publisher.html#p=…`; the addresses
-from when their lists showed them too (`authors.html#a=…` and the like) open it as well.
+(`series.html#series=The+Lantern+Coast`, `book.html#book=The+Salt+Road`) opens it too. The addresses of pages that
+moved still work: the list of series that `index.html` was (`index.html#q=…&missing&reading=…`) opens the _Library_,
+and `index.html#series=…`, `index.html#standalone`, `index.html#books…` and `index.html#book=…`, from when it showed
+it all, open the series' page, the Library's books and the book's page; `books.html#…` opens the Library's books with
+its search and filters (`library.html#view=books&…`), and `authors.html`, `narrators.html` and `publishers.html` their
+tab of _People_. An author's, a narrator's or a publisher's page is `author.html#a=…`, `narrator.html#n=…` or
+`publisher.html#p=…`; the addresses from when their lists showed them too (`authors.html#a=…` and the like) open it as
+well.
 
 **Keep track of when you listened to a book**: edit the book and fill in _Listened_
 (`2024-03-15`, or `2024-03` / `2024` if you don't remember the day; several dates, comma separated,
 for a second listen), or press **+ Listened today** under it. Quicker: open the book (its title) and press **+ Listened today**
-under its title, which saves at once and offers **Undo** for a few seconds. The date shows on the book, and on **Books** the
-_Listened in_ filter picks the books listened to in a given year, or those with no date yet. The order list beside the filters sorts
-**Books** by _Recently listened_ (the latest date listened first; books without one follow in series order) or _Recently added_
-(the books an import or _+ Add a book_ added last first) instead of by series; the address keeps it (`books.html#sort=read`). A Goodreads import
+under its title, which saves at once and offers **Undo** for a few seconds. The date shows on the book, and in the
+Library's books the _Listened in_ filter picks the books listened to in a given year, or those with no date yet. The
+order chip sorts them by _Recently listened_ (the latest date listened first; books without one follow in series
+order) or _Recently added_ (the books an import or _+ Add a book_ added last first) instead of by series; the address
+keeps it (`library.html#view=books&sort=read`). _Home_ shows the last ones you listened to. A Goodreads import
 fills in its _Date Read_ on books that have no dates yet (Goodreads keeps only the latest one); it never
 changes dates you already have. Audible imports do not set dates listened.
 
@@ -306,9 +334,10 @@ in the book_ field: type where you are (`3:12:45`, `12:45` or `3h 12m`) and pres
 length (its editions with one all agree on it), a bar shows how far in that is, with the place, the share
 (`30%`) and the whole length. **Finished today** adds today to its dates
 listened and ends it; **Stop listening** ends it without a date. Each saves at once and offers **Undo**. The book's
-Edit page has the same as _Listening since_ (with **+ Today**) and _Place in the book_; empty both to end it. The
-book's card says _Listening now_, its series' tracklist marks it, and on **Books** the _Listening now_ choice of the listened filter lists the books you
-are listening to (`books.html#read=reading`). A book you are listening to for the first time (no date listened yet) goes on
+Edit page has the same as _Listening since_ (with **+ Today**) and _Place in the book_; empty both to end it. _Home_
+opens on it, with the same bar, field and buttons. The book's card says _Listening now_, its series' tracklist marks
+it, and in the Library's books the _Listening now_ choice of the listened filter lists the books you are listening to
+(`library.html#view=books&read=reading`). A book you are listening to for the first time (no date listened yet) goes on
 Goodreads' _currently-reading_ shelf in an export, and is left off your _Read_ shelves on Hardcover and AudiobookDB;
 one you are listening to again stays on _read_.
 

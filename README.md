@@ -42,18 +42,21 @@ page on Open Library, Wikidata or Hardcover, or its ISBN.
   **More** holds the rest). **Search** (`/` or Ctrl K) finds a book, series, person or place from any page; the
   sidebar's foot says how old your last backup is and switches between the system's theme, light and dark
   ([Everyday workflows](docs/workflows.md)).
-- _Series_ lists every series and opens each one's page: its covers fanned out on a band of its colors, where you are
-  with it (listening now, waiting for the next book, paused, ...), **Edit**, and its books as a tracklist with the
-  numbers you lack in their place; _Books_ lists every book, searched, filtered and sorted; a book's title opens its
-  own page, laid out like a record's sleeve, with everything about it and its **Edit** and **Merge**. Every book has a
+- _Home_ opens the app on the book you are listening to, its place on a bar with **Save place**, **Finished today** and
+  **Stop listening** at hand; under it the next book of each series you are listening to, the books missing from the
+  series you listen to or wait on, and what you finished last.
+- _Library_ holds everything, as series or as books: the series as cards (their covers fanned out on their colors, a
+  mark per number, dotted where you lack one, where you are with each), each opening its page with its books as a
+  tracklist; the books as a grid of covers or a list, searched, filtered and sorted. A book's title opens its own
+  page, laid out like a record's sleeve, with everything about it and its **Edit** and **Merge**. Every book has a
   cover drawn in its series' colors, and the cover another catalog has, when it has one.
-  _Import & export_ imports CSVs, runs Hardcover and AudiobookDB, checks the catalog, makes backups and merges them; _Duplicates_
-  merges books entered twice; _Stats_ shows how complete the catalog is (what lacks an external id, a length, a release date, ...).
-- _Authors_ gives each author a page with a short bio, links to their website and their Audible, Goodreads
-  and Hardcover pages, and their series and titles ([Authors](docs/authors.md)). _Narrators_ and _Publishers_
-  do the same for everyone named on the editions ([Narrators and publishers](docs/narrators-publishers.md)).
+- _People_ lists the authors, narrators and publishers, a tab each; everyone has a page with their monogram, a short
+  bio, their website, their ids in other catalogs and their books by series ([Authors](docs/authors.md),
+  [Narrators and publishers](docs/narrators-publishers.md)).
 - _Places_ keeps where each story takes place: worlds (Earth, or invented ones with their authors and rights
   holders) and the places within them, so a book set in a city is set in its country and world too ([Places](docs/places.md)).
+- _Import & export_ imports CSVs, runs Hardcover and AudiobookDB, checks the catalog, makes backups and merges them; _Duplicates_
+  merges books entered twice; _Stats_ shows how complete the catalog is (what lacks an external id, a length, a release date, ...).
 - Every edit is saved in the browser as you make it. Each browser (and each phone) keeps its own
   catalog, so **Export** a backup now and then: it is the only copy outside the browser.
 - The pages speak British English ("catalogue") when your browser's first English language is a British

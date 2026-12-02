@@ -1,8 +1,11 @@
-// What differs between the authors, narrators and publishers: their lists (credits.ts) and their pages (credit.ts).
+// What differs between the authors, narrators and publishers: their tabs of People (people.ts) and their pages
+// (credit.ts); and the monogram each of them is pictured by.
+import {Cover} from './modules/cover.js';
 import {authorPageHref, narratorPageHref, publisherPageHref} from './store.js';
+import {buildElement} from './dom.js';
 import type {ContributorKind} from './modules/contributor.js';
 
-/** What differs between the three kinds, on their lists (credits.ts) and their pages. */
+/** What differs between the three kinds, on their tabs of People (people.ts) and their pages. */
 export interface CreditKind {
 	/** where the catalog keeps their info: CATALOG.narrators */
 	infoKey: ContributorKind;
@@ -12,10 +15,12 @@ export interface CreditKind {
 	one: 'author' | 'narrator' | 'publisher';
 	/** 'narrators' */
 	many: string;
-	/** the list's title: 'Narrators' */
+	/** the tab's title: 'Narrators' */
 	title: string;
-	/** the list's page: 'narrators.html' */
+	/** their tab of People: 'people.html#narrators' */
 	list: string;
+	/** what someone's page of another kind says when the same name is one of these too, linking here: 'Narrates too' */
+	too: string;
 	/** someone's page: 'narrator.html' */
 	page: string;
 	/** the subtitle of someone with no books */
@@ -46,7 +51,7 @@ export interface CreditTexts {
 	removeBooks: string;
 	/** the first Remove of one without books: {name} */
 	removeNone: string;
-	/** the link to the list */
+	/** the link to their tab of People */
 	all: string;
 	/** the list when the search finds none */
 	noMatch: string;
@@ -54,6 +59,8 @@ export interface CreditTexts {
 	noneYet: string;
 	/** what Search says of one it found: {books} ("4 books") */
 	found: string;
+	/** their tab's search box */
+	search: string;
 }
 
 export const CREDIT_KINDS: Record<'author' | 'narrator' | 'publisher', CreditKind> = {
@@ -63,7 +70,8 @@ export const CREDIT_KINDS: Record<'author' | 'narrator' | 'publisher', CreditKin
 		one: 'author',
 		many: 'authors',
 		title: 'Authors',
-		list: 'authors.html',
+		list: 'people.html#authors',
+		too: 'Writes too',
 		page: 'author.html',
 		none: 'No books by this author in the catalog.',
 		site: ['Personal website', 'https://'],
@@ -81,6 +89,7 @@ export const CREDIT_KINDS: Record<'author' | 'narrator' | 'publisher', CreditKin
 			noMatch: 'No authors match your search.',
 			noneYet: 'No books yet.',
 			found: 'Author, {books}',
+			search: 'Search authors…',
 		},
 		href: authorPageHref,
 	},
@@ -90,7 +99,8 @@ export const CREDIT_KINDS: Record<'author' | 'narrator' | 'publisher', CreditKin
 		one: 'narrator',
 		many: 'narrators',
 		title: 'Narrators',
-		list: 'narrators.html',
+		list: 'people.html#narrators',
+		too: 'Narrates too',
 		page: 'narrator.html',
 		none: 'No books narrated by them in the catalog.',
 		site: ['Personal website', 'https://'],
@@ -108,6 +118,7 @@ export const CREDIT_KINDS: Record<'author' | 'narrator' | 'publisher', CreditKin
 			noMatch: 'No narrators match your search.',
 			noneYet: "No narrators yet: they come from the books' editions.",
 			found: 'Narrator, {books}',
+			search: 'Search narrators…',
 		},
 		href: narratorPageHref,
 	},
@@ -117,7 +128,8 @@ export const CREDIT_KINDS: Record<'author' | 'narrator' | 'publisher', CreditKin
 		one: 'publisher',
 		many: 'publishers',
 		title: 'Publishers',
-		list: 'publishers.html',
+		list: 'people.html#publishers',
+		too: 'Publishes too',
 		page: 'publisher.html',
 		none: 'No books from this publisher in the catalog.',
 		site: ['Website', 'https://'],
@@ -135,7 +147,26 @@ export const CREDIT_KINDS: Record<'author' | 'narrator' | 'publisher', CreditKin
 			noMatch: 'No publishers match your search.',
 			noneYet: "No publishers yet: they come from the books' editions.",
 			found: 'Publisher, {books}',
+			search: 'Search publishers…',
 		},
 		href: publisherPageHref,
 	},
 };
+
+/**
+ * Someone's monogram (Cover.monogram): their initials on a ground picked by their name, which a screen reader
+ * passes over, as their name is written beside it.
+ * @param cls more classes, for its size ('large' on their page)
+ */
+export function avatar(name: string, cls: string = ''): HTMLElement {
+	const {initials, bg, fg} = Cover.monogram(name);
+	return buildElement(
+		'span',
+		{
+			class: cls ? `avatar ${cls}` : 'avatar',
+			style: `--avatar-bg: ${bg}; --avatar-fg: ${fg}`,
+			'aria-hidden': 'true',
+		},
+		initials,
+	);
+}

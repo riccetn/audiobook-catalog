@@ -181,70 +181,6 @@
 		background: color-mix(in oklab, var(--accent) 7%, var(--surface));
 		font-size: var(--text-ui);
 	}
-	.readingText {
-		display: flex;
-		align-items: center;
-		gap: 9px;
-		margin: 0;
-		color: var(--accent-text);
-		font-weight: 600;
-	}
-	.scrub {
-		position: relative;
-		height: 6px;
-		margin: 18px 0 8px;
-		border-radius: 9px;
-		background: color-mix(in oklab, var(--ink) 12%, transparent);
-	}
-	.scrub span {
-		position: absolute;
-		inset: 0 auto 0 0;
-		border-radius: 9px;
-		background: var(--accent);
-	}
-	.scrub span::after {
-		content: '';
-		position: absolute;
-		right: -7px;
-		top: -4px;
-		width: 14px;
-		height: 14px;
-		border-radius: 50%;
-		background: var(--accent);
-		box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 7%, var(--surface));
-	}
-	.times {
-		display: flex;
-		justify-content: space-between;
-		gap: 12px;
-		margin: 0;
-		color: var(--ink-2);
-		font-size: var(--text-meta);
-		font-variant-numeric: tabular-nums;
-	}
-	.readingText + .times {
-		margin-top: 8px;
-	}
-	.readingControls {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px;
-		margin-top: 16px;
-	}
-	.readingControls label {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		margin-right: 4px;
-		color: var(--ink-2);
-	}
-	.readingControls input {
-		width: 7.5em;
-		min-height: 32px;
-		font-variant-numeric: tabular-nums;
-	}
-
 	/* the liner notes: credits, when you listened to it, and where it is elsewhere, side by side */
 	.liner {
 		display: grid;
@@ -316,36 +252,6 @@
 		font-size: var(--text-meta);
 	}
 
-	/* where it is elsewhere: a chip per id, its catalog's mark beside it */
-	.cats {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-	}
-	.cat {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		max-width: 100%;
-		min-height: 30px;
-		padding: 5px 10px 5px 5px;
-		border-radius: 9px;
-		background: var(--surface);
-		color: var(--ink);
-		font-size: var(--text-meta);
-		text-decoration: none;
-		overflow-wrap: anywhere;
-	}
-	.cat .catIcon {
-		margin: 0;
-		vertical-align: 0;
-	}
-	.cat b {
-		font-weight: 600;
-	}
-	a.cat:hover {
-		background: var(--surface-2);
-	}
 	.bookLinks .weblinks {
 		display: flex;
 		flex-wrap: wrap;

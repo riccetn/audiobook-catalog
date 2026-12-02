@@ -1,0 +1,289 @@
+/* The Library (library.html, library.js): the heading with the Series and Books switch, the search field, the
+   filters as chips and the view menu; the series as cards (their covers fanned out on their colors, --tint, a strip
+   with a mark per number) or as rows, and the books as a cover grid or a list. */
+@layer pages {
+	.libraryControls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+		margin-bottom: 12px;
+	}
+	.libraryControls .searchField {
+		flex: 1 1 100%;
+	}
+	/* the glass stays clear of what is typed (over the search boxes' own padding) */
+	.searchField input {
+		padding-left: 38px;
+	}
+	.chip.pick select {
+		flex: none;
+		max-width: 230px;
+	}
+	.filterChips {
+		display: flex;
+		flex: 1 1 auto;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+
+	/* the view menu: Grid or List, and whether covers are fetched */
+	.viewMenu {
+		position: relative;
+		margin-left: auto;
+	}
+	.viewMenu > summary {
+		list-style: none;
+		cursor: pointer;
+	}
+	.viewMenu > summary::-webkit-details-marker {
+		display: none;
+	}
+	.viewMenu[open] > summary {
+		background: var(--surface-2);
+		color: var(--ink);
+	}
+	.viewMenu .menu {
+		position: absolute;
+		z-index: 6;
+		top: calc(100% + 6px);
+		right: 0;
+		display: grid;
+		gap: 2px;
+		min-width: 250px;
+		padding: 6px;
+		border-radius: var(--radius-md);
+		background: var(--card);
+		box-shadow: var(--shadow-2);
+	}
+	.viewMenu .menu button {
+		justify-content: flex-start;
+		gap: 10px;
+		min-height: 36px;
+		padding: 6px 10px;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--ink);
+		font-weight: 500;
+	}
+	.viewMenu .menu button:hover {
+		background: var(--surface);
+	}
+	.viewMenu .menu button[aria-pressed='true'] {
+		background: var(--surface-2);
+		font-weight: 600;
+	}
+	.viewMenu .coversToggle {
+		margin-top: 4px;
+		padding: 10px;
+		border-top: 1px solid var(--line);
+		color: var(--ink);
+	}
+
+	/* ---------------------------------------------------------------- the series as cards */
+	.seriesCards {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+		gap: 18px;
+	}
+	.seriesCard {
+		--tint: var(--ink-3);
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		padding-bottom: 14px;
+		overflow: hidden;
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+	}
+	.cardArt {
+		display: grid;
+		place-items: center;
+		height: 148px;
+		overflow: hidden;
+		background: color-mix(in oklab, var(--tint) 24%, var(--surface));
+	}
+	.cardArt .fan {
+		position: relative;
+		width: 176px;
+		height: 120px;
+	}
+	.cardArt .fan .cover.fanned {
+		position: absolute;
+		top: 12px;
+		left: 41px;
+		width: 94px;
+		border-radius: var(--radius-sm);
+		box-shadow: 0 12px 24px -10px rgb(0 0 0 / 0.65);
+	}
+	.cardArt .fan-1 .cover.fanned {
+		top: 6px;
+		left: 36px;
+		width: 104px;
+	}
+	.cardArt .fan-2 .cover.fanned:nth-child(1) {
+		transform: translateX(-28px) rotate(-6deg) scale(0.92);
+	}
+	.cardArt .fan-2 .cover.fanned:nth-child(2) {
+		transform: translateX(28px) rotate(6deg) scale(0.92);
+	}
+	.cardArt .fan-3 .cover.fanned:nth-child(1) {
+		transform: translateX(-48px) rotate(-9deg) scale(0.86);
+	}
+	.cardArt .fan-3 .cover.fanned:nth-child(2) {
+		z-index: 1;
+	}
+	.cardArt .fan-3 .cover.fanned:nth-child(3) {
+		transform: translateX(48px) rotate(9deg) scale(0.86);
+	}
+	.cardText {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+		padding: 12px 14px 0;
+	}
+	.cardName {
+		margin: 0;
+		font: 700 17px / 1.15 var(--font-display);
+		font-stretch: 92%;
+		letter-spacing: -0.005em;
+		overflow-wrap: anywhere;
+	}
+	.cardName a {
+		color: var(--ink);
+		text-decoration: none;
+	}
+	.cardName a:hover {
+		text-decoration: underline;
+		text-decoration-thickness: 1.5px;
+		text-underline-offset: 0.18em;
+	}
+	.cardBy,
+	.cardAmount {
+		margin: 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.cardAmount {
+		font-variant-numeric: tabular-nums;
+	}
+	.cardBy a {
+		color: inherit;
+		text-decoration: none;
+	}
+	.cardBy a:hover {
+		color: var(--ink);
+		text-decoration: underline;
+	}
+	/* a mark per number: solid for those you have, dotted for those you lack */
+	.strip {
+		display: flex;
+		gap: 3px;
+		margin: 10px 0 6px;
+	}
+	.strip i {
+		flex: 1;
+		min-width: 2px;
+		height: 5px;
+		border-radius: 3px;
+		background: var(--ink);
+	}
+	.strip i.miss {
+		background: repeating-linear-gradient(90deg, var(--ink-3) 0 3px, transparent 3px 6px);
+		opacity: 0.8;
+	}
+	.cardPills {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin: 10px 0 0;
+	}
+
+	/* the series as a list: a row each, its colors as a line at its start */
+	.seriesCards.rows {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0;
+	}
+	.seriesCards.rows .seriesCard {
+		padding: 12px 0 12px 16px;
+		border-bottom: 1px solid var(--line);
+		border-radius: 0;
+		background: none;
+		box-shadow: inset 4px 0 0 var(--tint);
+	}
+	.seriesCards.rows .cardText {
+		display: grid;
+		grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 2px 24px;
+		padding: 0;
+	}
+	.seriesCards.rows .cardName,
+	.seriesCards.rows .cardBy {
+		grid-column: 1;
+	}
+	.seriesCards.rows .strip {
+		grid-row: 1;
+		grid-column: 2;
+		margin: 0;
+	}
+	.seriesCards.rows .cardAmount {
+		grid-column: 2;
+	}
+	.seriesCards.rows .cardPills {
+		grid-row: 1 / span 2;
+		grid-column: 3;
+		justify-content: flex-end;
+		margin: 0;
+	}
+
+	/* a phone: the filters fold away behind their button; two cards to a row, and the rows stacked */
+	@media (max-width: 720px) {
+		.pageHead .viewSwitch {
+			order: 3;
+		}
+		.filtersBtn {
+			display: inline-flex;
+		}
+		.libraryControls:not(.filtersOpen) .filterChips {
+			display: none;
+		}
+		.libraryControls .filterChips {
+			order: 3;
+			flex-basis: 100%;
+		}
+		.seriesCards {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 12px;
+		}
+		.cardArt {
+			height: 118px;
+		}
+		.cardArt .fan {
+			scale: 0.78;
+		}
+		.cardText {
+			padding: 10px 12px 0;
+		}
+		.seriesCards.rows .cardText {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.seriesCards.rows .strip,
+		.seriesCards.rows .cardAmount,
+		.seriesCards.rows .cardPills {
+			grid-row: auto;
+			grid-column: 1;
+			justify-content: flex-start;
+		}
+		.seriesCards.rows .strip {
+			margin: 6px 0 2px;
+		}
+		.seriesCards.rows .cardPills {
+			margin-top: 6px;
+		}
+	}
+}

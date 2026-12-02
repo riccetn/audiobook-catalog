@@ -1,5 +1,5 @@
 // What the browser smoke tests (app.smoke.*.test.ts) share: boot() runs a page's real HTML and modules
-// (index.html + series-list.js and the modules it imports, ...) in Node against a tiny fake DOM, a fake localStorage
+// (library.html + library.js and the modules it imports, ...) in Node against a tiny fake DOM, a fake localStorage
 // holding the demo data and a fake IndexedDB, so they need no dependencies and no browser. The modules run as ES
 // modules in node:vm, which needs --experimental-vm-modules. The tests are in several files so that node --test
 // runs them side by side.
@@ -28,13 +28,11 @@ export const read = (file: string): string => {
 // narrator's and a publisher's
 export const PAGES = [
 	'index.html',
-	'books.html',
+	'library.html',
+	'people.html',
+	'places.html',
 	'import.html',
 	'duplicates.html',
-	'authors.html',
-	'narrators.html',
-	'publishers.html',
-	'places.html',
 	'stats.html',
 ];
 export const ALL_PAGES = [
@@ -47,6 +45,8 @@ export const ALL_PAGES = [
 	'publisher.html',
 	'place.html',
 ];
+// the pages that moved, each a small page that sends its address on (moved.ts)
+export const MOVED_PAGES = ['books.html', 'authors.html', 'narrators.html', 'publishers.html'];
 // someone's page shows the one its address names; without one it goes to the list
 export const PAGE_HASH: Record<string, string> = {
 	'series.html': '#series=The+Lantern+Coast',
@@ -576,7 +576,7 @@ export interface Booted {
  * there is none when `files` is null.
  */
 export async function boot({
-	page = 'index.html',
+	page = 'library.html',
 	files = DEMO,
 	storage = new Map(),
 	hash = '',
@@ -870,8 +870,21 @@ export const saveEdit = async ({els}: {els: Record<string, FakeElement>}) => {
 };
 // the first of the demo books
 export const SALT_ROAD: string = JSON.parse(DEMO_BOOKS)[0].t;
-// The book cards in a list.
-export const cards = (html: string) => (html.match(/class="book"/g) || []).length;
+// The books in a list: its cards, or its tiles.
+export const cards = (html: string) => (html.match(/class="(?:book|tile(?: on)?)"/g) || []).length;
+// A browser that lays the Library out as a list (the view menu's List), rather than as covers: `storage`, set so.
+export const listLayout = (storage: Map<string, string> = new Map()) =>
+	storage.set('audiobook-catalog-library-layout', 'list');
+// The titles of the books a list shows, in order: its cards', or its tiles'.
+export const listedTitles = (html: string) =>
+	[
+		...html.matchAll(
+			/(?:<div class="title"><a href="[^"]+"[^>]*>|<a class="tileTitle" href="[^"]+"[^>]*>)([^<]+)<\/a>/g,
+		),
+	].map(m => decode(m[1]));
+// The series the Library's series view shows, by name, in order (and Standalone, when its card is shown).
+export const seriesNames = (html: string) =>
+	[...html.matchAll(/<h2 class="cardName"><a href="[^"]*">([^<]+)<\/a><\/h2>/g)].map(m => decode(m[1]));
 // The books in a series' tracklist (its rows of books, not the dashed rows of the numbers it lacks).
 export const tracks = (html: string) => (html.match(/class="track(?: on)?"/g) || []).length;
 // A series' page (series.html#series=<id or name>), once it shows the series.

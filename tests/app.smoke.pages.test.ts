@@ -11,6 +11,7 @@ import {fakeHardcover, hardcoverState} from './fake-hardcover.ts';
 import {fakeCatalogs, fakeProxyCatalogs} from './fake-catalogs.ts';
 import {
 	ALL_PAGES,
+	MOVED_PAGES,
 	PAGES,
 	SALT_ROAD,
 	addEditionOn,
@@ -25,7 +26,12 @@ import {
 	bootSeries,
 	cards,
 	tracks,
+	seriesNames,
+	listedTitles,
+	listLayout,
 	demoBooks,
+	DEMO,
+	DEMO_INFO,
 	draftEditions,
 	entryOf,
 	hashValue,
@@ -148,26 +154,27 @@ test("a form's Cancel sits next to its Save, and a Remove button comes after bot
 	assert.equal(forms, 4, 'the author, narrator, publisher and place forms');
 });
 test("Skip to content focuses the page's content and leaves the address alone", async () => {
-	const {ctx, run} = await boot({page: 'books.html', hash: '#q=salt'});
+	const {ctx, run} = await boot({page: 'library.html', hash: '#view=books&q=salt'});
 	let focused = false;
 	run(`document.getElementById('main')`).focus = () => (focused = true);
 	let prevented = false;
 	run(`document.querySelector('a.skipLink')`).dispatch('click', {preventDefault: () => (prevented = true)});
 	assert.ok(focused && prevented);
-	assert.equal(ctx.location.hash, '#q=salt');
+	assert.equal(ctx.location.hash, '#view=books&q=salt');
 });
 test('the sidebar lists the pages in their groups, each with its icon, and marks where the page is; the tab bar too', () => {
 	const groups = NAV as {label: string; links: {href: string; label: string; icon: string; badge?: string}[]}[];
 	const links = groups.flatMap(group => group.links);
 	assert.deepEqual(links.map(link => link.href).sort(), [...PAGES].sort(), 'the pages a page links to are the nav');
-	// each page's nav as written, by the list in build.mjs; a book's page marks Books, an author's Authors, ...
+	// each page's nav as written, by the list in build.mjs; a series', a book's and the Edit page mark the Library,
+	// an author's, a narrator's and a publisher's People, a place's Places
 	const UNDER: Record<string, string> = {
-		'series.html': 'index.html',
-		'book.html': 'books.html',
-		'edit.html': 'index.html',
-		'author.html': 'authors.html',
-		'narrator.html': 'narrators.html',
-		'publisher.html': 'publishers.html',
+		'series.html': 'library.html',
+		'book.html': 'library.html',
+		'edit.html': 'library.html',
+		'author.html': 'people.html',
+		'narrator.html': 'people.html',
+		'publisher.html': 'people.html',
 		'place.html': 'places.html',
 	};
 	for (const page of ALL_PAGES) {
@@ -204,7 +211,7 @@ test('the sidebar lists the pages in their groups, each with its icon, and marks
 		// the Duplicates link's count is a badge, empty until it is counted
 		assert.equal(nav.querySelector('a[href="duplicates.html"]')!.querySelector('.badge')!.id, 'dupCount');
 
-		// a phone's tab bar: Series, Books, Search, Authors, then More, which stands for every other page
+		// a phone's tab bar: Home, Library, Search, People, then More, which stands for every other page
 		const bar = body.querySelector('nav.tabBar')!;
 		assert.deepEqual(
 			bar.children.map(tab => tab.getAttribute('href') || (tab.id === 'moreBtn' ? 'more' : 'search')),
@@ -213,7 +220,7 @@ test('the sidebar lists the pages in their groups, each with its icon, and marks
 		assert.ok(bar.children[2].classList.contains('openSearch'));
 		assert.deepEqual(
 			bar.children.map(tab => tab.querySelector('.tabLabel')!.textContent),
-			['Series', 'Books', 'Search', 'Authors', 'More'],
+			['Home', 'Library', 'Search', 'People', 'More'],
 		);
 		const marked = bar.children.filter(tab => tab.classList.contains('current'));
 		assert.deepEqual(
@@ -237,14 +244,14 @@ test('on a phone, More opens the sidebar as a sheet over the page, and Esc, the 
 	assert.equal(more.getAttribute('aria-expanded'), 'false');
 	assert.ok(els.sheetShade.hasAttribute('hidden'));
 	let focused = '';
-	run(`document.querySelector('a[href="narrators.html"]')`).focus = () => (focused = 'narrators.html');
+	run(`document.querySelector('a[href="places.html"]')`).focus = () => (focused = 'places.html');
 	run(`document.getElementById('moreBtn')`).focus = () => (focused = 'more');
 	more.dispatch('click');
 	assert.ok(els.side.classList.contains('open'));
 	assert.equal(more.getAttribute('aria-expanded'), 'true');
 	assert.ok(!els.sheetShade.hasAttribute('hidden'));
 	assert.ok(els.main.hasAttribute('inert'), 'the page behind it is out of reach');
-	assert.equal(focused, 'narrators.html', 'the first link the tab bar has no tab for');
+	assert.equal(focused, 'places.html', 'the first link the tab bar has no tab for');
 	assert.equal(run('sheetOpen()'), true);
 	// Esc closes it, and the focus goes back to More
 	fire('keydown', {key: 'Escape', target: els.side, preventDefault() {}});
@@ -264,9 +271,13 @@ test('on a phone, More opens the sidebar as a sheet over the page, and Esc, the 
 	els.backupAge.dispatch('click');
 	assert.equal(run('sheetOpen()'), false);
 	// a page with a tab of its own marks it, not More
-	const books = await boot({page: 'books.html'});
+	const books = await boot({page: 'library.html', hash: '#view=books'});
 	assert.ok(!books.els.moreBtn.classList.contains('current'));
-	assert.ok(books.run(`document.querySelector('nav.tabBar a[href="books.html"]')`).classList.contains('current'));
+	assert.ok(books.run(`document.querySelector('nav.tabBar a[href="library.html"]')`).classList.contains('current'));
+	// so does a page under one: an author's page, under People
+	const author = await boot({page: 'author.html', hash: '#a=Ann+Vale'});
+	assert.ok(!author.els.moreBtn.classList.contains('current'));
+	assert.ok(author.run(`document.querySelector('nav.tabBar a[href="people.html"]')`).classList.contains('current'));
 });
 test("the theme switch shows the app in the system's theme, light or dark, kept in this browser and put on a page before it is drawn", async () => {
 	const storage = new Map<string, string>();
@@ -339,21 +350,93 @@ test("the theme switch shows the app in the system's theme, light or dark, kept 
 	next.fire('storage', {key: 'audiobook-catalog-theme'});
 	assert.equal(next.ctx.document.documentElement.getAttribute('data-theme'), 'dark');
 });
-test('opens on the series overview, with a row per series', async () => {
-	const {els} = await boot();
+test('the Library opens on the series, a card each: its covers fanned on its colors, its numbers as a strip, and pills', async () => {
+	const {els, get, readable} = await boot();
 	const seriesCount = new Set(demoBooks.filter(b => b.s).map(b => b.s)).size;
-	assert.match(els.subtitle.textContent, new RegExp(`^${seriesCount} series across ${demoBooks.length} audiobooks`));
-	assert.equal((els.results.innerHTML.match(/class="srow-title"/g) || []).length, seriesCount + 1); // + "Standalone"
-	assert.equal(
-		els.resultCount.textContent,
-		`${seriesCount} series and the standalone books shown`,
-		'every row counted',
-	);
-	assert.doesNotMatch(els.subtitle.textContent, /tap/, 'no touch words on a page a mouse reads too');
-	assert.equal(els.pageTitle.textContent, 'Series');
-	assert.equal(els.toggleAdd, undefined, "books are added on a series' page or the books page");
+	assert.equal(els.subtitle.textContent, `${demoBooks.length} audiobooks and ${seriesCount} series`);
+	assert.equal(els.pageTitle.textContent, 'Library');
+	assert.equal(els.viewSeries.getAttribute('aria-pressed'), 'true');
+	assert.equal(els.viewBooks.getAttribute('aria-pressed'), 'false');
+	assert.deepEqual(seriesNames(els.results.innerHTML), [
+		'Halloway & Finch',
+		'The Lantern Coast',
+		'The Orchard Cycle',
+		'Standalone',
+	]);
+	assert.equal(els.resultCount.textContent, `${seriesCount} series and 3 standalone books`, 'every card counted');
+	assert.equal(els.toggleAdd.getAttribute('href'), 'edit.html#add');
 	assert.equal(els.seriesEdit, undefined, 'a series is edited from its page');
-	assert.equal(els.showCovers, undefined, 'the list shows no covers');
+	// only the series' filters show; the books' wait for their view
+	assert.deepEqual(
+		['missingFilter', 'readingFilter', 'authorFilter', 'genreFilter', 'readFilter', 'sortBy'].map(
+			id => els[id].closest('.chip')!.hidden === true,
+		),
+		[false, false, true, true, true, true],
+	);
+	// a series' card: tinted with its palette, its first three covers fanned, its name and authors, a strip with a
+	// mark per number (dotted for the one you lack), how much of it you have, and where you are with it
+	const lantern = seriesIdOf(get, 'The Lantern Coast');
+	const card = els.results.querySelector(`article[data-id="${lantern}"]`)!;
+	assert.equal(card.getAttribute('style'), `--tint: ${get(`Cover.palette('${lantern}').bg`)}`);
+	assert.equal(card.querySelector('.fan')!.className, 'fan fan-3');
+	assert.deepEqual(
+		card.querySelectorAll('.coverTitle').map(t => t.textContent),
+		['The Salt Road', 'Beacons at Low Tide', 'The Drowned Chart'],
+	);
+	assert.equal(card.querySelector('a.cardArt')!.getAttribute('href'), `series.html#series=${lantern}`);
+	assert.match(
+		readable(card.innerHTML),
+		/<p class="cardBy"><a href="author\.html#a=Marisol\+Quenby">Marisol Quenby<\/a><\/p>/,
+	);
+	assert.equal(card.querySelector('.strip')!.innerHTML, '<i></i><i></i><i></i><i></i><i class="miss"></i>');
+	assert.equal(card.querySelector('.cardAmount')!.textContent, '4 of 5, book 5 missing');
+	assert.equal(card.querySelector('.cardPills')!.innerHTML, '<span class="pill">Ongoing</span>');
+	const cardOf = (name: string) => els.results.querySelector(`article[data-id="${seriesIdOf(get, name)}"]`)!;
+	assert.equal(cardOf('Halloway & Finch').querySelector('.cardAmount')!.textContent, '2 of 2');
+	assert.equal(cardOf('Halloway & Finch').querySelector('.fan')!.className, 'fan fan-2');
+	// no total: a mark per title, and the box set said apart
+	assert.equal(
+		cardOf('The Orchard Cycle').querySelector('.cardAmount')!.textContent,
+		'3 books and 1 box set, total unknown',
+	);
+	assert.equal(cardOf('The Orchard Cycle').querySelector('.strip')!.innerHTML, '<i></i><i></i><i></i>');
+	assert.equal(cardOf('The Orchard Cycle').querySelector('.cardPills'), null, 'no pills to show');
+	// the books in no series: a card of their own, last
+	const standalone = els.results.querySelector('article.standalone')!;
+	assert.equal(standalone.querySelector('.cardName a')!.getAttribute('href'), 'series.html#standalone');
+	assert.equal(standalone.querySelector('.cardAmount')!.textContent, '3 books');
+	assert.equal(standalone.querySelectorAll('.cover').length, 3);
+});
+test("a series' card has pills for where you are with it and whether its author writes more, and the list lays it out as a row", async () => {
+	const info = JSON.parse(DEMO_INFO);
+	info['The Lantern Coast'].reading = 'reading';
+	const files = {...DEMO, 'series-info.json': JSON.stringify(info)};
+	const storage = new Map<string, string>();
+	const {els, get} = await boot({files, storage});
+	const lantern = seriesIdOf(get, 'The Lantern Coast');
+	const pills = () => els.results.querySelector(`article[data-id="${lantern}"]`)!.querySelector('.cardPills')!;
+	assert.equal(
+		pills().innerHTML,
+		'<span class="pill reading" title="Listening now"><span class="dot" aria-hidden="true"></span>Listening</span><span class="pill">Ongoing</span>',
+	);
+	// the view menu: a list of rows, without covers, kept in this browser
+	assert.equal(els.layoutGrid.getAttribute('aria-pressed'), 'true');
+	assert.equal(els.layoutLabel.textContent, 'Grid');
+	els.layoutList.dispatch('click');
+	await idle();
+	assert.equal(storage.get('audiobook-catalog-library-layout'), 'list');
+	assert.equal(els.layoutList.getAttribute('aria-pressed'), 'true');
+	assert.equal(els.layoutLabel.textContent, 'List');
+	assert.equal(els.layoutIcon.className, 'icon i-list');
+	assert.match(els.results.innerHTML, /^<div class="seriesCards rows">/);
+	assert.equal(els.results.querySelectorAll('.cover').length, 0, 'no covers in a list');
+	assert.equal(pills().textContent, 'ListeningOngoing');
+	const again = await boot({files, storage});
+	assert.match(again.els.results.innerHTML, /^<div class="seriesCards rows">/);
+	assert.equal(again.run('LAYOUT'), 'list');
+	again.els.layoutGrid.dispatch('click');
+	await idle();
+	assert.match(again.els.results.innerHTML, /^<div class="seriesCards">/);
 });
 test("a series' page shows exactly that series, and its books can be added to", async () => {
 	const counts: Record<string, number> = {};
@@ -361,13 +444,13 @@ test("a series' page shows exactly that series, and its books can be added to", 
 	const [series] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
 	const {els, get} = await bootSeries(series);
 	assert.equal(tracks(els.results.innerHTML), counts[series]);
-	assert.match(els.crumb.innerHTML, /<a href="index\.html">← All series<\/a>/);
+	assert.match(els.crumb.innerHTML, /<a href="library\.html">← Library<\/a>/);
 	assert.equal(els.pageTitle.textContent, series, "the series' name is the page's heading, once");
 	assert.doesNotMatch(els.results.innerHTML, /series-title|series-group/, 'no heading of the series again');
 	assert.equal(els.controls, undefined, 'nothing to search');
 	assert.equal(els.toggleAdd.getAttribute('href'), `edit.html#add&series=${seriesIdOf(get, series)}`);
-	// the nav marks Series, under which the page is
-	assert.ok(els.main.parentNode!.querySelector('a.current[href="index.html"]'));
+	// the nav marks the Library, under which the page is
+	assert.ok(els.main.parentNode!.querySelector('a.current[href="library.html"]'));
 });
 test("a series' page says how much of that series you own, and the Standalone page how many books it has", async () => {
 	const {els, get, follow} = await bootSeries('The Lantern Coast');
@@ -502,67 +585,62 @@ test("a series' page says where you are with it, saved at once with Undo; the li
 	assert.equal(els.ioStatus.textContent, 'No listening status for The Orchard Cycle. Undo');
 	assert.equal((await kept(storage)).seriesInfo['The Orchard Cycle'], undefined, 'nothing kept about it again');
 
-	// the list of every series shows it, and its filter (kept in the address) finds the series
+	// the Library's series show it as a pill, and its filter (kept in the address) finds the series
 	const list = await boot({storage});
 	assert.match(
 		list.els.results.innerHTML,
-		/<span class="status ongoing">ongoing<\/span> <span class="status mine mine-waiting"/,
+		/<p class="cardPills"><span class="pill waiting" title="Waiting for the next book"><span class="dot" aria-hidden="true"><\/span>Waiting<\/span><span class="pill">Ongoing<\/span><\/p>/,
 	);
 	assert.match(
 		list.els.readingFilter.innerHTML,
 		/^<option value="">Any listening<\/option>.*<option value="none">No listening status<\/option>$/,
 	);
+	assert.equal(list.els.readingFilter.closest('.chip')!.classList.contains('on'), false);
 	list.els.readingFilter.value = 'waiting';
 	list.els.readingFilter.listeners.change[0]();
 	await idle();
-	assert.deepEqual(
-		[...list.els.results.innerHTML.matchAll(/class="srow-title"[^>]*>([^<]+)</g)].map(m => m[1]),
-		['The Lantern Coast'],
-		'no Standalone row either',
-	);
+	assert.deepEqual(seriesNames(list.els.results.innerHTML), ['The Lantern Coast'], 'no Standalone card either');
 	assert.equal(list.els.filtersBtn.textContent, 'Filters · 1');
 	assert.equal(list.ctx.location.hash, '#reading=waiting');
+	assert.equal(list.els.readingFilter.closest('.chip')!.classList.contains('on'), true, 'the chip looks on');
 	list.els.readingFilter.value = 'none';
 	list.els.readingFilter.listeners.change[0]();
 	await idle();
-	assert.deepEqual(
-		[...list.els.results.innerHTML.matchAll(/class="srow-title"[^>]*>([^<]+)</g)].map(m => m[1]),
-		['Halloway &amp; Finch', 'The Orchard Cycle'],
-	);
+	assert.deepEqual(seriesNames(list.els.results.innerHTML), ['Halloway & Finch', 'The Orchard Cycle']);
 	const finished = await boot({storage, hash: '#reading=finished'});
 	assert.equal(finished.els.readingFilter.value, 'finished');
 	assert.match(finished.els.results.innerHTML, /No series match your filters\./);
 	const unknown = await boot({storage, hash: '#reading=listening'});
 	assert.equal(unknown.els.readingFilter.value, '', "a reading it doesn't know filters nothing");
 });
-test('search narrows the books page', async () => {
-	const {ctx, els} = await boot({page: 'books.html'});
+test("search narrows the Library's books", async () => {
+	const {ctx, els} = await boot({page: 'library.html', hash: '#view=books'});
 	// says what the catalog holds, not where it came from
-	assert.equal(els.subtitle.textContent, `${demoBooks.length} audiobooks in the catalog`);
+	assert.equal(els.subtitle.textContent, `${demoBooks.length} audiobooks and 3 series`);
 	assert.equal(els.resultCount.textContent, `${demoBooks.length} shown`);
+	assert.equal(els.q.getAttribute('placeholder'), 'Search title, author, series, genre, ISBN…');
 	const target = demoBooks[0];
 	els.q.value = target.t;
 	await ctx.refreshView();
 	await idle();
-	assert.ok(els.results.innerHTML.includes('class="book"'));
+	assert.ok(els.results.innerHTML.includes('class="tile"'));
 	assert.ok(cards(els.results.innerHTML) < demoBooks.length);
 	els.q.value = 'zzzz-no-such-book-zzzz';
 	await ctx.refreshView();
 	await idle();
 	assert.match(els.results.innerHTML, /No books match/);
 });
-test('the books page can be sorted by when they were listened to or added, newest first, as one list', async () => {
-	const {ctx, els, storage} = await boot({page: 'books.html'});
+test("the Library's books can be sorted by when they were listened to or added, newest first, as one list", async () => {
+	const {ctx, els, storage} = await boot({page: 'library.html', hash: '#view=books'});
 	assert.match(els.sortBy.innerHTML, /<option value="read">Recently listened<\/option>/);
-	const titles = () =>
-		[...els.results.innerHTML.matchAll(/<div class="title"><a href="[^"]+">([^<]+)<\/a>/g)].map(m => m[1]);
+	const titles = () => listedTitles(els.results.innerHTML);
 	const latest = (b: any) => (b.r || []).slice().sort().pop() || '';
 	const byRead = [...demoBooks].filter(b => latest(b)).sort((x, y) => latest(y).localeCompare(latest(x)));
 
 	els.sortBy.value = 'read';
 	els.sortBy.listeners.change[0]();
 	await idle();
-	assert.equal(ctx.location.hash, '#sort=read');
+	assert.equal(ctx.location.hash, '#view=books&sort=read');
 	assert.doesNotMatch(els.results.innerHTML, /class="series-group"/, 'not grouped by series');
 	assert.equal(titles()[0], byRead[0].t);
 	assert.deepEqual(
@@ -574,12 +652,10 @@ test('the books page can be sorted by when they were listened to or added, newes
 		'books read come first',
 	);
 	// each book says its series
-	const inSeries = demoBooks.find(b => b.t === titles()[0]);
-	if (inSeries.s)
-		assert.match(
-			els.results.innerHTML,
-			new RegExp(`<div class="meta"><a href="index\\.html#series=[^"]+">${inSeries.s}</a>`),
-		);
+	assert.match(
+		els.results.innerHTML,
+		/<a class="tileTitle" href="[^"]+">The Salt Road<\/a><div class="tileMeta"><a href="series\.html#series=[^"]+">The Lantern Coast<\/a>, book 1<\/div>/,
+	);
 
 	els.sortBy.value = 'added';
 	els.sortBy.listeners.change[0]();
@@ -587,15 +663,12 @@ test('the books page can be sorted by when they were listened to or added, newes
 	assert.equal(titles()[0], demoBooks[demoBooks.length - 1].t);
 
 	// the address keeps it
-	const again = await boot({page: 'books.html', hash: '#sort=added', storage});
+	const again = await boot({page: 'library.html', hash: '#view=books&sort=added', storage});
 	assert.equal(again.els.sortBy.value, 'added');
-	assert.equal(
-		[...again.els.results.innerHTML.matchAll(/<div class="title"><a href="[^"]+">([^<]+)<\/a>/g)][0][1],
-		demoBooks[demoBooks.length - 1].t,
-	);
+	assert.equal(listedTitles(again.els.results.innerHTML)[0], demoBooks[demoBooks.length - 1].t);
 });
 test("the Filters button (a phone's) opens the filters and counts those on; a book's page has no search or filters", async () => {
-	const {els} = await boot({page: 'books.html'});
+	const {els} = await boot({page: 'library.html', hash: '#view=books'});
 	assert.equal(els.filtersBtn.textContent, 'Filters');
 	els.filtersBtn.listeners.click[0]();
 	assert.ok(els.controls.classList.contains('filtersOpen'));
@@ -605,9 +678,11 @@ test("the Filters button (a phone's) opens the filters and counts those on; a bo
 	await idle();
 	assert.equal(els.filtersBtn.textContent, 'Filters · 1');
 	const series = await boot();
-	series.els.missingFilter.value = 'missing';
-	series.els.missingFilter.listeners.change[0]();
+	assert.equal(series.els.filtersBtn.textContent, 'Filters', "the books' filters are not the series'");
+	series.els.missingFilter.dispatch('click');
 	await idle();
+	assert.equal(series.els.missingFilter.getAttribute('aria-pressed'), 'true');
+	assert.ok(series.els.missingFilter.classList.contains('on'));
 	assert.equal(series.els.filtersBtn.textContent, 'Filters · 1');
 	const book = await bootBook(SALT_ROAD);
 	assert.equal(book.els.controls, undefined);
@@ -616,20 +691,24 @@ test("the Filters button (a phone's) opens the filters and counts those on; a bo
 test('text from the catalog is shown as text, never read as HTML', async () => {
 	const odd = '<img src=x onerror=alert(1)> & "Co"';
 	// twice, so the duplicates page shows it too
+	// listened to and listening now, in a series you are listening to that lacks a book, so Home shows it all
 	const mine = JSON.stringify([
-		{t: odd, a: [odd], s: odd, sn: '1', g: [odd], e: [{desc: odd, n: [odd]}]},
-		{t: odd, a: [odd], e: [{ext: {goodreads: '42'}}]},
+		{t: odd, a: [odd], s: odd, sn: '1', g: [odd], cr: {since: '2026-01-02'}, e: [{desc: odd, n: [odd]}]},
+		{t: odd, a: [odd], r: ['2024'], e: [{ext: {goodreads: '42'}}]},
 	]);
-	const info = JSON.stringify({[odd]: {total: 2, status: 'ongoing', note: odd}});
+	const info = JSON.stringify({[odd]: {total: 2, status: 'ongoing', reading: 'reading', note: odd}});
 	const authors = JSON.stringify({[odd]: {bio: odd}});
 	const files = {'books.json': mine, 'series-info.json': info, 'authors.json': authors};
 	const pages = [
 		['index.html', 'results', ''],
+		['library.html', 'results', ''],
 		['series.html', 'results', '#series=' + encodeURIComponent(odd)],
 		['series.html', 'seriesBand', '#series=' + encodeURIComponent(odd)],
-		['books.html', 'results', ''],
+		['library.html', 'results', '#view=books'],
+		['people.html', 'creditBody', ''],
 		['book.html', 'results', '#book=' + encodeURIComponent(odd)],
 		['author.html', 'creditBody', '#a=' + encodeURIComponent(odd)],
+		['author.html', 'personHead', '#a=' + encodeURIComponent(odd)],
 		['duplicates.html', 'dupBody', ''],
 	];
 	for (const [page, id, hash] of pages) {
@@ -643,14 +722,14 @@ test('text from the catalog is shown as text, never read as HTML', async () => {
 test('the address names what is shown, so a series, a book or a search can be linked to', async () => {
 	const {ctx, els, get, storage} = await boot();
 	assert.equal(ctx.location.hash, '');
-	// the list links each series to its page, by the id it is stored under, so a link holds when it is renamed
+	// the Library links each series to its page, by the id it is stored under, so a link holds when it is renamed
 	const halloway = seriesIdOf(get, 'Halloway & Finch');
 	assert.ok(
 		els.results.innerHTML.includes(
-			`<a class="srow-title" href="series.html#series=${halloway}">Halloway &amp; Finch</a>`,
+			`<h2 class="cardName"><a href="series.html#series=${halloway}">Halloway &amp; Finch</a></h2>`,
 		),
 	);
-	assert.match(els.results.innerHTML, /<a class="srow-title" href="series\.html#standalone">Standalone<\/a>/);
+	assert.match(els.results.innerHTML, /<h2 class="cardName"><a href="series\.html#standalone">Standalone<\/a><\/h2>/);
 	// a series' page links its books to their own page, and another series on it shows it there
 	const page = await boot({page: 'series.html', hash: `#series=${halloway}`, storage});
 	assert.equal(page.ctx.document.title, 'Halloway & Finch — Audiobook Catalog');
@@ -693,20 +772,21 @@ test('the address names what is shown, so a series, a book or a search can be li
 	assert.equal(tracks(standalone.els.results.innerHTML), 3);
 
 	// a search and the filters
-	const found = await boot({page: 'books.html', hash: '#q=ashcombe&read=undated&genre=Science+Fiction'});
+	const found = await boot({page: 'library.html', hash: '#view=books&q=ashcombe&read=undated&genre=Science+Fiction'});
 	assert.equal(found.els.q.value, 'ashcombe');
 	assert.equal(found.els.readFilter.value, '__undated__');
 	assert.equal(cards(found.els.results.innerHTML), 4);
-	assert.equal(found.ctx.location.hash, '#q=ashcombe&genre=Science+Fiction&read=undated');
+	assert.equal(found.ctx.location.hash, '#view=books&q=ashcombe&genre=Science+Fiction&read=undated');
 	const gaps = await boot({hash: '#q=coast&missing'});
-	assert.equal(gaps.els.missingFilter.value, 'missing');
+	assert.equal(gaps.els.missingFilter.getAttribute('aria-pressed'), 'true');
 	assert.equal(gaps.els.q.value, 'coast');
 	assert.equal(gaps.ctx.location.replaced, null);
-	// an address it does not understand shows the series overview
+	assert.deepEqual(seriesNames(gaps.els.results.innerHTML), ['The Lantern Coast']);
+	// an address it does not understand shows the series
 	const odd = await boot({hash: '#nothing=here&%E0%A4%A'});
 	assert.equal(odd.ctx.location.replaced, null);
 	assert.equal(odd.ctx.location.hash, '');
-	assert.equal((odd.els.results.innerHTML.match(/class="srow-title"/g) || []).length, 4);
+	assert.equal(seriesNames(odd.els.results.innerHTML).length, 4);
 });
 test('every address is read by one rule: parts split at &, + a space, %26 an &, a malformed % kept as written', async () => {
 	const {get} = await boot({files: null});
@@ -727,37 +807,84 @@ test('every address is read by one rule: parts split at &, + a space, %26 an &, 
 	assert.equal(value('#a=x', 'a.'), null, 'a key is a name, not a pattern');
 	assert.equal(get(`hashOf([['p', 'Tern & Finch Press'], ['missing', true]])`), '#p=Tern+%26+Finch+Press&missing');
 });
-test('addresses from when one page showed the series, a series, the books and a book go to their pages now', async () => {
+test('addresses of Home from when it was the list of series, and before that a series, the books and a book, go to their pages now', async () => {
 	for (const [hash, to] of [
 		['#series=The+Lantern+Coast', 'series.html#series=The+Lantern+Coast'],
 		['#series=id-3', 'series.html#series=id-3'],
 		['#series=Halloway+%26+Finch', 'series.html#series=Halloway+%26+Finch'],
 		['#standalone', 'series.html#standalone'],
-		['#books', 'books.html'],
-		['#books&q=salt+road&genre=Fantasy&sort=read', 'books.html#q=salt+road&genre=Fantasy&sort=read'],
+		['#books', 'library.html#view=books'],
+		['#books&q=salt+road&genre=Fantasy&sort=read', 'library.html#view=books&q=salt+road&genre=Fantasy&sort=read'],
 		['#book=The+Salt+Road', 'book.html#book=The+Salt+Road'],
 		['#book=id-3&q=x', 'book.html#book=id-3'],
+		// the list of every series, which the Library's first view is now
+		['#q=coast&missing', 'library.html#q=coast&missing'],
+		['#reading=waiting', 'library.html#reading=waiting'],
+		['#missing', 'library.html#missing'],
+		['#q=', 'library.html'],
 	]) {
-		const {ctx} = await boot({hash});
+		const {ctx} = await boot({page: 'index.html', hash});
 		assert.equal(ctx.location.replaced, to, hash);
 	}
-	for (const hash of ['', '#q=coast&missing', '#reading=waiting']) {
-		const {ctx} = await boot({hash});
+	for (const hash of ['', '#nothing=here']) {
+		const {ctx} = await boot({page: 'index.html', hash});
 		assert.equal(ctx.location.replaced, null, hash);
 	}
-	// a series' page that names no series goes to the list of them
+	// and when one is followed there
+	const home = await boot({page: 'index.html'});
+	home.follow('#reading=paused');
+	assert.equal(home.ctx.location.replaced, 'library.html#reading=paused');
+	// a series' page that names no series goes to the Library's list of them
 	for (const hash of ['', '#q=coast', '#series=']) {
 		const {ctx} = await boot({page: 'series.html', hash});
-		assert.equal(ctx.location.replaced, 'index.html', hash);
+		assert.equal(ctx.location.replaced, 'library.html', hash);
 	}
 	const series = await bootSeries('The Lantern Coast');
 	series.follow('#nothing');
-	assert.equal(series.ctx.location.replaced, 'index.html', 'nor when it is followed there');
+	assert.equal(series.ctx.location.replaced, 'library.html', 'nor when it is followed there');
 	// a series' page in a browser with no catalog yet says where books come from
 	const empty = await boot({page: 'series.html', hash: '#series=The+Lantern+Coast', files: null});
 	assert.equal(empty.els.subtitle.textContent, 'Your catalog is empty');
 	assert.match(empty.els.results.innerHTML, /No books yet\. <a href="edit\.html#add">Add one<\/a>/);
 	assert.equal(empty.els.seriesEdit.hidden, true);
+});
+test('the pages that moved send their addresses on: the books to the Library, the lists of people to People', async () => {
+	const LINKED: Record<string, string> = {
+		'books.html': 'library.html#view=books',
+		'authors.html': 'people.html#authors',
+		'narrators.html': 'people.html#narrators',
+		'publishers.html': 'people.html#publishers',
+	};
+	for (const [page, hash, to] of [
+		['books.html', '', 'library.html#view=books'],
+		[
+			'books.html',
+			'#q=salt+road&genre=Fantasy&sort=read',
+			'library.html#view=books&q=salt+road&genre=Fantasy&sort=read',
+		],
+		[
+			'books.html',
+			'#author=Priya+Ostrander&read=reading',
+			'library.html#view=books&author=Priya+Ostrander&read=reading',
+		],
+		['authors.html', '', 'people.html#authors'],
+		['narrators.html', '', 'people.html#narrators'],
+		['publishers.html', '#q=x', 'people.html#publishers'],
+		// someone's page, from when their list showed it
+		['authors.html', '#a=id-4', 'author.html#a=id-4'],
+		['narrators.html', '#n=Tobias+Frane', 'narrator.html#n=Tobias+Frane'],
+		['publishers.html', '#p=Gullwing+Audio', 'publisher.html#p=Gullwing+Audio'],
+		['authors.html', '#a=', 'people.html#authors'],
+	]) {
+		const {ctx, els} = await boot({page, hash, files: null});
+		assert.equal(ctx.location.replaced, to, page + hash);
+		// without its script, its one link goes there
+		assert.equal(els.movedLink.getAttribute('href'), LINKED[page]);
+	}
+	for (const page of MOVED_PAGES) {
+		assert.deepEqual(entryOf(page), ['moved.js'], page);
+		assert.ok(read(page).includes('<link rel="manifest" href="manifest.webmanifest">'), page);
+	}
 });
 test('back and forward step through series, searches and filters, and books', async () => {
 	const {ctx, els, get, storage} = await boot();
@@ -787,13 +914,24 @@ test('back and forward step through series, searches and filters, and books', as
 		history.entries.map((e: any) => e.hash),
 		['', '#q=coast'],
 	);
-	assert.equal((els.results.innerHTML.match(/class="srow-title"/g) || []).length, 1);
+	assert.deepEqual(seriesNames(els.results.innerHTML), ['The Lantern Coast']);
+	// the books keep the search, a step of its own; Back returns to the series
+	els.viewBooks.dispatch('click');
+	await idle();
+	assert.equal(ctx.location.hash, '#view=books&q=coast');
+	assert.equal(els.viewBooks.getAttribute('aria-pressed'), 'true');
+	assert.equal(els.q.value, 'coast');
+	assert.equal(cards(els.results.innerHTML), 4);
+	history.back();
+	await idle();
+	assert.equal(els.viewSeries.getAttribute('aria-pressed'), 'true');
+	assert.deepEqual(seriesNames(els.results.innerHTML), ['The Lantern Coast']);
 	history.back();
 	await idle();
 	assert.equal(els.q.value, '');
-	assert.ok((els.results.innerHTML.match(/class="srow-title"/g) || []).length > 1);
+	assert.ok(seriesNames(els.results.innerHTML).length > 1);
 
-	const books = await boot({page: 'books.html', storage});
+	const books = await boot({page: 'library.html', hash: '#view=books', storage});
 	const b = books.els;
 	b.genreFilter.value = 'Mystery';
 	b.genreFilter.listeners.change[0]();
@@ -805,7 +943,7 @@ test('back and forward step through series, searches and filters, and books', as
 	await idle();
 	assert.deepEqual(
 		books.ctx.history.entries.map((e: any) => e.hash),
-		['', '#genre=Mystery', '#q=priya&genre=Mystery'],
+		['#view=books', '#view=books&genre=Mystery', '#view=books&q=priya&genre=Mystery'],
 	);
 	books.ctx.history.back();
 	await idle();
@@ -823,7 +961,7 @@ test('back and forward step through series, searches and filters, and books', as
 	b.q.value = 'beacons at';
 	b.q.listeners.input[0]();
 	await idle();
-	assert.equal(books.ctx.location.hash, '#q=beacons+at');
+	assert.equal(books.ctx.location.hash, '#view=books&q=beacons+at');
 	books.ctx.history.back();
 	await idle();
 	// a new search after going back starts a new entry instead of rewriting an old one
@@ -832,7 +970,7 @@ test('back and forward step through series, searches and filters, and books', as
 	await idle();
 	assert.deepEqual(
 		books.ctx.history.entries.map((e: any) => e.hash),
-		['', '#q=salt'],
+		['#view=books', '#view=books&q=salt'],
 	);
 
 	// a link to another book (a box set's) on a book's page shows it there; Back the one before
@@ -1042,7 +1180,7 @@ test("a book's details link an edition's ASIN to Audible and its Goodreads id to
 	run(
 		"CATALOG.books[0].editions = [{ext: { 'audible.com': 'TESTASIN01', goodreads: '4242' }, p: ['Gull Audio', 'Tern & Finch Press'], len: 642}, {isbn: '9780000000002'}].map(e => Edition.fromJSON(e)); persist()",
 	);
-	const list = await boot({page: 'books.html', storage});
+	const list = await boot({page: 'library.html', hash: '#view=books', storage});
 	// (only its cover's address has its ids)
 	assert.doesNotMatch(list.els.results.innerHTML.replace(/<img [^>]*>/g, ''), /TESTASIN01|Gull Audio|9780000000002/);
 	const {els, readable} = await bootBook(SALT_ROAD, {storage});
@@ -1159,7 +1297,8 @@ test("an edition's card on the Edit page has a field for each site it has an ASI
 	]);
 });
 test('a book card shows its drawn cover, title, authors, narrators and dates listened in words, linking to its page', async () => {
-	const {get, readable, els} = await boot({page: 'books.html'});
+	// the Library's list (the view menu's List), where every book is a card
+	const {get, readable, els} = await boot({page: 'library.html', hash: '#view=books', storage: listLayout()});
 	const cardOf = (title: string) =>
 		readable(els.results.innerHTML).match(
 			new RegExp(
@@ -1203,6 +1342,36 @@ test('a book card shows its drawn cover, title, authors, narrators and dates lis
 		els.results.querySelectorAll('.cover.moving').map((c: any) => c.closest('.book').dataset.id),
 		[els.results.querySelectorAll('.book')[1].dataset.id],
 	);
+});
+test("the Library's books as a grid: a tile each, its cover, title, authors and when you listened, in words", async () => {
+	const storage = new Map<string, string>();
+	const {els, readable, run, get} = await boot({page: 'library.html', hash: '#view=books', storage});
+	const tile = (title: string) =>
+		readable(els.results.querySelector(`div[data-id="${bookIdOf(get, title)}"]`)!.outerHTML);
+	assert.match(
+		tile('The Salt Road'),
+		/<span class="cover drawn small tileCover" [^>]*>.*?<\/span><\/a><a class="tileTitle" href="book\.html#book=The\+Salt\+Road">The Salt Road<\/a><div class="tileMeta"><a href="author\.html#a=Marisol\+Quenby">Marisol Quenby<\/a><\/div><div class="tileMeta">Listened Jun 2, 2023 and Nov 20, 2025<\/div>/,
+	);
+	// grouped under its series, without the series again
+	assert.match(
+		els.results.innerHTML,
+		/<p class="series-title"><a href="series\.html#series=[^"]+">The Lantern Coast<\/a>/,
+	);
+	assert.match(els.results.innerHTML, /<div class="tiles"><div class="tile"/);
+	// the book you are listening to says how far you are
+	run(
+		"const b = CATALOG.books.find(b => b.title === 'The Drowned Chart'); b.reading = {since: '2026-11-18', at: 22814}; b.editions[0].minutes = 665; persist(); render()",
+	);
+	assert.match(
+		tile('The Drowned Chart'),
+		/^<div class="tile on" .*<div class="tileMeta"><span class="live" aria-hidden="true"><\/span>Listening now, 57%<\/div><\/div>$/,
+	);
+	// List shows the same books as cards
+	els.layoutList.dispatch('click');
+	await idle();
+	assert.equal(cards(els.results.innerHTML), demoBooks.length);
+	assert.match(els.results.innerHTML, /<div class="cards"><div class="book"/);
+	assert.doesNotMatch(els.results.innerHTML, /class="tile/);
 });
 test("a book's page is its sleeve: cover, series, title, authors, genres and facts, its actions, liner notes, and editions as a table", async () => {
 	const {els, readable} = await bootBook(SALT_ROAD);
@@ -1285,7 +1454,7 @@ test('a cover tries the next address when one fails or is blank, and can be turn
 	assert.equal(cover().querySelector('.coverTitle')!.textContent, 'The Salt Road');
 	// turned off on a list (Covers from other catalogs), no book asks for one, and it stays off in this browser, on a
 	// series' and a book's page too; every book keeps its drawn cover
-	const list = await boot({page: 'books.html', storage});
+	const list = await boot({page: 'library.html', hash: '#view=books', storage});
 	assert.match(
 		list.els.main.innerHTML,
 		/<input type="checkbox" id="showCovers" checked=""> Covers from other catalogs/,
@@ -1294,10 +1463,7 @@ test('a cover tries the next address when one fails or is blank, and can be turn
 	list.els.showCovers.checked = false;
 	list.els.showCovers.dispatch('change');
 	assert.equal(list.els.results.querySelector('.cover img'), null);
-	assert.equal(
-		list.els.results.querySelectorAll('.cover.drawn').length,
-		list.els.results.querySelectorAll('.book').length,
-	);
+	assert.equal(list.els.results.querySelectorAll('.cover.drawn').length, cards(list.els.results.innerHTML));
 	const again = await bootSeries('The Lantern Coast', {storage});
 	assert.equal(again.els.showCovers.checked, false);
 	assert.ok(again.els.results.querySelector('.cover.drawn'));
@@ -1321,7 +1487,7 @@ test("a book's details link the Hardcover book and an edition's Hardcover id to 
 		/<span class="edId">audible\.com <a [^>]*>TESTASIN01<\/a><\/span><span class="edId">Hardcover <a href="https:\/\/hardcover\.app\/id\/edition\/31337" target="_blank" rel="noopener">31337<\/a><\/span>/,
 	);
 	await idle();
-	const list = await boot({page: 'books.html', storage, hash: '#q=808'});
+	const list = await boot({page: 'library.html', storage, hash: '#view=books&q=808'});
 	assert.equal(cards(list.els.results.innerHTML), 1, 'searchable by its Hardcover book id');
 	const edit = await bootEditBook(SALT_ROAD, {storage});
 	assert.equal(edit.els.b0_ext_hardcover.value, '808');
@@ -1399,13 +1565,13 @@ test('adding a book: the Edit page for a new book, which then opens its page', a
 	const current = [...ctx.document.querySelectorAll('nav.pages a')].filter(a => a.classList.contains('current'));
 	assert.deepEqual(
 		current.map(a => a.getAttribute('href')),
-		['books.html'],
-		'the nav marks Books',
+		['library.html'],
+		'the nav marks the Library',
 	);
 	const tabs = [...ctx.document.querySelectorAll('nav.tabBar a')].filter(a => a.classList.contains('current'));
 	assert.deepEqual(
 		tabs.map(a => a.getAttribute('href')),
-		['books.html'],
+		['library.html'],
 		'and so does the tab bar',
 	);
 	assert.ok(!els.moreBtn.classList.contains('current'));
@@ -1438,7 +1604,7 @@ test('adding a book: the Edit page for a new book, which then opens its page', a
 	assert.equal(cancel.ctx.location.assigned, 'series.html#series=id-x');
 	const plain = await bootAdd();
 	plain.els.discardBtn.listeners.click[0]();
-	assert.equal(plain.ctx.location.assigned, 'books.html');
+	assert.equal(plain.ctx.location.assigned, 'library.html#view=books');
 	// an address from when a book's page added books goes to the Edit page
 	const old = await boot({page: 'book.html', hash: '#add&series=id-x'});
 	assert.equal(old.ctx.location.replaced, 'edit.html#add&series=id-x');
@@ -1663,7 +1829,7 @@ test('a new book starts with the series it is added to and the author picked', a
 	// a series: its name, and the authors of all its books
 	assert.deepEqual(await form(els.toggleAdd.getAttribute('href') ?? ''), ['The Orchard Cycle', 'Wendell Ashcombe']);
 	// all books: nothing, unless an author is picked
-	const books = await boot({page: 'books.html', storage});
+	const books = await boot({page: 'library.html', hash: '#view=books', storage});
 	assert.deepEqual(await form(books.els.toggleAdd.getAttribute('href') ?? ''), ['', '']);
 	books.els.authorFilter.value = 'Priya Ostrander';
 	books.els.authorFilter.listeners.change[0]();
@@ -1738,8 +1904,9 @@ test('listening now: edited on the Edit page, shown on the card, and filtered by
 	assert.equal(await saveEdit(done), true);
 	assert.equal((await stored(fresh.t)).cr, undefined);
 
-	// Books: the card says so, and "Listening now" lists only the books being listened to
-	const books = await boot({page: 'books.html', hash: '#read=reading', storage});
+	// the Library's books, as a list: the card says so, and "Listening now" lists only the books being listened to
+	listLayout(storage);
+	const books = await boot({page: 'library.html', hash: '#view=books&read=reading', storage});
 	assert.equal(books.els.readFilter.value, '__reading__');
 	assert.match(books.els.readFilter.innerHTML, /<option value="__reading__">Listening now<\/option>/);
 	assert.doesNotMatch(books.els.readFilter.innerHTML, /Listened in reading/);
@@ -1751,7 +1918,7 @@ test('listening now: edited on the Edit page, shown on the card, and filtered by
 	assert.equal(cards(books.els.results.innerHTML), demoBooks.length);
 });
 test('dates listened: shown on the card, edited on its Edit page, and filterable by year', async () => {
-	const {ctx, els, storage} = await boot({page: 'books.html'});
+	const {ctx, els, storage} = await boot({page: 'library.html', hash: '#view=books', storage: listLayout()});
 	const dated = demoBooks.find(b => b.r && b.r.length > 1);
 	assert.ok(dated, 'the demo data has a book listened to more than once');
 	// in words, as the browser's language writes them (en-US here)
@@ -1823,7 +1990,7 @@ test("an edition's own title: shown on the book page, found by the search, and k
 	);
 
 	// the search finds it by either title; the card names the other title only when that is what was found
-	const list = await boot({page: 'books.html', storage});
+	const list = await boot({page: 'library.html', hash: '#view=books', storage});
 	list.els.q.value = 'keeper of lanterns';
 	await list.ctx.refreshView();
 	await idle();
@@ -1865,7 +2032,7 @@ test("ISBNs: shown in a book's details, searchable however typed, edited on its 
 	]);
 	const {els, readable, storage} = await bootBook('Boxed One', {files: {'books.json': mine}});
 	assert.match(readable(els.results.innerHTML), /<span class="edId">ISBN 9780306406157<\/span>/);
-	const list = await boot({page: 'books.html', storage});
+	const list = await boot({page: 'library.html', hash: '#view=books', storage});
 	for (const q of ['9780306406157', '0-306-40615-2', '406157']) {
 		list.els.q.value = q;
 		await list.ctx.refreshView();
@@ -1911,7 +2078,7 @@ test("ISBNs: shown in a book's details, searchable however typed, edited on its 
 	assert.equal((await stored('Other')).e, undefined);
 });
 test("narrators and descriptions live on editions: the card names the narrators, the details each edition's, searchable, edited on its Edit page", async () => {
-	const {els, readable, storage} = await boot({page: 'books.html'});
+	const {els, readable, storage} = await boot({page: 'library.html', hash: '#view=books', storage: listLayout()});
 	const salt = demoBooks.find(b => b.t === 'The Salt Road');
 	assert.ok(
 		salt.e.some((ed: any) => ed.desc),
@@ -1924,7 +2091,7 @@ test("narrators and descriptions live on editions: the card names the narrators,
 	);
 	assert.doesNotMatch(readable(els.results.innerHTML), /UK edition/, 'the card leaves editions out');
 	for (const q of ['hollis marr', 'uk edition']) {
-		const found = await boot({page: 'books.html', storage, hash: '#q=' + hashValue(q)});
+		const found = await boot({page: 'library.html', storage, hash: '#view=books&q=' + hashValue(q)});
 		assert.equal(cards(found.els.results.innerHTML), 1, q);
 	}
 	const book = await bootBook('The Salt Road', {storage});
@@ -1971,8 +2138,11 @@ test('box sets: kept as their own book, last in the series, and not counted as o
 	);
 	assert.equal(els.subtitle.textContent, '3 books');
 	const list = await boot({storage});
-	assert.match(list.els.results.innerHTML, /The Orchard Cycle<\/a>\s*<span class="srow-owned">3 owned<\/span>/);
-	const books = await boot({page: 'books.html', storage});
+	assert.match(
+		list.els.results.innerHTML,
+		/The Orchard Cycle<\/a><\/h2>.*?<p class="cardAmount">3 books and 1 box set, total unknown<\/p>/,
+	);
+	const books = await boot({page: 'library.html', hash: '#view=books', storage});
 	assert.match(books.els.results.innerHTML, /<span class="n">3 owned \+ 1 box set<\/span>/);
 	// the box set's page shows its books
 	const set = await bootBook('The Orchard Cycle: Books 2-3', {storage});
@@ -2004,7 +2174,7 @@ test('box sets: the edition shows on each of its books, and editing it on one ed
 		readable(els.results.innerHTML),
 		/<small>Also in this edition: <a href="#book=The\+Copper\+Graft">The Copper Graft #2<\/a>/,
 	);
-	const list = await boot({page: 'books.html', storage, hash: '#q=kestrel+row'});
+	const list = await boot({page: 'library.html', storage, hash: '#view=books&q=kestrel+row'});
 	assert.equal(cards(list.els.results.innerHTML), 3, "search finds a publisher (the box set's own book too)");
 
 	const edit = await bootEditBook('The Copper Graft', {storage});
@@ -2052,7 +2222,7 @@ test('a Goodreads import adds the ISBN to the edition of books already there', a
 	assert.match(els.ioStatus.textContent, /added ISBNs to 1 book/);
 });
 test('authors are lists: the author filter offers each author on its own, and its Edit page edits them as text', async () => {
-	const {ctx, els, readable, storage} = await boot({page: 'books.html'});
+	const {ctx, els, readable, storage} = await boot({page: 'library.html', hash: '#view=books'});
 	const nine = demoBooks.find(b => b.t === 'Nine Ways to Lose a Kingdom');
 	assert.deepEqual(nine.a, ['Ferran Doyle', 'Priya Ostrander'], 'the demo data has a book with two authors');
 	assert.match(readable(els.authorFilter.innerHTML), /<option value="Priya Ostrander">Priya Ostrander<\/option>/);
@@ -2061,7 +2231,7 @@ test('authors are lists: the author filter offers each author on its own, and it
 	// each author's name links to their page
 	assert.match(
 		readable(els.results.innerHTML),
-		/<div class="meta"><a href="author\.html#a=Ferran\+Doyle">Ferran Doyle<\/a>, <a href="author\.html#a=Priya\+Ostrander">Priya Ostrander<\/a><\/div>/,
+		/<div class="tileMeta"><a href="author\.html#a=Ferran\+Doyle">Ferran Doyle<\/a>, <a href="author\.html#a=Priya\+Ostrander">Priya Ostrander<\/a><\/div>/,
 	);
 	els.authorFilter.value = 'Priya Ostrander';
 	await ctx.refreshView();
@@ -2081,7 +2251,12 @@ test('authors are lists: the author filter offers each author on its own, and it
 	const mine = JSON.stringify([
 		{t: 'Old Style', a: 'Ann Vale, Bo Reed', e: [{ext: {'audible.com': 'B1'}, n: 'Cy Hale, Di Moss'}]},
 	]);
-	const old = await boot({page: 'books.html', files: {'books.json': mine}});
+	const old = await boot({
+		page: 'library.html',
+		hash: '#view=books',
+		files: {'books.json': mine},
+		storage: listLayout(),
+	});
 	assert.deepEqual((await kept(old.storage)).books, [
 		{t: 'Old Style', a: ['Ann Vale', 'Bo Reed'], e: [{ext: {'audible.com': 'B1'}, n: ['Cy Hale', 'Di Moss']}]},
 	]);

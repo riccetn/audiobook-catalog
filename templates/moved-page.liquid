@@ -1,0 +1,24 @@
+{%- comment -%}
+	A page that moved (books.liquid, authors.liquid, ...): bookmarks and installed apps still open it, so it is a
+	small page whose script (moved.ts) sends its address on to where that is now. to: the page it moved to; name:
+	that page's name. Without the script, its one link goes there.
+{%- endcomment -%}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Audiobook Catalog</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0f11" media="(prefers-color-scheme: dark)">
+</head>
+<body>
+<main id="main" class="moved" data-moved="{{ page }}">
+	<p>This page has moved to <a id="movedLink" href="{{ to }}">{{ name }}</a>.</p>
+</main>
+<script type="module" src="moved.js"></script>
+</body>
+</html>

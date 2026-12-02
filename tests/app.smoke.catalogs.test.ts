@@ -16,6 +16,7 @@ import {Duplicates} from '#app/modules/duplicates.js';
 import {DeviceSetup} from '#app/modules/device-setup.js';
 import {
 	ALL_PAGES,
+	MOVED_PAGES,
 	DEMO,
 	PAGES,
 	bookIdAt,
@@ -45,7 +46,7 @@ test("the app can be installed: the manifest's icons exist, and the service work
 	/** What the pages use: themselves, the modules they import, what their <head> and the manifest name, and what
 	 * their stylesheet names with url() (the fonts, and the icons it draws as masks). */
 	const used = new Set(['manifest.webmanifest', ...manifest.icons.map((i: any) => i.src)]);
-	for (const page of ALL_PAGES) {
+	for (const page of [...ALL_PAGES, ...MOVED_PAGES]) {
 		const html = read(page);
 		assert.ok(html.includes('<link rel="manifest" href="manifest.webmanifest">'), page);
 		used.add(page);
@@ -69,7 +70,7 @@ test("the app can be installed: the manifest's icons exist, and the service work
 test('every page is written from its template, with the shared nav marking where it is', () => {
 	// The pages in public/ are written by make pages (build.mjs), so a missing one means it wasn't run.
 	const templates = fs.readdirSync(path.join(root, 'templates', 'pages')).map(f => f.replace(/\.liquid$/, '.html'));
-	assert.deepEqual(templates.sort(), [...ALL_PAGES].sort());
+	assert.deepEqual(templates.sort(), [...ALL_PAGES, ...MOVED_PAGES].sort());
 	for (const page of ALL_PAGES) {
 		assert.ok(fs.existsSync(path.join(site, page)), `public/${page} is missing: run make pages`);
 		const html = read(page);
@@ -1087,10 +1088,9 @@ test("a series' and an author's page link to the Edit page, which old links to t
 	assert.equal(home.readable(home.els.seriesEdit.getAttribute('href')!), 'edit.html#series=The+Lantern+Coast');
 	assert.doesNotMatch(home.els.results.innerHTML, /catalogCompare/);
 	const author = await boot({page: 'author.html', hash: '#a=Marisol+Quenby'});
-	assert.match(
-		author.readable(author.els.creditBody.innerHTML),
-		/<a class="sedit" href="edit\.html#author=id-\d+">Edit their books<\/a>/,
-	);
+	assert.equal(author.els.creditBooksEdit.hidden, false);
+	assert.match(author.els.creditBooksEdit.getAttribute('href')!, /^edit\.html#author=id-\d+$/);
+	assert.equal(author.els.creditBooksEdit.textContent, 'Edit their books');
 	for (const [hash, to] of [
 		['#hardcover-author=Ann+Vale', 'edit.html#author=Ann+Vale'],
 		['#all-series=id-3', 'edit.html#series=id-3'],

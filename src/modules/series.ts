@@ -295,6 +295,13 @@ export class Series {
 	}
 
 	/**
+	 * Series numbers as words read them, runs joined: "5", "5, 7–9" (numberList without its #s).
+	 */
+	static numbersText(nums: number[]): string {
+		return Series.numberList(nums).replace(/#/g, '');
+	}
+
+	/**
 	 * The series numbers from 1 to `total` that none of `books` covers, e.g. [3, 5]. A boxed set
 	 * ("4-6") covers each number in it; a novella such as "2.5" covers none, so it does not hide a
 	 * missing book 2. Returns null when `total` is not a count (e.g. "many" or no series info), or is over

@@ -46,3 +46,146 @@
 		min-height: 88px;
 	}
 }
+
+/* People (people.html, people.js): the tabs and the search field in a row, then everyone as their monogram, name and
+   books, as many to a row as fit; and the header of someone's page: their monogram beside their name, the other
+   kinds their name is, bio, links, ids as chips and Edit. */
+@layer pages {
+	.peopleControls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px 16px;
+		margin-bottom: 22px;
+	}
+	.peopleControls .searchField {
+		flex: 1 1 240px;
+		max-width: 420px;
+	}
+	.peopleTabs .n {
+		color: var(--ink-2);
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+	}
+	.people {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(132px, 100%), 1fr));
+		gap: 14px 10px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.person {
+		position: relative;
+		display: grid;
+		justify-items: center;
+		align-content: start;
+		gap: 6px;
+		padding: 14px 6px 12px;
+		border-radius: var(--radius-lg);
+		text-align: center;
+	}
+	.person:hover {
+		background: var(--surface);
+	}
+	.personName {
+		color: var(--ink);
+		font-size: var(--text-ui);
+		font-weight: 600;
+		line-height: 1.25;
+		text-decoration: none;
+		overflow-wrap: anywhere;
+	}
+	/* the whole tile opens their page */
+	.personName::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+	}
+	.personName:focus-visible {
+		outline: none;
+	}
+	.person:has(.personName:focus-visible) {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.personMeta {
+		color: var(--ink-2);
+		font-size: var(--text-small);
+		line-height: 1.3;
+	}
+
+	/* ---------------------------------------------------------------- someone's page */
+	.personHead {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: start;
+		gap: 16px 28px;
+		margin-bottom: 28px;
+	}
+	.personText .author-name {
+		margin-bottom: 4px;
+	}
+	.personText .sub {
+		margin-bottom: 12px;
+	}
+	.personRoles {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin: 0 0 14px;
+	}
+	.personRoles a.pill {
+		text-decoration: none;
+	}
+	.personRoles a.pill:hover {
+		background: var(--line);
+		color: var(--ink);
+	}
+	.personHead .author-bio {
+		margin-bottom: 12px;
+	}
+	.personHead .author-links {
+		margin: 0 0 12px;
+	}
+	.personHead .cats {
+		margin: 0 0 16px;
+	}
+	.personActions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.personActions:not(:has(> :not([hidden]))) {
+		display: none;
+	}
+
+	/* a page that moved, for the moment before it goes on */
+	.moved {
+		padding: 40px var(--gutter);
+	}
+
+	@media (max-width: 720px) {
+		.personHead {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 14px;
+		}
+		.avatar.large {
+			width: 84px;
+			height: 84px;
+			font-size: 30px;
+		}
+		.peopleControls .searchField {
+			max-width: none;
+		}
+		.people {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+		.person .avatar {
+			width: 56px;
+			height: 56px;
+			font-size: 19px;
+		}
+	}
+}

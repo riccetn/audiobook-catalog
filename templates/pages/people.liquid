@@ -1,0 +1,17 @@
+{% layout 'layout' title: 'People' nav: 'people.html' script: 'people.js' %}
+	<h1 class="pageTitle">People</h1>
+	<p class="sub" id="subtitle">Loading&hellip;</p>
+
+	<div class="controls peopleControls" id="creditControls">
+		<nav class="seg peopleTabs" aria-label="Who">
+			<a href="#authors" id="tab-author" aria-current="true">Authors <span class="n" id="count-author"></span></a>
+			<a href="#narrators" id="tab-narrator">Narrators <span class="n" id="count-narrator"></span></a>
+			<a href="#publishers" id="tab-publisher">Publishers <span class="n" id="count-publisher"></span></a>
+		</nav>
+		<div class="searchField"><span class="icon i-search" aria-hidden="true"></span><input type="text" id="q" aria-label="Search by name" placeholder="Search authors&hellip;"></div>
+	</div>
+
+	<div id="bgTask" class="bgTask" role="status" aria-live="polite"></div>
+	<p id="ioStatus" class="ioStatus" role="status"></p>
+
+	<div id="creditBody"></div>

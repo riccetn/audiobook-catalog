@@ -5,7 +5,7 @@
 // from before (book.html#add) goes. The covers and links are book-list.ts's; loading and saving live in store.ts.
 import {Text} from './modules/text.js';
 import {Edition} from './modules/edition.js';
-import {Book} from './modules/book.js';
+import type {Book} from './modules/book.js';
 import {ExternalCatalog} from './modules/external-catalog.js';
 import {CatalogRecords} from './modules/catalog-records.js';
 import {
@@ -26,8 +26,10 @@ import {
 	hashOf,
 	setAddress,
 } from './store.js';
-import {showIoStatus, byId, fieldById, spell, spellParts, buildElement, fillElement, joined, dateText} from './dom.js';
-import {webLinks, catalogIcon} from './id-fields.js';
+import {showIoStatus, byId, spell, spellParts, buildElement, fillElement, joined, dateText} from './dom.js';
+import {webLinks, catalogChip} from './id-fields.js';
+import {readingNow, startReading} from './listening.js';
+import type {Redraw} from './listening.js';
 import type {Child} from './dom.js';
 import {
 	authorLinks,
@@ -107,7 +109,7 @@ export function render() {
 					'p',
 					{class: 'empty'},
 					spellParts('This book is not in the catalog. {all}', {
-						all: buildElement('a', {href: 'books.html'}, spell('All books')),
+						all: buildElement('a', {href: 'library.html#view=books'}, spell('All books')),
 					}),
 				),
 	);
@@ -245,7 +247,7 @@ function bookActions(id: string, b: Book): Child[] {
 			!b.reading &&
 				buildElement(
 					'button',
-					{type: 'button', class: 'btn accent startReading', onclick: () => startReading(id)},
+					{type: 'button', class: 'btn accent startReading', onclick: () => startReading(id, PAGE)},
 					spell('+ Start listening'),
 				),
 			!b.read.includes(Text.today()) &&
@@ -404,7 +406,7 @@ function bookDetails(b: Book): HTMLElement {
 				bookActions(id, b),
 			),
 		),
-		b.reading && readingNow(id, b),
+		b.reading && readingNow(id, b, PAGE),
 		buildElement('div', {class: 'liner'}, credits(b), listened(b), elsewhere(b)),
 		b.links.length > 0 &&
 			section(
@@ -522,23 +524,8 @@ function elsewhere(b: Book): HTMLElement | false {
 	const chip = (key: string, kind: 'book' | 'edition', id: string) => {
 		if (seen.has(`${kind} ${key} ${id}`)) return;
 		seen.add(`${kind} ${key} ${id}`);
-		const url = ExternalCatalog.url(key, kind, id);
 		const name = ExternalCatalog.name(key);
-		const inner = [
-			catalogIcon(key, false),
-			buildElement(
-				'span',
-				{},
-				buildElement('b', {}, kind === 'book' ? spell('{site} book', {site: name}) : name),
-				' ',
-				id,
-			),
-		];
-		chips.push(
-			url
-				? buildElement('a', {class: 'cat', href: url, target: '_blank', rel: 'noopener'}, inner)
-				: buildElement('span', {class: 'cat'}, inner),
-		);
+		chips.push(catalogChip(key, kind, id, kind === 'book' ? spell('{site} book', {site: name}) : name));
 	};
 	for (const [key, value] of Object.entries(ExternalCatalog.order(b.external) || {})) chip(key, 'book', value);
 	for (const ed of b.editions) for (const [key, value] of ed.externalList()) chip(key, 'edition', value);
@@ -667,164 +654,13 @@ export function readToday(id: string) {
 	});
 }
 
-/**
- * A book you are listening to now, on its page, as the on-air card: since when, how far you are (a bar, the place
- * and the length, when its length is known), a field for the place you have come to, and what to do when you
- * finish it or stop.
- */
-function readingNow(id: string, b: Book): HTMLElement {
-	const r = b.reading;
-	const at = buildElement('input', {
-		id: 'readingAt',
-		type: 'text',
-		autocomplete: 'off',
-		placeholder: spell('h:mm:ss'),
-	});
-	at.value = r?.at === undefined ? '' : Text.formatTimecode(r.at);
-	const progress = b.progress();
-	const minutes = bookMinutes(b);
-	const percent = progress === null ? 0 : Math.floor(progress * 100);
-	const place = r?.at === undefined ? '' : Text.formatTimecode(r.at);
-	return buildElement(
-		'section',
-		{class: 'readingNow'},
-		buildElement(
-			'p',
-			{class: 'readingText'},
-			buildElement('span', {class: 'live', 'aria-hidden': 'true'}),
-			r?.since ? spell('Listening now, since {date}', {date: dateText(r.since)}) : spell('Listening now'),
-		),
-		progress !== null &&
-			minutes !== null && [
-				buildElement(
-					'div',
-					{
-						class: 'scrub',
-						role: 'progressbar',
-						'aria-valuemin': 0,
-						'aria-valuemax': 100,
-						'aria-valuenow': percent,
-						'aria-label': spell('How far you are'),
-					},
-					buildElement('span', {style: `width: ${percent}%`}),
-				),
-				buildElement(
-					'p',
-					{class: 'times'},
-					buildElement('span', {}, place),
-					buildElement('span', {}, spell('{percent}%', {percent})),
-					buildElement('span', {}, Text.formatTimecode(minutes * 60)),
-				),
-			],
-		progress === null && place && buildElement('p', {class: 'times'}, spell('At {at}', {at: place})),
-		buildElement(
-			'div',
-			{class: 'readingControls'},
-			buildElement('label', {for: 'readingAt'}, spell('Place in the book'), ' ', at),
-			buildElement(
-				'button',
-				{type: 'button', id: 'readingSave', class: 'btn readingButton', onclick: () => saveReadingPlace(id)},
-				spell('Save place'),
-			),
-			buildElement(
-				'button',
-				{
-					type: 'button',
-					id: 'readingDone',
-					class: 'btn primary readingButton',
-					onclick: () => finishReading(id),
-				},
-				icon('check'),
-				spell('Finished today'),
-			),
-			buildElement(
-				'button',
-				{type: 'button', id: 'readingStop', class: 'btn ghost readingButton', onclick: () => stopReading(id)},
-				spell('Stop listening'),
-			),
-		),
-	);
-}
-
-/**
- * Change a book's dates listened and whether you are listening to it, from its details, and say so with an Undo.
- * @param change what to change on the book; it returns the status line's text, or null to leave it as it was
- */
-function changeReading(id: string, change: (b: Book) => string | null) {
-	const b = CATALOG.book(id);
-	if (!b) return;
-	const before = {read: [...b.read], reading: b.reading && Book.readingCopy(b.reading)};
-	const message = change(b);
-	if (message === null) return;
-	render();
-	persist();
-	refreshView();
-	showIoStatus(message, false, () => {
-		const now = CATALOG.book(id);
-		if (!now) return;
-		now.read = before.read;
-		now.reading = before.reading;
-		render();
-		persist();
-		refreshView();
-	});
-}
-
-/** + Start listening: you are listening to the book now, since today. */
-export function startReading(id: string) {
-	changeReading(id, b => {
-		if (b.reading) return null;
-		b.reading = {since: Text.today()};
-		return spell('Listening to {title} now.', {title: b.title});
-	});
-}
-
-/**
- * Save place: where you are in the book you are listening to, as typed in its field (empty: not known). A place
- * that can't be read is said, and changes nothing.
- */
-export function saveReadingPlace(id: string) {
-	const typed = fieldById('readingAt').value.trim();
-	const at = typed ? Text.parseTimecode(typed) : undefined;
-	if (at === null) {
-		showIoStatus(spell('Not a place in the book: {typed}. Use h:mm:ss, as 3:12:45.', {typed}), true);
-		return;
-	}
-	changeReading(id, b => {
-		if (!b.reading || b.reading.at === at) return null;
-		const reading = {...b.reading, at};
-		if (at === undefined) delete reading.at;
-		// a place alone or a start alone is enough, but nothing at all would no longer say you are listening to it
-		b.reading = Object.keys(reading).length ? reading : {since: Text.today()};
-		return at === undefined
-			? spell('No place kept in {title}.', {title: b.title})
-			: spell('At {at} in {title}.', {at: Text.formatTimecode(at), title: b.title});
-	});
-}
-
-/** Finished today: today is a date you listened to the book, and you aren't listening to it any more. */
-export function finishReading(id: string) {
-	changeReading(id, b => {
-		if (!b.reading) return null;
-		b.reading = undefined;
-		if (!b.read.includes(Text.today())) b.read = [...b.read, Text.today()].sort();
-		return spell('Finished {title} today.', {title: b.title});
-	});
-}
-
-/** Stop listening: you aren't listening to the book any more, and haven't finished it. */
-export function stopReading(id: string) {
-	changeReading(id, b => {
-		if (!b.reading) return null;
-		b.reading = undefined;
-		return spell('Stopped listening to {title}.', {title: b.title});
-	});
-}
-
 /** After a save took in what another tab changed (store.ts): the page shows the book as stored now. */
 function redraw() {
 	refreshView();
 }
+
+/** How listening.ts draws the page again after a change of what you listen to. */
+const PAGE: Redraw = {render: () => render(), refresh: () => refreshView()};
 
 // The book in the address (a link, a bookmark, or Back from another page).
 export const READY = startPage(

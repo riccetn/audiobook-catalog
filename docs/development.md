@@ -6,26 +6,31 @@
 templates/            the pages' HTML as Liquid templates, which make pages (build.mjs) writes into public/
   layout.liquid, nav-link.liquid    what every page shares: the <head>, the title, and the app's shell (the sidebar
                         with the nav, the phone's tab bar), whose links build.mjs's NAV lists
-  pages/              one template per page (books.liquid becomes public/books.html)
+  pages/              one template per page (library.liquid becomes public/library.html); a page that moved
+                        (books, authors, narrators, publishers) is moved-page.liquid, sending its address on (moved.ts)
 src/                  the app's TypeScript, which make pages compiles into public/ (series.ts becomes public/series.js)
-  series-list.ts      Series (index.html): every series, searched and filtered
+  home.ts             Home (index.html): the book you are listening to, the next books of your series, the books
+                        missing from them, and what you finished last; it reads only what it shows
+  library.ts          the Library (library.html): the series as cards (or rows) and the books as a cover grid (or
+                        cards), searched, filtered and sorted
+  listening.ts        the book you are listening to, as its page and Home show it: the bar, Save place, Finished
+                        today, Stop listening, + Start listening
   series.ts           a series' page (series.html): its band (covers fanned, where you are with it, Edit) and its
                         books as a tracklist, with the numbers it lacks; #standalone the books in no series
-  books.ts            Books: every book, searched, filtered and sorted
   book.ts             a book's page, as a sleeve: its cover, facts, Listened today, listening now, liner notes
                         (credits, dates listened, other catalogs), its editions as a table, Merge, and Edit (the Edit page)
   combo-box.ts        the Edit page's search combo boxes: the author, series, narrator and publisher names the catalog has, as they are typed
-  book-list.ts        what the pages of books share: book cards, the drawn covers (modules/cover.ts draws them) with
-                        the fetched ones over them, the lists grouped by series, the search box and filters
+  book-list.ts        what the pages of books share: book cards and tiles, the drawn covers (modules/cover.ts draws
+                        them) with the fetched ones over them, the lists grouped by series, the series' pills
   edit.ts             the Edit page: a series and its books, an author's books, one book or a new one, edited in place,
                         with what the other catalogs have (edit-catalogs.ts, loaded when asked) and Fill in
   import.ts           export file imports (Audible, Goodreads) and exports (Goodreads), catalogs' shelves (Hardcover, AudiobookDB), Check / Box sets, backups (Export / Restore / Merge)
   sync.ts             Import & export's Sync between devices: the passphrase, and syncing with the copy on your server
   duplicates.ts       find and merge books entered twice
   stats.ts            how complete the catalog is: what lacks each value, and ids per external catalog (modules/catalog-stats.ts counts)
-  credits.ts          the lists of authors, narrators and publishers
-                        (authors.ts, narrators.ts and publishers.ts start credits.ts with their kind)
-  credit.ts           one author's, narrator's or publisher's page: bio, links, series and titles, and the form
+  people.ts           People (people.html): the authors, narrators and publishers, a tab each, with their monograms
+  credit.ts           one author's, narrator's or publisher's page: their monogram, bio, links, ids, the other kinds
+                        they are, their books by series as covers, and the form behind Edit
                         (author.ts, narrator.ts and publisher.ts start credit.ts with their kind; credit-kinds.ts holds
                         what differs between the kinds)
   store.ts            shared by the pages: loads from IndexedDB what the page shows, and saves every edit there
@@ -76,21 +81,21 @@ network first, so an edit shows on reload.
 A page's template starts by naming the layout and what it fills in, then holds the page's own HTML:
 
 ```liquid
-{% layout 'layout' title: 'Books' nav: 'books.html' script: 'books.js' %}
+{% layout 'layout' title: 'Library' nav: 'library.html' script: 'library.js' %}
 	<p class="sub" id="subtitle">Loading&hellip;</p>
 	...
 ```
 
-`title` goes before "· Audiobook Catalog" in the tab (left out on the Series pages), `nav` is the nav link
-marked current (a book's page marks Books, a series' page Series), and `script` is the page's module. The page's own heading is in its
-template (`<h1 class="pageTitle">Books</h1>`, then the `.sub` line), or drawn by its script where it is a name (a
+`title` goes before "· Audiobook Catalog" in the tab (left out on Home and a series' page), `nav` is the nav link
+marked current (a series', a book's and the Edit page mark the Library, a person's People), and `script` is the page's module. The page's own heading is in its
+template (`<h1 class="pageTitle">Library</h1>`, then the `.sub` line), or drawn by its script where it is a name (a
 series', a book's, a person's, a place's).
 
 The layout is the app's shell: a sidebar (`<aside class="side">`: the app's mark and name, **Search**, the nav and a
 foot with the last backup's age and the theme switch) beside the page's own content in `<main id="main">`, after a
 _Skip to content_ link for the keyboard (`dom.js` moves the focus there without changing the address, whose hash
 says what a page shows). Between 721 and 1080px wide the sidebar is an icon rail (each link's label its `title`);
-at 720px and less it is hidden, and a tab bar at the bottom (`nav.tabBar`: Series, Books, Search, Authors, More)
+at 720px and less it is hidden, and a tab bar at the bottom (`nav.tabBar`: Home, Library, Search, People, More)
 takes its place, whose More opens the sidebar as a sheet with the pages the tab bar has no tab for. The nav is one
 list, `NAV` in `build.mjs` (groups of links, each with its icon; `TABS` the tab bar's), which `navData()` hands the
 layout: a page added to the nav is a line there, and a template in `pages/`. `dom.js` keeps the theme switch
