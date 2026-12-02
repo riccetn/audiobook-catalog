@@ -404,8 +404,8 @@ export class Validator {
 
 	/**
 	 * Check the links of a stored book, edition or series (`kind`); adds to `errors` and `warnings`. They must be a
-	 * list of texts; a link that is no http or https address, one listed twice, and a page of a catalog the
-	 * patterns read (better kept as its id, which matches and links) are worth a look.
+	 * list of texts; a link that is not an http or https address is an error. One listed twice and a page of a
+	 * catalog the patterns read (better kept as its id, which matches and links) are warnings.
 	 */
 	static checkLinks(
 		links: unknown,
@@ -419,12 +419,15 @@ export class Validator {
 			return;
 		}
 		links.forEach((v: string, j: number) => {
-			if (links.indexOf(v) !== j) warnings.push(about(label, 'lists the link {link} twice', {link: repr(v)}));
-			else if (!Text.webHost(v.trim()))
-				warnings.push(
-					about(label, 'link {link} is not a web address starting with http:// or https://', {link: repr(v)}),
+			const web = Text.webHost(v.trim());
+			if (!web)
+				errors.push(
+					about(label, 'link {link} must be a web address starting with http:// or https://', {
+						link: repr(v),
+					}),
 				);
-			else {
+			if (links.indexOf(v) !== j) warnings.push(about(label, 'lists the link {link} twice', {link: repr(v)}));
+			else if (web) {
 				// a book's page there, or one of its editions' (an Audible page is an edition's)
 				const found =
 					ExternalCatalog.fromAddress(v, kind) ||

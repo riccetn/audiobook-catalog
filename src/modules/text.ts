@@ -393,7 +393,11 @@ export class Text {
 	static parseLength(text: unknown): number | null {
 		const s = Text.tidy(String(text || '')).toLowerCase();
 		let m = /^(\d+):(\d{1,2})(?::\d{1,2})?$/.exec(s);
-		if (m) return Number(m[1]) * 60 + Number(m[2]) || null;
+		if (m) {
+			const minutes = Number(m[2]);
+			if (minutes > 59 || (m[3] !== undefined && Number(m[3]) > 59)) return null;
+			return Number(m[1]) * 60 + minutes || null;
+		}
 		m = /^(?:(\d+)\s*h(?:ours?|rs?)?)?(?:\s*(?:and|,)?\s*(\d+)\s*m(?:in(?:ute)?s?)?)?$/.exec(s);
 		if (!m || (m[1] === undefined && m[2] === undefined)) return null;
 		return Number(m[1] || 0) * 60 + Number(m[2] || 0) || null;

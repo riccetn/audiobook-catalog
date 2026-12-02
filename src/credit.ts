@@ -283,7 +283,10 @@ function renderHeader(id: string, info: Contributor, books: boolean) {
 			spell('{site} ↗', {site: text}),
 		);
 	// their own site, then any other link (by its site's name); their pages in other catalogs are chips
-	const links = [info.url && link(info.url, spell('Website')), ...webLinks(info.links)].filter(x => !!x);
+	const links = [
+		info.url && Text.webHost(info.url.trim()) && link(info.url, spell('Website')),
+		...webLinks(info.links),
+	].filter(x => !!x);
 	const chips = Object.entries(ExternalCatalog.order(info.external) || {}).map(([key, value]) =>
 		catalogChip(key, KIND.one, value),
 	);

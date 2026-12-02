@@ -7631,9 +7631,11 @@ test("links: the Check notes one that is no web address, one listed twice, and a
 		],
 		{Lanterns: {total: 3, status: 'ongoing', links: ['https://www.goodreads.com/series/1234']}},
 	);
-	assert.deepEqual(errors, ["book #1 ('Tide'): 'links' must be a non-empty list of web addresses"]);
+	assert.deepEqual(errors, [
+		"book #0 ('Salt Road'): link 'mailto:ann@vale.example' must be a web address starting with http:// or https://",
+		"book #1 ('Tide'): 'links' must be a non-empty list of web addresses",
+	]);
 	assert.deepEqual(warnings, [
-		"book #0 ('Salt Road'): link 'mailto:ann@vale.example' is not a web address starting with http:// or https://",
 		"book #0 ('Salt Road'): lists the link 'https://gullwing.example/a' twice",
 		"book #0 ('Salt Road') edition #1: link 'https://www.goodreads.com/book/show/4242' is a page on Goodreads; keep its id '4242' instead",
 		"series-info['Lanterns']: link 'https://www.goodreads.com/series/1234' is a page on Goodreads; keep its id '1234' instead",
