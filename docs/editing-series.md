@@ -121,8 +121,8 @@ through it too (a series only). Nothing is asked until you press it, so a small 
 read as its **Compare** on _Import & export_ would read it, but only for these books, and nothing is sent to any
 catalog unless you tick it (see [Your shelves there](#your-shelves-there)). A book's own Edit page asks about that book alone, not the rest of its series or its author's books, so
 it offers no other books. Untick one (its mark dims) to leave it out: it stays left out in this browser until you tick it again. A catalog that can't
-be asked is dimmed, and the line under the bar says why (no token, or no server saved); once asked, that line says
-what each catalog read. **Ask again** asks those ticked once more (after you add an id
+be asked is dimmed, its tooltip says why (no token, or no server saved), and the line under the bar says how many
+can't be, with the reasons behind **Why**; once asked, that line says what each catalog read. **Ask again** asks those ticked once more (after you add an id
 to a book, say). On a series' page it also asks about the series itself, listed under its fields (see
 [The series](#the-series)).
 

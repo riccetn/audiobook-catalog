@@ -1368,13 +1368,43 @@ function drawCatalogPicks(choices: CatalogChoice[], setSkipped: (catalog: string
 	);
 }
 
-/** Before the catalogs are asked: why those that can't be asked can't be, under the bar. */
+/**
+ * Before the catalogs are asked: how many can't be, in one line under the bar, with why behind Why (each dimmed
+ * mark's tooltip says its own); nothing when every one can be.
+ */
 function noteCantAsk(choices: CatalogChoice[]) {
+	const cant = choices.filter(c => c.cantAsk);
+	if (!cant.length) return fillElement(byId('catalogNotes'));
 	fillElement(
 		byId('catalogNotes'),
-		...choices
-			.filter(c => c.cantAsk)
-			.map(c => buildElement('li', {}, spell('{catalog} {why}.', {catalog: c.label, why: c.cantAsk}))),
+		buildElement(
+			'li',
+			{class: 'wCant'},
+			buildElement(
+				'details',
+				{class: 'wWhy', id: 'catalogWhy'},
+				buildElement(
+					'summary',
+					{},
+					buildElement(
+						'span',
+						{},
+						cant.length === 1
+							? spell("1 catalog can't be asked yet")
+							: spell("{count} catalogs can't be asked yet", {count: cant.length}),
+					),
+					' ',
+					buildElement('span', {class: 'wWhyLabel'}, spell('Why')),
+				),
+				buildElement(
+					'ul',
+					{},
+					...cant.map(c =>
+						buildElement('li', {}, spell('{catalog} {why}.', {catalog: c.label, why: c.cantAsk})),
+					),
+				),
+			),
+		),
 	);
 }
 

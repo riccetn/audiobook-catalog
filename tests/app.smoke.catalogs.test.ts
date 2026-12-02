@@ -22,6 +22,7 @@ import {
 	bookIdAt,
 	boot,
 	bootAdd,
+	bootEdit,
 	databaseOf,
 	entryOf,
 	idle,
@@ -821,14 +822,9 @@ test('the Edit page shows the catalogs to ask when it opens, and asks them only 
 	assert.match(els.catalogPicks.innerHTML, /id="catalog-hardcover" checked=""/);
 	assert.equal(hc.sent.length, 0, 'nothing is asked on open');
 	assert.equal(get('RUN'), null);
-	// under the bar: why a catalog can't be asked yet, and nothing read
-	assert.deepEqual(
-		els.catalogNotes.children.map(li => li.textContent),
-		[
-			"AudiobookDB needs your server's catalog proxy (on Import & export).",
-			"Audible needs your server's catalog proxy (on Import & export).",
-		],
-	);
+	// under the bar: one line saying how many can't be asked yet (why is behind Why), and nothing read
+	assert.equal(els.catalogNotes.children.length, 1);
+	assert.equal(els.catalogWhy.querySelector('summary')!.textContent, "2 catalogs can't be asked yet Why");
 	assert.doesNotMatch(els.catalogNotes.textContent, /read\./);
 	assert.equal(els.askBtn.textContent, 'Ask the catalogs');
 	els.askBtn.listeners.click[0]();
@@ -837,6 +833,43 @@ test('the Edit page shows the catalogs to ask when it opens, and asks them only 
 	assert.ok(hc.sent.length > 0);
 	assert.match(els.catalogNotes.textContent, /Hardcover: \d+ books? read\./);
 	assert.equal(els.askBtn.textContent, 'Ask again');
+});
+test("the Edit page says in one line how many catalogs can't be asked, why behind Why and on each mark, and nothing when all can be", async () => {
+	const mine = JSON.stringify([{t: 'Brine Tide', a: ['Ann Vale'], s: 'Gull Isle', sn: '2'}]);
+	// without your server: AudiobookDB and Audible can't be asked
+	const two = await bootEdit('Gull Isle', {
+		files: {'books.json': mine},
+		storage: new Map([['audiobook-catalog-hardcover-token', 'tok-123']]),
+	});
+	await two.ctx.ASKING;
+	const why = two.els.catalogWhy;
+	assert.equal(why.localName, 'details');
+	assert.equal(why.hasAttribute('open'), false, 'the reasons are closed at first');
+	assert.deepEqual(
+		why.querySelector('ul')!.children.map(li => li.textContent),
+		[
+			"AudiobookDB needs your server's catalog proxy (on Import & export).",
+			"Audible needs your server's catalog proxy (on Import & export).",
+		],
+	);
+	assert.equal(
+		two.els['catalog-audiobookdb'].parentNode!.getAttribute('title'),
+		"AudiobookDB needs your server's catalog proxy (on Import & export)",
+	);
+	assert.equal(two.els['catalog-hardcover'].parentNode!.getAttribute('title'), 'Ask Hardcover');
+	// with your server but no token: Hardcover alone
+	const one = await bootEdit('Gull Isle', {files: {'books.json': mine}, storage: new Map([SERVER_SAVED])});
+	await one.ctx.ASKING;
+	assert.equal(one.els.catalogWhy.querySelector('summary')!.textContent, "1 catalog can't be asked yet Why");
+	assert.match(one.els.catalogWhy.textContent, /Hardcover needs your Hardcover API token \(on Import & export\)\./);
+	// with both: no line at all
+	const all = await bootEdit('Gull Isle', {
+		files: {'books.json': mine},
+		storage: new Map([SERVER_SAVED, ['audiobook-catalog-hardcover-token', 'tok-123']]),
+	});
+	await all.ctx.ASKING;
+	assert.equal(all.els.catalogNotes.children.length, 0);
+	assert.equal(all.els.catalogWhy, undefined);
 });
 test("a book's Edit page asks the other catalogs about that book only, by its series (else its first author), and offers no other books", async () => {
 	const mine = [

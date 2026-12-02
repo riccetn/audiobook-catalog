@@ -160,6 +160,31 @@
 	.wNotes:empty {
 		display: none;
 	}
+	/* before asking: how many catalogs can't be asked, and why behind Why */
+	.wCant {
+		flex-basis: 100%;
+	}
+	.wWhy > summary {
+		width: fit-content;
+		list-style: none;
+	}
+	.wWhy > summary::-webkit-details-marker {
+		display: none;
+	}
+	.wWhyLabel {
+		color: var(--ink);
+		font-weight: 600;
+		text-decoration: underline;
+		text-decoration-color: color-mix(in oklab, currentColor 30%, transparent);
+		text-underline-offset: 0.2em;
+	}
+	.wWhy[open] .wWhyLabel {
+		text-decoration-color: currentColor;
+	}
+	.wWhy > ul {
+		margin: 4px 0 0;
+		padding-left: 18px;
+	}
 	.wtop + .bgTask + .ioStatus {
 		margin-top: 0;
 	}
