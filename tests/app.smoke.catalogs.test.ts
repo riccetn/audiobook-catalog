@@ -821,7 +821,15 @@ test('the Edit page shows the catalogs to ask when it opens, and asks them only 
 	assert.match(els.catalogPicks.innerHTML, /id="catalog-hardcover" checked=""/);
 	assert.equal(hc.sent.length, 0, 'nothing is asked on open');
 	assert.equal(get('RUN'), null);
-	assert.equal(els.catalogNotes.textContent, '');
+	// under the bar: why a catalog can't be asked yet, and nothing read
+	assert.deepEqual(
+		els.catalogNotes.children.map(li => li.textContent),
+		[
+			"AudiobookDB needs your server's catalog proxy (on Import & export).",
+			"Audible needs your server's catalog proxy (on Import & export).",
+		],
+	);
+	assert.doesNotMatch(els.catalogNotes.textContent, /read\./);
 	assert.equal(els.askBtn.textContent, 'Ask the catalogs');
 	els.askBtn.listeners.click[0]();
 	await page.ctx.ASKING;
@@ -893,11 +901,11 @@ test("the Edit series page compares a series' books with Hardcover when asked, a
 	);
 	assert.match(
 		els.catalogPicks.innerHTML,
-		/<input type="checkbox" id="catalog-hardcover" checked=""> <span class="catIcon cat-hardcover[^"]*"[^>]*>(?:<img [^>]*>)?<\/span>Hardcover/,
+		/<input type="checkbox" id="catalog-hardcover" checked=""> <span class="catIcon cat-hardcover[^"]*"[^>]*>(?:<img [^>]*>)?<\/span><span class="askName">Hardcover<\/span>/,
 	);
 	assert.match(
 		els.catalogPicks.innerHTML,
-		/id="catalog-audiobookdb" disabled=""> <span class="catIcon cat-audiobookdb[^"]*"[^>]*>(?:<img [^>]*>)?<\/span>AudiobookDB<span class="editWhy"> \(needs your server's catalog proxy/,
+		/id="catalog-audiobookdb" disabled=""> <span class="catIcon cat-audiobookdb[^"]*"[^>]*>(?:<img [^>]*>)?<\/span><span class="askName">AudiobookDB<\/span><span class="editWhy"> \(needs your server's catalog proxy/,
 	);
 	assert.match(els.catalogNotes.textContent, /Hardcover: 1 book read\./);
 	assert.match(els['book-0'].innerHTML, /not found on Hardcover/);
@@ -910,6 +918,35 @@ test("the Edit series page compares a series' books with Hardcover when asked, a
 	assert.doesNotMatch(els.editBooks.innerHTML, /Paper Fen|Lantern Hours/);
 	assert.ok(!hc.sent.some(s => s.query.startsWith('mutation')), 'nothing is sent');
 	assert.equal(els.changeCount.textContent, 'No changes yet', 'nothing is picked at first');
+	// in the rail, a dashed row with its tick, before your book 2; picked, its panel shows what it is and where
+	const fresh = els['rail-fresh-0'];
+	assert.ok(fresh.parentNode!.classList.contains('ghost'));
+	assert.deepEqual(
+		[fresh.querySelector('.railTitle')!.textContent, fresh.querySelector('small')!.textContent],
+		['Tidewater', 'On Hardcover, not yours'],
+	);
+	assert.match(fresh.innerHTML, /^<span class="railSlot ghost" aria-hidden="true">1<\/span>/);
+	assert.deepEqual(
+		els.railList.children.filter(li => li.classList.contains('rl')).map(li => li.children[0].getAttribute('id')),
+		['rail-series', 'rail-fresh-0', `rail-book-${get('DRAFTS[0].id')}`, 'railAdd'],
+	);
+	assert.equal(els['fresh-0-tick'].hasAttribute('checked'), false);
+	assert.equal(els['fresh-0-tick'].getAttribute('aria-label'), 'Add Tidewater when you save');
+	fresh.listeners.click[0]();
+	assert.equal(els['fresh-0'].hidden, false);
+	assert.equal(els['book-0'].hidden, true);
+	assert.match(els['fresh-0'].textContent, /^Not in your catalog Add Tidewater — Ann Vale/);
+	// its tick in the rail adds it as the panel's does, and unticked drops it again
+	els['fresh-0-tick'].checked = true;
+	els['fresh-0-tick'].listeners.change[0]({target: els['fresh-0-tick']});
+	assert.equal(els.changeCount.textContent, '1 change');
+	assert.equal(els['fresh-0-add'].hasAttribute('checked'), true, "the panel's tick says so");
+	assert.equal(els['rail-fresh-0'].querySelector('small')!.textContent, 'Added when you save');
+	assert.equal(els['fresh-0'].hidden, false, 'its panel stays picked');
+	els['fresh-0-tick'].checked = false;
+	els['fresh-0-tick'].listeners.change[0]({target: els['fresh-0-tick']});
+	assert.equal(els.changeCount.textContent, 'No changes yet');
+	assert.equal(get('DRAFTS.length'), 1);
 
 	// ticked, it shows the whole form, as Hardcover has it, and is added on Save as changed there
 	els['fresh-0-add'].checked = true;
@@ -1041,7 +1078,7 @@ test('the Edit page puts your books on your Hardcover shelf, and adds their date
 		/^Put 0 book\(s\) on your Hardcover Read shelf and added 1 date\(s\) listened\./,
 	);
 });
-test('the Edit series page opens, once the catalogs are asked, the closed cards of the books they have something for', async () => {
+test('the Edit series page marks in its rail, once the catalogs are asked, the books they have something for', async () => {
 	const mine = [
 		{t: 'Tidewater', a: ['Ann Vale'], s: 'Gull Isle', sn: '1', e: [{ext: {'audible.com': 'B0TIDEWAT1'}}]},
 		{t: 'Brine Tide', a: ['Ann Vale'], s: 'Gull Isle', sn: '2'},
@@ -1063,24 +1100,35 @@ test('the Edit series page opens, once the catalogs are asked, the closed cards 
 	});
 	await idle();
 	await page.ctx.ASKING;
-	const {els} = page;
-	const opened = () => [0, 1, 2].map(i => els[`book-${i}`].hasAttribute('open'));
+	const {els, get} = page;
+	const row = (i: number) => els[`rail-book-${get(`DRAFTS[${i}].id`)}`];
+	const marked = () => [0, 1, 2].map(i => !!row(i).querySelector('.railFinds'));
 	const ask = async () => {
 		els.askBtn.listeners.click[0]();
 		await page.ctx.ASKING;
 		await idle();
 	};
-	assert.deepEqual(opened(), [false, false, false]);
-	els['book-1'].setAttribute('open', '');
+	assert.deepEqual(marked(), [false, false, false]);
+	row(1).listeners.click[0]();
 	await ask();
-	// Hardcover has Tidewater, read: its card opens; Brine Tide stays open, Salt Spray closed
+	// Hardcover has Tidewater, read: its row is marked with Hardcover's icon; Brine Tide and Salt Spray are not
 	assert.match(els['book-0'].innerHTML, /2024-03-15/);
 	assert.match(els['book-2'].innerHTML, /not found on Hardcover/);
-	assert.deepEqual(opened(), [true, true, false]);
-	// closed again, it stays closed when they are asked again
-	els['book-0'].removeAttribute('open');
+	assert.deepEqual(marked(), [true, false, false]);
+	assert.match(
+		row(0).innerHTML,
+		/<span class="railFinds" title="The catalogs have something for it"><span class="catIcon cat-hardcover[^>]*>(?:<img [^>]*>)?<\/span><span class="visuallyHidden">to review<\/span><\/span>/,
+	);
+	assert.equal(els['book-1'].hidden, false, 'the book picked stays picked');
+	// asked again: still marked; once all it has is taken (the book's part, then its edition's), no more
 	await ask();
-	assert.deepEqual(opened(), [false, true, false]);
+	assert.deepEqual(marked(), [true, false, false]);
+	els['book-0'].querySelector('.editTake button')!.listeners.click[0]();
+	assert.deepEqual(marked(), [true, false, false], "the edition's narrators and length are still there to take");
+	els['book-0'].querySelector('.editTake button')!.listeners.click[0]();
+	assert.equal(els['book-0'].querySelector('.editTake'), null);
+	assert.deepEqual(marked(), [false, false, false]);
+	assert.ok(row(0).parentNode!.classList.contains('changed'), 'but changed');
 });
 test("a series' and an author's page link to the Edit page, which old links to their comparison go to", async () => {
 	const home = await boot({page: 'series.html', hash: '#series=The+Lantern+Coast'});
@@ -1119,7 +1167,7 @@ test("a series' and an author's page link to the Edit page, which old links to t
 	});
 	assert.equal(get('EDITING.kind'), 'author');
 	assert.equal(els.seriesPanel.hidden, true);
-	assert.equal(els.eyebrow.textContent, "Edit an author's books");
+	assert.equal(els.subtitle.textContent, "Editing Ann Vale's books");
 	assert.deepEqual(get('DRAFTS.map(d => d.book.title)'), ['Brine Tide']);
 	assert.equal(els.b0_s.value, 'Gull Isle');
 	assert.match(els.catalogNotes.textContent, /Hardcover: 2 books read\./);
@@ -1539,11 +1587,11 @@ test("the Edit series page takes from Audible a book's edition when asked, and k
 	});
 	assert.match(
 		els.catalogPicks.innerHTML,
-		/id="catalog-audible" checked=""> <span class="catIcon cat-audible[^"]*"[^>]*>(?:<img [^>]*>)?<\/span>Audible/,
+		/id="catalog-audible" checked=""> <span class="catIcon cat-audible[^"]*"[^>]*>(?:<img [^>]*>)?<\/span><span class="askName">Audible<\/span>/,
 	);
 	assert.match(
 		els.catalogPicks.innerHTML,
-		/id="catalog-audiobookdb"> <span class="catIcon cat-audiobookdb[^"]*"[^>]*>(?:<img [^>]*>)?<\/span>AudiobookDB/,
+		/id="catalog-audiobookdb"> <span class="catIcon cat-audiobookdb[^"]*"[^>]*>(?:<img [^>]*>)?<\/span><span class="askName">AudiobookDB<\/span>/,
 	);
 	// the series' books not in the catalog, as cards: Audible's answer has what adding one takes
 	assert.deepEqual(
@@ -1656,11 +1704,12 @@ test("the Edit series page shows every catalog's value beside a book's field, an
 	});
 	assert.match(
 		els.catalogPicks.innerHTML,
-		/id="catalog-hardcover" disabled=""> <span class="catIcon cat-hardcover[^"]*"[^>]*>(?:<img [^>]*>)?<\/span>Hardcover<span class="editWhy"> \(needs your Hardcover API token/,
+		/id="catalog-hardcover" disabled=""> <span class="catIcon cat-hardcover[^"]*"[^>]*>(?:<img [^>]*>)?<\/span><span class="askName">Hardcover<\/span><span class="editWhy"> \(needs your Hardcover API token/,
 	);
-	// a field's values, each once with the catalogs that have it
+	// a field's values under it, each once with the catalogs that have it, and Use
 	const chips = (id: any) =>
-		[...els[id].closest('.editField')!.querySelectorAll('.editChip')].map(c => c.textContent);
+		[...els[id].closest('.editField')!.querySelectorAll('.editChip')].map(c => c.textContent.replace(/ Use$/, ''));
+	assert.match(els['b0e0_d-pick-0'].textContent, / Use$/);
 	assert.deepEqual(chips('b0e0_d'), ['AudiobookDB 2020-02-02', 'Audible 2023-09-12']);
 	assert.deepEqual(chips('b0e0_len'), ['AudiobookDB, Audible 8h']);
 	assert.deepEqual(chips('b0_sn'), ['AudiobookDB 2']);
@@ -1691,6 +1740,7 @@ test("the Edit series page shows every catalog's value beside a book's field, an
 	// a value picked fills the field in, and can be typed over
 	els['b0e0_d-pick-1'].listeners.click[0]();
 	assert.equal(els.b0e0_d.value, '2023-09-12');
+	assert.match(els['b0e0_d-pick-1'].textContent, / In use$/, 'the value the field holds says so');
 	els['b0e0_n-pick-0'].listeners.click[0]();
 	els['b0_sn-pick-0'].listeners.click[0]();
 	els.b0_sn.value = '4'; // changed back: the number stays

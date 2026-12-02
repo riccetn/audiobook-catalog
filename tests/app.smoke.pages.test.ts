@@ -1043,8 +1043,9 @@ test('editing a book keeps its editions, and their covers', async () => {
 	await idle();
 	const edit = await bootEditBook(SALT_ROAD, {storage});
 	const {els} = edit;
-	assert.equal(els.eyebrow.textContent, 'Edit book');
+	assert.equal(els.subtitle.textContent, `Editing ${SALT_ROAD}`);
 	assert.equal(els.seriesPanel.hidden, true);
+	assert.equal(els.editRail.hidden, true, 'one book has no rail');
 	assert.equal(els.b0e0_len.value, '10h 42m');
 	assert.equal(els['b0e0_ext-goodreads'].value, '4242');
 	assert.equal(els['b0e1_ext-audible.com'].value, 'TESTASIN02');
@@ -1518,6 +1519,74 @@ test('an edition added on the Edit page takes its place by release date, earlies
 		['Early Audio', 'Gullwing Audio', 'Harbourlight Sound', 'Undated Audio'],
 	);
 });
+test("a book's panel shows the id fields of the catalogs it has an id in, and Add an id another's", async () => {
+	const files = {
+		'books.json': JSON.stringify([
+			{t: 'Pike Water', a: ['Bo Reed'], ext: {goodreads: '4242'}, e: [{ext: {'audible.com': 'B0PIKE0001'}}]},
+		]),
+	};
+	const edit = await bootEditBook('Pike Water', {files});
+	const {ctx, els, storage} = edit;
+	const shown = (box: string) =>
+		els[box].children.filter(div => !div.hidden).map(div => div.querySelector('input')!.getAttribute('id'));
+	assert.deepEqual(shown('b0_ext'), ['b0_ext_goodreads']);
+	assert.equal(els.b0_ext_goodreads.value, '4242');
+	assert.match(
+		els.b0_ext.innerHTML,
+		/^<div><label for="b0_ext_goodreads"><span class="catIcon cat-goodreads" data-mark="Gr"/,
+	);
+	// Add an id lists the others, each showing its field
+	assert.equal(els['b0_ext_add-goodreads'].hidden, true);
+	assert.equal(els['b0_ext_add-hardcover'].hidden, false);
+	assert.equal(els['b0_ext_add-hardcover'].textContent, 'Hardcover');
+	els['b0_ext_add-hardcover'].listeners.click[0]();
+	assert.deepEqual(shown('b0_ext'), ['b0_ext_goodreads', 'b0_ext_hardcover']);
+	assert.equal(els['b0_ext_add-hardcover'].hidden, true);
+	// it stays as the books are drawn again, and so does a field typed into and emptied
+	ctx.render();
+	assert.deepEqual(shown('b0_ext'), ['b0_ext_goodreads', 'b0_ext_hardcover']);
+	els.b0_ext_goodreads.value = '';
+	els.b0_ext_goodreads.dispatch('input');
+	await typeBookId(els, 'goodreads', '');
+	ctx.render();
+	assert.deepEqual(shown('b0_ext'), ['b0_ext_goodreads', 'b0_ext_hardcover']);
+	await typeBookId(els, 'goodreads', '4242');
+	await typeBookId(els, 'hardcover', '77');
+	// a catalog's page among the links fills its field, which shows
+	els.b0_links.value = 'https://openlibrary.org/works/OL77W';
+	els.b0_links.dispatch('focusout');
+	assert.deepEqual(shown('b0_ext'), ['b0_ext_goodreads', 'b0_ext_hardcover', 'b0_ext_openlibrary']);
+	// an edition's ids: those it has, and Another id behind Add an id
+	assert.equal(els['b0e0_ext-audible.com'].value, 'B0PIKE0001');
+	const another = els.b0e0_more.closest('.editAnotherId')!;
+	assert.equal(another.hidden, true);
+	els['book-0-ed-0-add-id'].listeners.click[0]();
+	assert.equal(another.hidden, false);
+	assert.equal(els['book-0-ed-0-add-id'].hidden, true);
+	assert.equal(await saveEdit(edit), true);
+	assert.deepEqual((await kept(storage)).books[0].ext, {goodreads: '4242', hardcover: '77', openlibrary: 'OL77W'});
+
+	// a series' panel likewise
+	const series = await bootEdit('Pike Saga', {
+		files: {
+			'books.json': JSON.stringify([{t: 'Pike 1', a: ['Bo Reed'], s: 'Pike Saga', sn: '1'}]),
+			'series-info.json': JSON.stringify({'Pike Saga': {ext: {hardcover: 'pike-saga'}}}),
+		},
+	});
+	assert.deepEqual(
+		series.els.sf_ext.children
+			.filter(div => !div.hidden)
+			.map(div => div.querySelector('input')!.getAttribute('id')),
+		['sf_ext_hardcover'],
+	);
+	series.els['sf_ext_add-wikidata'].listeners.click[0]();
+	assert.deepEqual(
+		series.els.sf_ext.children
+			.filter(div => !div.hidden)
+			.map(div => div.querySelector('input')!.getAttribute('id')),
+		['sf_ext_hardcover', 'sf_ext_wikidata'],
+	);
+});
 test("a book's Hardcover field takes the address of a book or edition on Hardcover, and looks up its id", async () => {
 	// the page asks Hardcover, with the token saved in this browser
 	const hc = fakeHardcover(hardcoverState());
@@ -1556,10 +1625,10 @@ test("a book's Hardcover field takes the address of a book or edition on Hardcov
 test('adding a book: the Edit page for a new book, which then opens its page', async () => {
 	const page = await bootAdd();
 	const {ctx, els, get, database, saved} = page;
-	assert.equal(els.eyebrow.textContent, 'Add a book');
-	assert.equal(els.subtitle.textContent, 'A new book');
+	assert.equal(els.subtitle.textContent, 'Adding a book');
 	assert.equal(els.bookPanel.hidden, false);
 	assert.equal(els.bookRemoveBtn.hidden, true);
+	assert.equal(els.bookRemove.hidden, true);
 	assert.equal(els.seriesPanel.hidden, true);
 	assert.equal(els.catalogPanel.hidden, true, 'no catalog has a book that is not added yet');
 	const current = [...ctx.document.querySelectorAll('nav.pages a')].filter(a => a.classList.contains('current'));
@@ -1824,18 +1893,26 @@ test('a new book starts with the series it is added to and the author picked', a
 	const form = async (href: string) => {
 		assert.match(href, /^edit\.html#add/);
 		const page = await bootAdd(href.slice('edit.html#add'.length), {storage});
-		return [page.els.b0_s.value, page.els.b0_a.value];
+		return [page.els.b0_s.value, page.els.b0_a.value, page.els.subtitle.textContent];
 	};
 	// a series: its name, and the authors of all its books
-	assert.deepEqual(await form(els.toggleAdd.getAttribute('href') ?? ''), ['The Orchard Cycle', 'Wendell Ashcombe']);
+	assert.deepEqual(await form(els.toggleAdd.getAttribute('href') ?? ''), [
+		'The Orchard Cycle',
+		'Wendell Ashcombe',
+		'Adding a book to The Orchard Cycle',
+	]);
 	// all books: nothing, unless an author is picked
 	const books = await boot({page: 'library.html', hash: '#view=books', storage});
-	assert.deepEqual(await form(books.els.toggleAdd.getAttribute('href') ?? ''), ['', '']);
+	assert.deepEqual(await form(books.els.toggleAdd.getAttribute('href') ?? ''), ['', '', 'Adding a book']);
 	books.els.authorFilter.value = 'Priya Ostrander';
 	books.els.authorFilter.listeners.change[0]();
 	await idle();
 	assert.equal(books.els.toggleAdd.getAttribute('href'), 'edit.html#add&author=Priya+Ostrander');
-	assert.deepEqual(await form(books.els.toggleAdd.getAttribute('href') ?? ''), ['', 'Priya Ostrander']);
+	assert.deepEqual(await form(books.els.toggleAdd.getAttribute('href') ?? ''), [
+		'',
+		'Priya Ostrander',
+		'Adding a book',
+	]);
 });
 test("an edition's page pasted in Another id, or in its id field, becomes its id", async () => {
 	const {els, get} = await bootAdd();

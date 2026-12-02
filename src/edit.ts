@@ -1,6 +1,9 @@
 // The Edit page (edit.html#series=<id>; #author=<id> for an author's books; #book=<id> for one book; #add for a
-// new book, with &series=<id> or &author=<name> to start it with): a series and every book in it on one page (or
-// an author's books, or one book), each book with its fields and its editions, edited in place. Editions are
+// new book, with &series=<id> or &author=<name> to start it with), the Workbench: a series and every book in it on
+// one page (or an author's books, or one book), each book with its fields and its editions, edited in place. A bar
+// on top holds Discard, the catalogs to ask and the changes with Review & save; the rail lists what there is to
+// edit (the series, its books, the books the catalogs found), and the panel of the one picked shows beside it
+// (every book's panel is on the page, the others hidden, so what is typed is read and saved alike). Editions are
 // merged, split and removed here too (a removed one may be excluded from imports, Exclusions.editionEntries). The
 // other catalogs are asked when the page opens (edit-catalogs.ts, loaded with import()): what they have that
 // differs is shown on each book to pick, with what they would add and the books none of yours are, and your books
@@ -37,9 +40,18 @@ import {
 	setAddress,
 	hashParts,
 	hashText,
+	hashOf,
 } from './store.js';
-import {spell, plural, byId, fieldById, buildElement, fillElement, showIoStatus, markNav} from './dom.js';
-import {externalFields, linksField, fillExternalFields, readExternalFields, catalogIcon} from './id-fields.js';
+import {spell, plural, byId, fieldById, buildElement, fillElement, joined, showIoStatus, markNav} from './dom.js';
+import {
+	externalFields,
+	linksField,
+	fillExternalFields,
+	readExternalFields,
+	catalogIcon,
+	showFilledIds,
+	idMenu,
+} from './id-fields.js';
 import {lookupIdFields, lookupBookId, keyedClients, savedServer, fetchViaProxy} from './connections.js';
 import {coverImage, editionText, totalText, readingOptions, READING_CHOICES} from './book-list.js';
 import {comboField, newNames, refreshNewNotes} from './combo-box.js';
@@ -98,6 +110,25 @@ export let DRAFTS: Draft[] = [];
 export let EXCLUDE: string[] = [];
 // what an edition's Merge, Split or Remove has open: "<book place>:<edition place>:<what>"
 let OPEN_PANEL: string | null = null;
+/**
+ * The entry of the rail whose panel is shown (`RailEntry.key`): 'series', 'book-<id>' for a book of yours,
+ * 'fresh-<n>' or 'missing-<n>' for a book the catalogs found, 'catalogs' for what else they found; '' for the
+ * first. One book's page has no rail, and shows its panels all.
+ */
+export let PICKED = '';
+/** What the rail lists, in its order, as last drawn. */
+let ENTRIES: RailEntry[] = [];
+// the id fields shown though empty (revealed with Add an id, or typed into), by book and for the series
+const IDS_SHOWN: WeakMap<Draft, Set<string>> = new WeakMap();
+let SERIES_IDS_SHOWN: Set<string> = new Set();
+/** The id fields of a book shown though empty. */
+function idsShown(d: Draft): Set<string> {
+	const had = IDS_SHOWN.get(d);
+	if (had) return had;
+	const shown: Set<string> = new Set();
+	IDS_SHOWN.set(d, shown);
+	return shown;
+}
 let REMOVING_SERIES = false; // Remove series was pressed once; the second press removes it
 let REMOVING_BOOK = false; // Remove book was pressed once; the second press removes it
 /** Whether the page edits books of the catalog by themselves (one book, or a new one), not a series' or author's. */
@@ -121,6 +152,11 @@ const BOOK_FIELDS: [string, string][] = [
 ];
 /** The book fields with an input on this page. */
 const bookFields = (): [string, string][] => BOOK_FIELDS.filter(([k]) => k !== 's' || EDITING.kind !== 'series');
+// The sections of a book's panel its fields are in, by their keys: the book itself, and your listening to it.
+const BOOK_SECTIONS: [string, string[]][] = [
+	['Book', ['t', 'a', 's', 'sn', 'g', 'pl']],
+	['Listening', ['r', 'crs', 'cra']],
+];
 // The fields of an edition the page edits, besides its ids: [Edition.fields() key, label].
 const EDITION_FIELDS: [string, string][] = [
 	['t', 'Released as'],
@@ -314,6 +350,9 @@ function field(
 	(input as HTMLInputElement).value = value;
 	const onchange = (attrs.onchange as (() => void) | undefined) || (() => {});
 	const named = names === undefined ? undefined : NAME_FIELDS[names];
+	const chips = choiceChips(id, value, choices, onchange);
+	// a value typed over the catalogs' says which it is now
+	if (chips.length) input.addEventListener('change', () => markChips(chips[0], (input as HTMLInputElement).value));
 	return buildElement(
 		'div',
 		{class: value === was ? 'editField' : 'editField changed'},
@@ -330,7 +369,7 @@ function field(
 				})
 			: input,
 		...extra,
-		...choiceChips(id, value, choices, onchange),
+		...chips,
 	);
 }
 
@@ -371,42 +410,62 @@ function startTodayButton(input: string, onchange: () => void): HTMLElement {
 	);
 }
 
+/** What a catalog's value under a field says it does: Use, or (the value the field holds) In use. */
+function useLabel(picked: boolean): Child[] {
+	return picked
+		? [buildElement('span', {class: 'icon i-check', 'aria-hidden': 'true'}), spell('In use')]
+		: [spell('Use')];
+}
+
+/** Mark which of a field's values (choiceChips()) the field holds now. */
+function markChips(box: Element, value: string) {
+	for (const chip of box.querySelectorAll('.editChip')) {
+		const picked = Text.norm(chip.querySelector('.editChipText')?.textContent || '') === Text.norm(value);
+		chip.classList.toggle('picked', picked);
+		const use = chip.querySelector('.editChipUse');
+		if (use) fillElement(use, ...useLabel(picked));
+	}
+}
+
 /**
- * The other catalogs' values for a field, each a button that puts it in the field's input (`id`), which is
- * then read as if typed (`onchange`).
+ * The other catalogs' values for a field, under it: each a line with the catalogs that have it, the value, and Use,
+ * which puts it in the field's input (`id`), then read as if typed (`onchange`). The one the field holds says so.
  */
 function choiceChips(id: string, value: string, choices: FieldChoices[], onchange: () => void): HTMLElement[] {
 	const all = choices.flatMap(f => f.choices);
 	if (!all.length) return [];
-	return [
-		buildElement(
-			'div',
-			{class: 'editChips'},
-			...all.map((c, n) =>
-				buildElement(
-					'button',
-					{
-						type: 'button',
-						class: Text.norm(c.text) === Text.norm(value) ? 'editChip picked' : 'editChip',
-						id: `${id}-pick-${n}`,
-						title: spell("Use {catalogs}'s value", {catalogs: c.labels.join(spell(' and '))}),
-						onclick: () => {
-							fieldById(id).value = c.text;
-							onchange();
-						},
+	const box = buildElement(
+		'div',
+		{class: 'editChips'},
+		...all.map((c, n) => {
+			const picked = Text.norm(c.text) === Text.norm(value);
+			return buildElement(
+				'button',
+				{
+					type: 'button',
+					class: picked ? 'editChip picked' : 'editChip',
+					id: `${id}-pick-${n}`,
+					title: spell("Use {catalogs}'s value", {catalogs: c.labels.join(spell(' and '))}),
+					onclick: () => {
+						fieldById(id).value = c.text;
+						markChips(box, c.text);
+						onchange();
 					},
-					buildElement(
-						'span',
-						{class: 'editChipFrom'},
-						...c.labels.flatMap(iconOfLabel),
-						buildElement('span', {class: 'visuallyHidden'}, c.labels.join(', ')),
-					),
-					' ',
-					c.text,
+				},
+				buildElement(
+					'span',
+					{class: 'editChipFrom'},
+					...c.labels.flatMap(iconOfLabel),
+					buildElement('span', {class: 'visuallyHidden'}, c.labels.join(', ')),
 				),
-			),
-		),
-	];
+				' ',
+				buildElement('span', {class: 'editChipText'}, c.text),
+				' ',
+				buildElement('span', {class: 'editChipUse'}, ...useLabel(picked)),
+			);
+		}),
+	);
+	return [box];
 }
 
 /**
@@ -423,57 +482,68 @@ function choicesFor(d: Draft, ed: Edition | null, j: number | null, key: string)
 	});
 }
 
-// ------------------------------------------------------------------ open and closed cards
-/** How many of your books a page shows with every card open: with more, a card opens only when it needs to. */
-const ALL_OPEN_UP_TO = 2;
-/** Whether the page holds so few books that their cards are all open (one book's page always is). */
-const fewBooks = (): boolean => oneBook() || DRAFTS.filter(d => !d.added).length <= ALL_OPEN_UP_TO;
+// ------------------------------------------------------------------ a book's panel
+/**
+ * What the rail marks on a book: whether it changed, whether a field of it can't be read, and the catalogs (by
+ * place) that have something for it once asked (a value its field doesn't hold now, a note that an edition may
+ * not be an audiobook, something to take).
+ */
+function bookMarks(d: Draft): {changed: boolean; error: boolean; finds: number[]} {
+	const run = RUN;
+	const reviewed = run && run.review.books.get(d.id);
+	const finds = new Set<number>();
+	if (run && reviewed) {
+		const now = (f: FieldChoices): string => {
+			if (f.editionPlace === null) return bookFieldText(d.book, f.field);
+			const ed =
+				f.edition !== null ? d.book.editions.find(x => x.id === f.edition) : d.book.editions[f.editionPlace];
+			return ed ? ed.fields()[f.field] || '' : '';
+		};
+		for (const f of reviewed.fields)
+			for (const c of f.choices)
+				if (Text.norm(c.text) !== Text.norm(now(f)))
+					for (const label of c.labels) finds.add(run.labels.indexOf(label));
+		for (const n of reviewed.notAudio) finds.add(n.source);
+		for (const o of offersFor(d)) finds.add(o.source);
+	}
+	return {
+		changed: d.book.text() !== d.before.text(),
+		error: !!d.error,
+		finds: [...finds].filter(s => s >= 0).sort((x, y) => x - y),
+	};
+}
+
+/** A book's line under its title: its number in the series (an author's book, its series too) and its editions. */
+function bookLine(b: Book): string {
+	const editions = b.editions.length ? plural(b.editions.length, 'edition') : spell('no editions yet');
+	if (!b.editions.length && !b.number && (EDITING.kind === 'series' || !b.series)) return spell('No editions yet');
+	if (EDITING.kind === 'series' || !b.series)
+		return b.number ? spell('Book {number}, {editions}', {number: b.number, editions}) : editions;
+	return b.number
+		? spell('{series}, book {number}, {editions}', {series: b.series, number: b.number, editions})
+		: spell('{series}, {editions}', {series: b.series, editions});
+}
+
+/** A section of a panel: its heading and what it holds (its class `fs-<end of the heading's id>`: `fs-links`). */
+function panelSection(head: string, id: string, ...children: Child[]): HTMLElement {
+	return buildElement(
+		'section',
+		{class: `fs fs-${id.replace(/^.*-/, '')}`, 'aria-labelledby': id},
+		buildElement('h3', {class: 'fsHead', id}, spell(head)),
+		...children,
+	);
+}
 
 /**
- * Why a book's card is open, whatever the number of books: it was changed, a field of it can't be read, the
- * other catalogs have something for it, or it is a new book. Kept on the card (`data-open-for`), so a card drawn
- * again opens only for a reason it didn't have before.
+ * A book's panel: its title, number and editions with a link to its page, then its fields in sections (the book,
+ * your listening, its ids in other catalogs with what they found, its links), and its editions. A book of yours is
+ * a panel of the page (`wPanel`, picked in the rail by its `data-entry`); a new book's is in the panel of its
+ * catalog's book.
  */
-function openReasons(d: Draft): string[] {
-	const reviewed = RUN && RUN.review.books.get(d.id);
-	const offers =
-		!!reviewed && (reviewed.fields.length > 0 || reviewed.notAudio.length > 0 || offersFor(d).length > 0);
-	return [
-		...(d.book.text() !== d.before.text() ? ['changed'] : []),
-		...(d.error ? ['error'] : []),
-		...(offers ? ['offers'] : []),
-		...(d.added ? ['new'] : []),
-	];
-}
-
-/** Note on a book's card why it is open now (as its fields are read, without drawing it again). */
-function noteOpenReasons(i: number) {
-	const card = document.getElementById(`book-${i}`);
-	if (card) card.setAttribute('data-open-for', openReasons(DRAFTS[i]).join(' '));
-}
-
-/** Open the cards `el` is in (a book's, an edition's), so what is scrolled to can be seen. */
-function openCardsAround(el: Element) {
-	for (let at = el.closest('details'); at; at = at.parentElement ? at.parentElement.closest('details') : null)
-		at.setAttribute('open', '');
-}
-
-/** Expand all and Collapse all: every book's card opened or closed (their editions stay as they are). */
-function openAllBooks(open: boolean) {
-	for (const card of byId('editBooks').querySelectorAll('details.editBook')) {
-		if (open) card.setAttribute('open', '');
-		else card.removeAttribute('open');
-	}
-}
-
-/** A book's card: its summary, its fields and its editions. */
 function bookCard(d: Draft, i: number): HTMLElement {
 	const b = d.book;
-	const changed = b.text() !== d.before.text();
-	const reasons = openReasons(d);
-	const cover = coverImage(b, 'small');
 	const onchange = () => readBookFields(i);
-	const fields = bookFields().map(([k, label]) =>
+	const fieldOf = (k: string, label: string) =>
 		field(
 			inputId(i, null, k),
 			label,
@@ -486,75 +556,90 @@ function bookCard(d: Draft, i: number): HTMLElement {
 				...(k === 'r' ? {extra: [readTodayButton(inputId(i, null, k), onchange)]} : {}),
 				...(k === 'crs' ? {extra: [startTodayButton(inputId(i, null, k), onchange)]} : {}),
 			},
+		);
+	const shown = bookFields();
+	const sections = BOOK_SECTIONS.map(([head, keys], n) =>
+		panelSection(
+			head,
+			`book-${i}-head-${n}`,
+			buildElement(
+				'div',
+				{class: 'fg editFields'},
+				...shown.filter(([k]) => keys.includes(k)).map(([k, label]) => fieldOf(k, label)),
+			),
 		),
 	);
+	const prefix = inputId(i, null, 'ext_');
 	const ids = buildElement(
 		'div',
-		{class: 'formrow extFields', id: inputId(i, null, 'ext'), onchange: () => readBookIds(i)},
-		...externalFields(inputId(i, null, 'ext_'), 'book'),
+		{
+			class: 'idFields extFields',
+			id: inputId(i, null, 'ext'),
+			onchange: () => readBookIds(i),
+			// an address left in another catalog's field moves to that one's, which then shows
+			onfocusout: () => showFilledIds(prefix, 'book', idsShown(d)),
+		},
+		...externalFields(prefix, 'book', [], {marks: true}),
 	);
 	// a catalog's page typed among the links goes to its id field
 	const links = linksField(
 		inputId(i, null, 'links'),
 		'book',
-		group => document.getElementById(inputId(i, null, 'ext_') + group) as FormField | null,
+		group => document.getElementById(prefix + group) as FormField | null,
 		{
 			value: b.links.join('\n'),
-			onMoved: () => readBookFields(i),
+			onMoved: () => {
+				showFilledIds(prefix, 'book', idsShown(d));
+				readBookFields(i);
+			},
 			attrs: {onchange: () => readBookFields(i)},
 		},
 	);
 	links.classList.toggle('changed', b.links.join(' ') !== d.before.links.join(' '));
+	const found = catalogLinks(d);
 	return buildElement(
-		'details',
+		'section',
 		{
-			class: changed ? 'editBook changed' : 'editBook',
+			class: d.added ? 'editBook' : 'editBook wPanel',
 			id: `book-${i}`,
-			'data-open-for': reasons.join(' '),
-			open: fewBooks() || reasons.length > 0,
+			'aria-labelledby': `book-${i}-title`,
+			...(d.added ? {} : {'data-entry': entryKey(d)}),
 		},
 		buildElement(
-			'summary',
-			{},
-			...(cover ? [cover] : []),
-			buildElement(
-				'span',
-				{class: 'editBookHead'},
-				buildElement(
-					'span',
-					{class: 'editBookTitle'},
-					(b.number ? b.number + ' · ' : '') + (b.title || spell('A new book')),
-				),
-				buildElement(
-					'span',
-					{class: 'editBookMeta'},
-					[
-						Text.namesText(b.authors),
-						b.read.length ? spell('listened {dates}', {dates: b.read.join(', ')}) : '',
-						b.reading ? spell('listening now') : '',
-						plural(b.editions.length, 'edition'),
-					]
-						.filter(Boolean)
-						.join(' · '),
-				),
-			),
-			...(changed ? [buildElement('span', {class: 'editPill'}, spell('changed'))] : []),
-		),
-		buildElement(
 			'div',
-			{class: 'editBookBody'},
+			// (a new book being added is named by the bar on top)
+			{class: 'wh', hidden: EDITING.kind === 'add'},
 			buildElement(
-				'p',
-				{class: 'editBookLinks'},
-				...(d.added || !d.id ? [] : [buildElement('a', {href: bookPageHref(d.id)}, spell("The book's page"))]),
-				...catalogLinks(d),
+				'div',
+				{class: 'whText'},
+				buildElement('h2', {class: 'whTitle', id: `book-${i}-title`}, b.title || spell('A new book')),
+				buildElement('p', {class: 'whSub', id: `book-${i}-sub`}, bookLine(b)),
 			),
-			buildElement('div', {class: 'editFields'}, ...fields),
+			...(d.added || !d.id
+				? []
+				: [
+						buildElement(
+							'a',
+							{class: 'btn ghost whOpen', href: bookPageHref(d.id)},
+							spell('Open its page'),
+							buildElement('span', {class: 'icon i-next', 'aria-hidden': 'true'}),
+						),
+					]),
+		),
+		buildElement('p', {class: 'formError', id: `book-${i}-error`}, d.error),
+		...sections,
+		panelSection(
+			'In other catalogs',
+			`book-${i}-head-ids`,
 			ids,
-			links,
-			buildElement('p', {class: 'formError', id: `book-${i}-error`}, d.error),
+			buildElement('div', {class: 'idMore'}, idMenu(prefix, 'book', idsShown(d), ids)),
+			...(found.length ? [buildElement('p', {class: 'editBookLinks'}, ...found)] : []),
 			...catalogFinds(d, i),
-			buildElement('h3', {class: 'editEditionsTitle'}, spell('Editions')),
+		),
+		panelSection('Links', `book-${i}-head-links`, links),
+		panelSection(
+			'Editions',
+			`book-${i}-head-editions`,
 			...b.editions.map((ed, j) => editionCard(d, i, j)),
 			...(b.editions.length ? [] : [buildElement('p', {class: 'hint'}, spell('No editions yet.'))]),
 			...newEditionOffers(d, i),
@@ -568,7 +653,11 @@ function bookCard(d: Draft, i: number): HTMLElement {
 	);
 }
 
-/** An edition's card: what tells it apart, its fields, and Merge, Split and Remove. */
+/**
+ * An edition's card, closed at first: its summary line (what tells it apart, and what the catalogs say of it), then
+ * what they would change on it, its fields, its ids (those it has, and Add an id for another), and Merge, Split and
+ * Remove.
+ */
 function editionCard(d: Draft, i: number, j: number): HTMLElement {
 	const ed = d.book.editions[j];
 	const was = editionBefore(d, ed);
@@ -576,60 +665,84 @@ function editionCard(d: Draft, i: number, j: number): HTMLElement {
 	const fields = ed.fields();
 	const onchange = () => readEditionFields(i, j);
 	const ext = Object.keys(fields).filter(k => k.startsWith('ext:'));
-	const inputs = [
-		...EDITION_FIELDS.map(([k, label]) =>
-			field(
-				inputId(i, j, k),
-				label,
-				fields[k] || '',
-				wasFields[k] || '',
-				{
-					'data-key': k,
-					onchange,
-					// a short name for it, as the book form's: "UK edition", "Full cast"
-					...(k === 'desc' ? {placeholder: spell('e.g. UK edition')} : {}),
-					...(k === 't' ? {placeholder: spell('the same as the book')} : {}),
-					// an edition's page on a catalog typed among its links goes to its id
-					...(k === 'links'
-						? {placeholder: spell('https://… one per line'), onfocusout: () => editionLinksToIds(i, j)}
-						: {}),
-				},
-				choicesFor(d, ed, j, k),
-				k === 'n' || k === 'p' ? {names: k} : {},
-			),
-		),
+	const fieldOf = ([k, label]: [string, string]) =>
+		field(
+			inputId(i, j, k),
+			label,
+			fields[k] || '',
+			wasFields[k] || '',
+			{
+				'data-key': k,
+				onchange,
+				// a short name for it, as the book form's: "UK edition", "Full cast"
+				...(k === 'desc' ? {placeholder: spell('e.g. UK edition')} : {}),
+				...(k === 't' ? {placeholder: spell('the same as the book')} : {}),
+				// an edition's page on a catalog typed among its links goes to its id
+				...(k === 'links'
+					? {placeholder: spell('https://… one per line'), onfocusout: () => editionLinksToIds(i, j)}
+					: {}),
+			},
+			choicesFor(d, ed, j, k),
+			k === 'n' || k === 'p' ? {names: k} : {},
+		);
+	// its ids: those it has, and Another id behind Add an id
+	const another = anotherIdField(i, j, onchange);
+	another.hidden = true;
+	const addId = buttonFor(
+		'+ Add an id',
+		() => {
+			another.hidden = false;
+			addId.hidden = true;
+			document.getElementById(inputId(i, j, 'more'))?.focus();
+		},
+		`book-${i}-ed-${j}-add-id`,
+		'btn small ghost addIdBtn',
+	);
+	const ids = [
 		...ext.map(k =>
 			field(inputId(i, j, k), Edition.fieldLabel(k.slice(4)), fields[k], wasFields[k] || '', {
 				'data-key': k,
 				onchange,
 			}),
 		),
-		anotherIdField(i, j, onchange),
+		another,
 	];
 	const panel = OPEN_PANEL && OPEN_PANEL.startsWith(`${i}:${j}:`) ? OPEN_PANEL.split(':')[2] : null;
 	return buildElement(
 		'details',
 		{class: was && was.format() === ed.format() ? 'editEdition' : 'editEdition changed', id: `book-${i}-ed-${j}`},
 		buildElement('summary', {}, ...editionSummary(d, ed), ...editionMarks(d, j)),
-		...editionFinds(d, i, j),
-		buildElement('div', {class: 'editFields'}, ...inputs),
-		buildElement('p', {class: 'formError', id: `book-${i}-ed-${j}-error`}),
 		buildElement(
 			'div',
-			{class: 'formbtns'},
-			// the title it was released under made the book's (the others keep theirs, Book.useTitle)
-			...(ed.title && !Book.sameTitle(ed.title, d.book.title)
-				? [buttonFor("Use as the book's title", () => useEditionTitle(i, j), `book-${i}-ed-${j}-use-title`)]
-				: []),
-			...(d.book.editions.length > 1
-				? [buttonFor('Merge with…', () => openPanel(i, j, 'merge'), `book-${i}-ed-${j}-merge`)]
-				: []),
-			buttonFor('Split', () => openPanel(i, j, 'split'), `book-${i}-ed-${j}-split`),
-			buttonFor('Remove edition', () => openPanel(i, j, 'remove'), `book-${i}-ed-${j}-remove`, 'removeBook'),
+			{class: 'edBody'},
+			...editionFinds(d, i, j),
+			buildElement(
+				'div',
+				{class: 'fg editFields'},
+				...EDITION_FIELDS.filter(([k]) => k !== 'links').map(fieldOf),
+			),
+			buildElement('h4', {class: 'edHead'}, spell('Its ids')),
+			buildElement('div', {class: 'fg editFields edIds'}, ...ids),
+			buildElement('div', {class: 'idMore'}, addId),
+			...EDITION_FIELDS.filter(([k]) => k === 'links').map(fieldOf),
+			buildElement('p', {class: 'formError', id: `book-${i}-ed-${j}-error`}),
+			buildElement(
+				'div',
+				{class: 'formbtns'},
+				// the title it was released under made the book's (the others keep theirs, Book.useTitle)
+				...(ed.title && !Book.sameTitle(ed.title, d.book.title)
+					? [buttonFor("Use as the book's title", () => useEditionTitle(i, j), `book-${i}-ed-${j}-use-title`)]
+					: []),
+				...(d.book.editions.length > 1
+					? [buttonFor('Merge with…', () => openPanel(i, j, 'merge'), `book-${i}-ed-${j}-merge`)]
+					: []),
+				buttonFor('Split', () => openPanel(i, j, 'split'), `book-${i}-ed-${j}-split`),
+				buttonFor('Remove edition', () => openPanel(i, j, 'remove'), `book-${i}-ed-${j}-remove`, 'removeBook'),
+			),
+			...(panel === 'merge' ? [mergePanel(i, j)] : []),
+			...(panel === 'split' ? [splitPanel(i, j)] : []),
+			...(panel === 'remove' ? [removePanel(i, j)] : []),
 		),
-		...(panel === 'merge' ? [mergePanel(i, j)] : []),
-		...(panel === 'split' ? [splitPanel(i, j)] : []),
-		...(panel === 'remove' ? [removePanel(i, j)] : []),
 	);
 }
 
@@ -816,7 +929,7 @@ function catalogLinks(d: Draft): Child[] {
 	const link = (url: string | null, source: number) => {
 		if (!url || seen.has(url)) return;
 		seen.add(url);
-		links.push(' · ', outLink(url, labels[source], run.keys[source]));
+		links.push(outLink(url, labels[source], run.keys[source]));
 	};
 	for (const entry of reviewed.entries) link(entry.url, entry.source);
 	const missing: string[] = [];
@@ -829,14 +942,13 @@ function catalogLinks(d: Draft): Child[] {
 	});
 	if (missing.length)
 		links.push(
-			' · ',
 			buildElement(
 				'span',
 				{class: 'editNotFound'},
 				spell('not found on {catalogs}', {catalogs: missing.join(', ')}),
 			),
 		);
-	return links;
+	return joined(links, ' · ');
 }
 
 /**
@@ -1222,7 +1334,10 @@ function excludedEditions(d: Draft): HTMLElement[] {
 }
 
 // ------------------------------------------------------------------ the other catalogs on the page
-/** The catalogs to ask, each ticked unless left out (remembered for the next run), and greyed when it can't be. */
+/**
+ * The catalogs to ask, in the bar on top: each its mark (its site's icon) to tick, ticked unless left out
+ * (remembered for the next run), dimmed when unticked or when it can't be asked, which its tooltip says why.
+ */
 function drawCatalogPicks(choices: CatalogChoice[], setSkipped: (catalog: string, skip: boolean) => void) {
 	fillElement(
 		byId('catalogPicks'),
@@ -1230,8 +1345,10 @@ function drawCatalogPicks(choices: CatalogChoice[], setSkipped: (catalog: string
 			buildElement(
 				'label',
 				{
-					class: c.cantAsk ? 'editCheck cant' : 'editCheck',
-					title: c.cantAsk ? spell('{catalog} {why}', {catalog: c.label, why: c.cantAsk}) : '',
+					class: c.cantAsk ? 'askPick editCheck cant' : 'askPick editCheck',
+					title: c.cantAsk
+						? spell('{catalog} {why}', {catalog: c.label, why: c.cantAsk})
+						: spell('Ask {catalog}', {catalog: c.label}),
 				},
 				buildElement('input', {
 					type: 'checkbox',
@@ -1242,7 +1359,7 @@ function drawCatalogPicks(choices: CatalogChoice[], setSkipped: (catalog: string
 				}),
 				' ',
 				catalogIcon(c.catalog),
-				c.label,
+				buildElement('span', {class: 'askName'}, c.label),
 				...(c.cantAsk
 					? [buildElement('span', {class: 'editWhy'}, ' ', spell('({why})', {why: c.cantAsk}))]
 					: []),
@@ -1251,35 +1368,49 @@ function drawCatalogPicks(choices: CatalogChoice[], setSkipped: (catalog: string
 	);
 }
 
-/** What the catalogs read, and the ids they found. */
+/** Before the catalogs are asked: why those that can't be asked can't be, under the bar. */
+function noteCantAsk(choices: CatalogChoice[]) {
+	fillElement(
+		byId('catalogNotes'),
+		...choices
+			.filter(c => c.cantAsk)
+			.map(c => buildElement('li', {}, spell('{catalog} {why}.', {catalog: c.label, why: c.cantAsk}))),
+	);
+}
+
+/**
+ * What the catalogs found beyond the books, in its panel: the ids they found for the series and people, to keep,
+ * and your books to put on your shelves there, to send; empty when there is none (or they weren't asked).
+ */
 function drawCatalogFound() {
 	const run = RUN;
-	fillElement(byId('catalogNotes'), ...(run ? run.notes.map(n => buildElement('li', {}, n)) : []));
 	if (!run) return fillElement(byId('catalogFound'));
+	const infos = run.review.infoIds.map(({source, ids}) =>
+		buildElement(
+			'label',
+			{class: 'editCheck'},
+			buildElement('input', {
+				type: 'checkbox',
+				id: `info-${source}`,
+				checked: INFO_PICKS.has(source),
+				onchange: (e: Event) => {
+					if ((e.target as HTMLInputElement).checked) INFO_PICKS.add(source);
+					else INFO_PICKS.delete(source);
+					showChangeCount();
+				},
+			}),
+			' ',
+			spell('Keep the ids {catalog} found for {names} (where they have none)', {
+				catalog: run.labels[source],
+				names: [...new Set(ids.map(x => x.name))].join(', '),
+			}),
+		),
+	);
+	const sends = sendPicks(run);
 	fillElement(
 		byId('catalogFound'),
-		...run.review.infoIds.map(({source, ids}) =>
-			buildElement(
-				'label',
-				{class: 'editCheck'},
-				buildElement('input', {
-					type: 'checkbox',
-					id: `info-${source}`,
-					checked: INFO_PICKS.has(source),
-					onchange: (e: Event) => {
-						if ((e.target as HTMLInputElement).checked) INFO_PICKS.add(source);
-						else INFO_PICKS.delete(source);
-						showChangeCount();
-					},
-				}),
-				' ',
-				spell('Keep the ids {catalog} found for {names} (where they have none)', {
-					catalog: run.labels[source],
-					names: [...new Set(ids.map(x => x.name))].join(', '),
-				}),
-			),
-		),
-		...sendPicks(run),
+		...(infos.length ? [panelSection('Ids found', 'foundIdsHead', ...infos)] : []),
+		...(sends.length ? [panelSection('Your shelves there', 'foundSendHead', ...sends)] : []),
 	);
 }
 
@@ -1453,57 +1584,85 @@ function drawNewBooks() {
 
 /** The mark on a new book's card. */
 const newTag = () => buildElement('span', {class: 'editNewTag'}, spell('Not in your catalog'));
+/** What ticking a new book does, in its panel until it is ticked. */
+const newHint = () =>
+	buildElement(
+		'p',
+		{class: 'hint newHint'},
+		spell('Tick it to see it here as the catalog has it, to change before it is added when you save.'),
+	);
+
+/** Tick or untick the new book `n` of the review's fresh ones, to add as `source` has it. */
+function pickFresh(n: number, source: number | null) {
+	const run = RUN;
+	const book = run && run.review.fresh[n];
+	if (!run || !book) return;
+	const at = source === null ? undefined : book.from.find(f => f.source === source);
+	if (source === null || !at) {
+		FRESH_PICKS.delete(n);
+		dropNew({kind: 'fresh', n});
+	} else {
+		FRESH_PICKS.set(n, source);
+		draftNew({kind: 'fresh', n}, run.sources[source].result.incoming[at.at]);
+	}
+	drawNewBooks();
+	showChangeCount();
+}
+
+/** Untick the missing book `n` (the books of the series the catalogs list). */
+function unpickMissing(n: number) {
+	MISSING_PICKS.delete(n);
+	dropNew({kind: 'missing', n});
+	drawNewBooks();
+	showChangeCount();
+}
 
 /**
- * The books none of yours are, each a card with Add (and which catalog's, when several have it), with the
- * book it is for its place among yours: those on your shelves there, and the books of the series they list,
- * which are read only when ticked.
+ * The tick of a new book: in its panel (`<key>-add`), saying what it adds, and in the rail (`<key>-tick`); both do
+ * the same.
  */
-function newCards(): {book: Book; card: HTMLElement}[] {
+function newTick(key: string, checked: boolean, line: string, onchange: (on: boolean) => void): HTMLElement {
+	return buildElement(
+		'label',
+		{class: 'editCheck newAdd'},
+		buildElement('input', {
+			type: 'checkbox',
+			id: `${key}-add`,
+			checked,
+			onchange: (e: Event) => onchange((e.target as HTMLInputElement).checked),
+		}),
+		' ',
+		spell('Add {book}', {book: line}),
+	);
+}
+
+/**
+ * The books none of yours are, each a panel with Add (and which catalog's, when several have it), with the
+ * book it is for its place among yours, and its entry in the rail: those on your shelves there, and the books of
+ * the series they list, which are read only when ticked.
+ */
+function newCards(): {book: Book; card: HTMLElement; entry: RailEntry}[] {
 	const run = RUN;
 	// one book's page adds no others
 	if (!run || oneBook()) return [];
 	const name = EDITING.kind === 'series' ? shownName() : undefined;
+	const on = (from: {source: number}[]) =>
+		spell('On {catalogs}, not yours', {catalogs: [...new Set(from.map(f => run.labels[f.source]))].join(', ')});
 	return [
 		...run.review.fresh.map((book, n) => {
 			const picked = FRESH_PICKS.get(n);
 			const from = book.from.find(f => f.source === picked) || book.from[0];
-			const pick = (source: number) => {
-				const at = book.from.find(f => f.source === source);
-				if (!at) return;
-				FRESH_PICKS.set(n, source);
-				draftNew({kind: 'fresh', n}, run.sources[source].result.incoming[at.at]);
-				drawNewBooks();
-				showChangeCount();
-			};
 			const theirs = run.sources[from.source].result.incoming[from.at];
 			const drafted = newDraft('fresh', n);
+			const key = `fresh-${n}`;
+			const toggle = (add: boolean) => pickFresh(n, add ? from.source : null);
 			const card = buildElement(
 				'div',
-				{class: picked === undefined ? 'editNew' : 'editNew picked', id: `fresh-${n}`},
+				{class: picked === undefined ? 'editNew wPanel' : 'editNew wPanel picked', id: key, 'data-entry': key},
 				newTag(),
-				buildElement(
-					'label',
-					{class: 'editCheck'},
-					buildElement('input', {
-						type: 'checkbox',
-						id: `fresh-${n}-add`,
-						checked: picked !== undefined,
-						onchange: (e: Event) => {
-							if ((e.target as HTMLInputElement).checked) pick(from.source);
-							else {
-								FRESH_PICKS.delete(n);
-								dropNew({kind: 'fresh', n});
-								drawNewBooks();
-								showChangeCount();
-							}
-						},
-					}),
-					' ',
-					spell('Add {book}', {book: from.line}),
-				),
+				newTick(key, picked !== undefined, from.line, toggle),
 				book.from.length > 1
-					? sourceSelect(`fresh-${n}-from`, book.from, from.source, pick, run)
+					? sourceSelect(`${key}-from`, book.from, from.source, source => pickFresh(n, source), run)
 					: buildElement(
 							'span',
 							{class: 'hint'},
@@ -1511,53 +1670,39 @@ function newCards(): {book: Book; card: HTMLElement}[] {
 							spell('({catalog})', {catalog: run.labels[from.source]}),
 						),
 				// picked, the book's whole form, as the catalog has it, to change before it is added
-				...(drafted ? [bookCard(drafted.d, drafted.i)] : []),
+				...(drafted ? [bookCard(drafted.d, drafted.i)] : [newHint()]),
 			);
-			return {book: theirs, card};
+			const entry: RailEntry = {
+				key,
+				kind: 'new',
+				title: (drafted && drafted.d.book.title) || theirs.title,
+				sub: picked === undefined ? on(book.from) : spell('Added when you save'),
+				number: theirs.number || '',
+				tick: {checked: picked !== undefined, onchange: toggle},
+				...(drafted ? {draft: drafted.i} : {}),
+			};
+			return {book: theirs, card, entry};
 		}),
-		...run.review.missing.map((entry, n) => {
+		...run.review.missing.map((missing, n) => {
 			const picked = MISSING_PICKS.get(n);
-			const from = entry.from.find(f => f.source === picked?.source) || entry.from[0];
+			const from = missing.from.find(f => f.source === picked?.source) || missing.from[0];
 			const reading = !!picked && !picked.book;
 			const drafted = newDraft('missing', n);
+			const key = `missing-${n}`;
 			const book = Book.fromJSON({
-				t: entry.title,
+				t: missing.title,
 				a: [],
 				...(name !== undefined ? {s: name} : {}),
-				...(entry.number ? {sn: entry.number} : {}),
+				...(missing.number ? {sn: missing.number} : {}),
 			});
+			const toggle = (add: boolean) => (add ? void pickMissing(n, from.source) : unpickMissing(n));
 			const card = buildElement(
 				'div',
-				{class: picked ? 'editNew picked' : 'editNew', id: `missing-${n}`},
+				{class: picked ? 'editNew wPanel picked' : 'editNew wPanel', id: key, 'data-entry': key},
 				newTag(),
-				buildElement(
-					'label',
-					{class: 'editCheck'},
-					buildElement('input', {
-						type: 'checkbox',
-						id: `missing-${n}-add`,
-						checked: !!picked,
-						onchange: (e: Event) => {
-							if ((e.target as HTMLInputElement).checked) void pickMissing(n, from.source);
-							else {
-								MISSING_PICKS.delete(n);
-								dropNew({kind: 'missing', n});
-								drawNewBooks();
-								showChangeCount();
-							}
-						},
-					}),
-					' ',
-					spell('Add {book}', {book: missingLine(entry, picked?.book || null)}),
-				),
-				entry.from.length > 1
-					? sourceSelect(
-							`missing-${n}-from`,
-							entry.from,
-							from.source,
-							source => void pickMissing(n, source),
-							run,
-						)
+				newTick(key, !!picked, missingLine(missing, picked?.book || null), toggle),
+				missing.from.length > 1
+					? sourceSelect(`${key}-from`, missing.from, from.source, source => void pickMissing(n, source), run)
 					: null,
 				from.url ? outLink(from.url, run.labels[from.source], run.keys[from.source]) : null,
 				reading
@@ -1567,11 +1712,310 @@ function newCards(): {book: Book; card: HTMLElement}[] {
 							spell('Reading it from {catalog}…', {catalog: run.labels[from.source]}),
 						)
 					: null,
-				...(drafted ? [bookCard(drafted.d, drafted.i)] : []),
+				...(drafted ? [bookCard(drafted.d, drafted.i)] : picked ? [] : [newHint()]),
 			);
-			return {book, card};
+			const entry: RailEntry = {
+				key,
+				kind: 'new',
+				title: (drafted && drafted.d.book.title) || (picked?.book ? picked.book.title : missing.title),
+				sub: picked ? spell('Added when you save') : on(missing.from),
+				number: missing.number || '',
+				tick: {checked: !!picked, onchange: toggle},
+				...(drafted ? {draft: drafted.i} : {}),
+			};
+			return {book, card, entry};
 		}),
 	];
+}
+
+// ------------------------------------------------------------------ the rail
+/**
+ * An entry of the rail, which picks the panel it stands for (`key`, the panel's `data-entry`): the series' details,
+ * a book of yours (`draft`, its place in DRAFTS), a new book the catalogs found (with its tick, and once ticked its
+ * draft), what else the catalogs found.
+ */
+type RailEntry = {
+	key: string;
+	kind: 'series' | 'book' | 'new' | 'found';
+	title: string;
+	sub: string;
+	number?: string;
+	draft?: number;
+	tick?: {checked: boolean; onchange: (on: boolean) => void};
+};
+
+/** The rail's key of a book of yours. */
+const entryKey = (d: Draft): string => `book-${d.id}`;
+
+/** A book of yours in the rail: its title, and its number in the series (an author's, its series too). */
+function bookEntry(d: Draft, i: number): RailEntry {
+	const b = d.book;
+	const sub =
+		EDITING.kind === 'series' || !b.series
+			? b.number
+				? spell('Book {number}', {number: b.number})
+				: EDITING.kind === 'series'
+					? spell('No number')
+					: spell('In no series')
+			: b.number
+				? spell('{series}, book {number}', {series: b.series, number: b.number})
+				: b.series;
+	return {
+		key: entryKey(d),
+		kind: 'book',
+		title: b.title || spell('A new book'),
+		sub,
+		number: b.number || '',
+		draft: i,
+	};
+}
+
+/** Whether the page shows a rail: a series' or an author's books, not one book's. */
+const hasRail = (): boolean => (EDITING.kind === 'series' && seriesId() !== null) || EDITING.kind === 'author';
+
+/** Where + Add a book goes from the rail: a new book in the series, or by the author. */
+function addBookHref(): string {
+	const editing = EDITING;
+	if (editing.kind === 'author')
+		return (
+			'edit.html' +
+			hashOf([
+				['add', true],
+				['author', CATALOG.nameOf('authors', editing.id) || ''],
+			])
+		);
+	return (
+		'edit.html' +
+		hashOf([
+			['add', true],
+			['series', seriesId() || ''],
+		])
+	);
+}
+
+/** + Add a book leaves the page: not while there are changes, which would be lost. */
+function addBookClick(e: Event) {
+	if (!changes().length) return;
+	e.preventDefault();
+	showIoStatus(spell('Save or discard your changes first: adding a book leaves this page.'), true);
+}
+
+/** The rail's art for an entry: the book's small cover, else a slot with its number or an icon. */
+function entryArt(entry: RailEntry): HTMLElement {
+	const d = entry.draft === undefined ? undefined : DRAFTS[entry.draft];
+	if (entry.kind === 'book' && d) return coverImage(d.book, 'small', 'railCover');
+	const icon = entry.kind === 'series' ? 'gear' : entry.kind === 'found' ? 'sync' : '';
+	return buildElement(
+		'span',
+		{class: entry.kind === 'new' ? 'railSlot ghost' : 'railSlot', 'aria-hidden': 'true'},
+		icon ? buildElement('span', {class: `icon i-${icon}`}) : entry.number || '?',
+	);
+}
+
+/**
+ * Draw the rail (and on a narrow window, the picker that stands for it): the series' details, a heading with how
+ * many books, each book (yours, and those the catalogs found, dashed with their tick) in series order, + Add a
+ * book, and what else the catalogs found.
+ */
+function drawRail(books: RailEntry[]) {
+	const id = seriesId();
+	const name = id === null ? undefined : CATALOG.nameOf('series', id);
+	const found = byId('catalogFound').hasChildNodes();
+	ENTRIES = [
+		...(EDITING.kind === 'series' && name !== undefined
+			? [{key: 'series', kind: 'series' as const, title: name, sub: spell('Series details')}]
+			: []),
+		...books,
+		...(found
+			? [{key: 'catalogs', kind: 'found' as const, title: spell('From the catalogs'), sub: foundText()}]
+			: []),
+	];
+	const rail = hasRail();
+	byId('editRail').hidden = !rail;
+	byId('railPickerBox').hidden = !rail;
+	byId('workbench').classList.toggle('withRail', rail);
+	if (!rail) {
+		ENTRIES = [];
+		fillElement(byId('railList'));
+		fillElement(byId('railPicker'));
+		return applyPick();
+	}
+	const own = DRAFTS.filter(d => !d.added).length;
+	const row = (entry: RailEntry) => {
+		const finds = entry.draft === undefined || !RUN ? [] : bookMarks(DRAFTS[entry.draft]).finds;
+		return buildElement(
+			'li',
+			{class: entry.kind === 'new' ? 'rl ghost' : 'rl'},
+			buildElement(
+				'button',
+				{type: 'button', class: 'railPick', id: `rail-${entry.key}`, onclick: () => pick(entry.key, true)},
+				entryArt(entry),
+				buildElement(
+					'span',
+					{class: 'railText'},
+					buildElement('b', {class: 'railTitle'}, entry.title),
+					buildElement('small', {}, entry.sub),
+				),
+				buildElement(
+					'span',
+					{class: 'railMarks'},
+					...(finds.length && RUN
+						? [
+								buildElement(
+									'span',
+									{class: 'railFinds', title: spell('The catalogs have something for it')},
+									...finds.map(s => catalogIcon((RUN as CatalogRun).keys[s])),
+									buildElement('span', {class: 'visuallyHidden'}, spell('to review')),
+								),
+							]
+						: []),
+					buildElement('span', {class: 'cdot'}),
+				),
+			),
+			...(entry.tick
+				? [
+						buildElement('input', {
+							type: 'checkbox',
+							class: 'railTick',
+							id: `${entry.key}-tick`,
+							checked: entry.tick.checked,
+							'aria-label': spell('Add {title} when you save', {title: entry.title}),
+							onchange: (e: Event) => entry.tick?.onchange((e.target as HTMLInputElement).checked),
+						}),
+					]
+				: []),
+		);
+	};
+	const addRow = buildElement(
+		'li',
+		{class: 'rl add'},
+		buildElement(
+			'a',
+			{class: 'railPick', id: 'railAdd', href: addBookHref(), onclick: addBookClick},
+			buildElement(
+				'span',
+				{class: 'railSlot plain', 'aria-hidden': 'true'},
+				buildElement('span', {class: 'icon i-plus'}),
+			),
+			buildElement('span', {class: 'railText'}, buildElement('b', {}, spell('Add a book'))),
+		),
+	);
+	const of = (...kinds: RailEntry['kind'][]) => ENTRIES.filter(e => kinds.includes(e.kind)).map(row);
+	fillElement(
+		byId('railList'),
+		...of('series'),
+		buildElement('li', {class: 'rh', id: 'bookCount'}, own ? plural(own, 'book') : spell('No books')),
+		...of('book', 'new'),
+		addRow,
+		...of('found'),
+	);
+	byId('railPickerAdd').setAttribute('href', addBookHref());
+	applyPick();
+}
+
+/** What the catalogs found beyond the books, as its rail entry says. */
+function foundText(): string {
+	const run = RUN;
+	if (!run) return '';
+	const send = run.sendOffers().reduce((n, x) => n + x.offers.length, 0);
+	const ids = run.review.infoIds.length > 0;
+	if (send && ids) return spell('{count} to send, ids to keep', {count: send});
+	return send ? spell('{count} to send to your shelves', {count: send}) : spell('Ids to keep');
+}
+
+/**
+ * Show the panel of the entry picked (the first, when the one picked is gone) and hide the others; mark it in the
+ * rail and the picker. One book's page shows its panels all. With `scroll`, a panel whose top is above the window
+ * is scrolled to.
+ */
+function applyPick(scroll = false) {
+	const panels = [...document.querySelectorAll('.wPanel')] as HTMLElement[];
+	if (!ENTRIES.length) {
+		for (const panel of panels)
+			panel.hidden = panel.id === 'seriesPanel' || panel.id === 'foundPanel' ? panel.hidden : false;
+		byId('foundPanel').hidden = !oneBook() || !byId('catalogFound').hasChildNodes();
+		return;
+	}
+	if (!ENTRIES.some(e => e.key === PICKED)) PICKED = ENTRIES[0].key;
+	for (const panel of panels) panel.hidden = panel.getAttribute('data-entry') !== PICKED;
+	for (const entry of ENTRIES) {
+		const button = document.getElementById(`rail-${entry.key}`);
+		if (!button) continue;
+		button.setAttribute('aria-current', String(entry.key === PICKED));
+		button.parentElement?.classList.toggle('on', entry.key === PICKED);
+	}
+	fieldById('railPicker').value = PICKED;
+	if (!scroll) return;
+	const shown = panels.find(panel => !panel.hidden);
+	if (shown && shown.getBoundingClientRect().top < 0) shown.scrollIntoView({block: 'start'});
+}
+
+/** Pick an entry of the rail: its panel shows in place of the one shown. */
+export function pick(key: string, scroll = false) {
+	PICKED = key;
+	applyPick(scroll);
+}
+
+/**
+ * Mark the rail's entries (and the picker's) as their books are now: a dot for one changed, one with a field that
+ * can't be read; the series' when its panel changed.
+ */
+function markRail() {
+	if (!ENTRIES.length) return;
+	const id = seriesId();
+	const name = id === null ? undefined : CATALOG.nameOf('series', id);
+	const options: HTMLElement[] = [];
+	for (const entry of ENTRIES) {
+		const d = entry.draft === undefined ? undefined : DRAFTS[entry.draft];
+		const marks = d ? bookMarks(d) : null;
+		const changed =
+			entry.kind === 'series'
+				? name !== undefined && seriesChanges(name).length > 0
+				: !!marks && (marks.changed || (!!d?.added && bookChanges(d.before, d.book).length > 0));
+		const error = !!marks && marks.error;
+		const title = d ? d.book.title || spell('A new book') : entry.title;
+		const button = document.getElementById(`rail-${entry.key}`);
+		if (button) {
+			const li = button.parentElement as HTMLElement;
+			li.classList.toggle('changed', changed);
+			li.classList.toggle('err', error);
+			const dot = button.querySelector('.cdot');
+			if (dot)
+				fillElement(
+					dot,
+					error || changed
+						? buildElement(
+								'span',
+								{class: 'visuallyHidden'},
+								error ? spell("a field can't be read") : spell('changed'),
+							)
+						: null,
+				);
+			const shown = button.querySelector('.railTitle');
+			if (shown) shown.textContent = title;
+		}
+		const number = entry.kind === 'book' || entry.kind === 'new' ? entry.number || '' : '';
+		options.push(
+			buildElement(
+				'option',
+				{value: entry.key},
+				error
+					? spell(number ? "{number}. {title}, a field can't be read" : "{title}, a field can't be read", {
+							number,
+							title,
+						})
+					: changed
+						? spell(number ? '{number}. {title}, changed' : '{title}, changed', {number, title})
+						: entry.kind === 'new'
+							? spell(number ? '{number}. {title}, not yours' : '{title}, not yours', {number, title})
+							: entry.kind === 'series'
+								? spell('{name}: series details', {name: title})
+								: spell(number ? '{number}. {title}' : '{title}', {number, title}),
+			),
+		);
+	}
+	fillElement(byId('railPicker'), ...options);
+	fieldById('railPicker').value = PICKED;
 }
 
 /**
@@ -1582,7 +2026,9 @@ async function showCatalogPicks() {
 	const part = comparedPart();
 	if (part === undefined) return;
 	const catalogs = await import('./edit-catalogs.js');
-	drawCatalogPicks(catalogs.catalogChoices(part.kind), catalogs.setSkipped);
+	const choices = catalogs.catalogChoices(part.kind);
+	drawCatalogPicks(choices, catalogs.setSkipped);
+	if (!RUN) noteCantAsk(choices);
 }
 
 /**
@@ -1617,7 +2063,6 @@ async function askAboutBooks(part: {kind: 'series' | 'author'; name: string}): P
 		SEND_PICKS = new Map();
 		dropAllNew();
 		render();
-		drawCatalogFound();
 		if (EDITING.kind === 'series') drawSeriesChips();
 		fillElement(
 			byId('catalogNotes'),
@@ -1646,7 +2091,7 @@ async function askAboutBooks(part: {kind: 'series' | 'author'; name: string}): P
 	INFO_PICKS = new Set();
 	SEND_PICKS = new Map();
 	dropAllNew();
-	drawCatalogFound();
+	fillElement(byId('catalogNotes'), ...RUN.notes.map(n => buildElement('li', {}, n)));
 	render();
 	if (EDITING.kind === 'series') drawSeriesChips();
 }
@@ -1670,52 +2115,51 @@ function drawSeriesChips() {
 	);
 }
 
-/** Draw the books again, and how many changes there are. */
+/** Draw the books again, the rail with them, and how many changes there are. */
 export function render() {
-	// your books (where they were when the page opened, so a card doesn't move as its number is typed) and the
+	// your books (where they were when the page opened, so a panel doesn't move as its number is typed) and the
 	// new ones, in series order
-	// (a new book picked is drawn in its new book's card)
-	const cards = [
-		...DRAFTS.flatMap((d, i) => (d.added ? [] : [{book: d.before, card: bookCard(d, i)}])),
+	// (a new book picked is drawn in its new book's panel)
+	const items = [
+		...DRAFTS.flatMap((d, i) => (d.added ? [] : [{book: d.before, card: bookCard(d, i), entry: bookEntry(d, i)}])),
 		...newCards(),
 	].sort((x, y) => bookOrder(x.book, y.book));
-	// a card opened or closed stays so when the books are drawn again (an id added to an edition, say), but a
-	// book's opens when it has a reason to it didn't have (changed by a Take, offers from the catalogs asked)
+	// an edition's card opened or closed stays so when the books are drawn again (an id added to it, say)
 	const list = byId('editBooks');
-	const reasonsOf = (el: Element) => (el.getAttribute('data-open-for') || '').split(' ').filter(Boolean);
 	const was = new Map(
-		[...list.querySelectorAll('details[id]')].map(el => [
-			el.getAttribute('id'),
-			{open: el.hasAttribute('open'), reasons: reasonsOf(el)},
-		]),
+		[...list.querySelectorAll('details[id]')].map(el => [el.getAttribute('id'), el.hasAttribute('open')]),
 	);
-	fillElement(list, ...cards.map(c => c.card));
+	fillElement(list, ...items.map(c => c.card));
 	for (const el of list.querySelectorAll('details[id]')) {
-		const before = was.get(el.getAttribute('id'));
-		if (!before) continue;
-		if (before.open || reasonsOf(el).some(r => !before.reasons.includes(r))) el.setAttribute('open', '');
+		const open = was.get(el.getAttribute('id'));
+		if (open === undefined) continue;
+		if (open) el.setAttribute('open', '');
 		else el.removeAttribute('open');
 	}
-	DRAFTS.forEach((d, k) => fillExternalFields(inputId(k, null, 'ext_'), 'book', d.book.external));
-	const own = DRAFTS.filter(d => !d.added).length;
-	byId('bookCount').textContent = own ? plural(own, 'book') : '';
-	byId('openCloseBtns').hidden = fewBooks();
+	DRAFTS.forEach((d, k) => {
+		fillExternalFields(inputId(k, null, 'ext_'), 'book', d.book.external);
+		showFilledIds(inputId(k, null, 'ext_'), 'book', idsShown(d));
+	});
+	drawCatalogFound();
+	drawRail(items.map(c => c.entry));
 	showChangeCount();
 }
 
 /**
  * Draw the books again after Merge, Split or Remove, or a field that needs inputs of its own: every field
- * read already is in the drafts, so nothing typed is lost; the books' ids are put back in their fields.
+ * read already is in the drafts, so nothing typed is lost; the books' ids are put back in their fields. The
+ * panel picked stays.
  */
-function renderBook(i: number) {
+function renderBook(_i: number) {
 	render();
-	const card = document.getElementById(`book-${i}`);
-	if (card) card.scrollIntoView({block: 'nearest'});
 }
 
+/** How many changes there are, in the bar on top (which looks done with none), and the rail's marks. */
 function showChangeCount() {
 	const n = changes().length;
 	byId('changeCount').textContent = n ? plural(n, 'change') : spell('No changes yet');
+	byId('saveBar').classList.toggle('has', n > 0);
+	markRail();
 }
 
 // ------------------------------------------------------------------ reading what is typed
@@ -1810,7 +2254,22 @@ export function readBookFields(i: number) {
 		problems.push(spell("Not a book's id or address there: {bad}.", {bad: external.bad.join('; ')}));
 	d.error = problems.join(' ');
 	byId(`book-${i}-error`).textContent = d.error;
-	noteOpenReasons(i);
+	// the fields that can't be read are marked, so Review & save can take you to the first
+	const invalid = (k: string, bad: boolean) => {
+		const input = fieldById(inputId(i, null, k));
+		if (bad) input.setAttribute('aria-invalid', 'true');
+		else input.removeAttribute('aria-invalid');
+	};
+	invalid('t', !title);
+	invalid('a', !authors.length);
+	invalid('r', bad.length > 0);
+	invalid('crs', since === null);
+	invalid('cra', at === null);
+	for (const g of ExternalCatalog.groupsFor('book')) {
+		const input = document.getElementById(inputId(i, null, 'ext_' + g.key)) as HTMLInputElement | null;
+		const text = input ? Text.tidy(input.value) : '';
+		if (input) invalid('ext_' + g.key, !!text && !ExternalCatalog.readId(text, 'book', g.key));
+	}
 	if (problems.length > needs) return showChangeCount();
 	const b = d.book;
 	b.title = title;
@@ -1912,6 +2371,14 @@ export function readEditionFields(i: number, j: number) {
 		);
 	const error = byId(`book-${i}-ed-${j}-error`);
 	error.textContent = problems.join(' ');
+	// an id typed in Another id (or moved there from the links) shows, with what is wrong with it
+	const another = card.querySelector('[data-key="more"]') as HTMLInputElement | null;
+	if (another && Text.tidy(another.value)) {
+		const box = another.closest('.editAnotherId') as HTMLElement | null;
+		if (box) box.hidden = false;
+		const add = document.getElementById(`book-${i}-ed-${j}-add-id`);
+		if (add) add.hidden = true;
+	}
 	if (problems.length) return;
 	const [first, ...more] = read.editions;
 	first.id = ed.id;
@@ -1933,17 +2400,21 @@ export function readEditionFields(i: number, j: number) {
 	const addressed = Object.keys(typed).some(k => k.startsWith('ext:') && Text.tidy(typed[k]) !== (read_[k] || ''));
 	if (more.length || typed.more || addressed || idKeys(read_) !== idKeys(shown)) renderBook(i);
 	else {
-		fillElement(card.querySelector('summary') as HTMLElement, ...editionSummary(d, first));
+		fillElement(card.querySelector('summary') as HTMLElement, ...editionSummary(d, first), ...editionMarks(d, j));
 		markFields(i);
 	}
 }
 
-/** Mark a book's card, and its fields, as changed or not, without drawing the fields again. */
+/**
+ * Mark a book's panel, and its fields, as changed or not, without drawing the fields again; its heading says what
+ * it is now.
+ */
 function markFields(i: number) {
 	const d = DRAFTS[i];
 	const card = byId(`book-${i}`);
 	card.classList.toggle('changed', d.book.text() !== d.before.text());
-	noteOpenReasons(i);
+	byId(`book-${i}-title`).textContent = d.book.title || spell('A new book');
+	byId(`book-${i}-sub`).textContent = bookLine(d.book);
 	for (const [k] of bookFields()) {
 		const input = fieldById(inputId(i, null, k));
 		const box = input.closest('.editField');
@@ -2281,7 +2752,6 @@ function bookProblems(b: Book): string[] {
 // ------------------------------------------------------------------ Review & save
 /** Review & save: every change, listed, with Save; nothing when something can't be saved. */
 export async function review() {
-	const panel = byId('reviewPanel');
 	setReviewing(false);
 	await Promise.all(BOOK_LOOKUPS.values());
 	const unread = unreadField();
@@ -2321,19 +2791,20 @@ export async function review() {
 	);
 	(byId('reviewSaveBtn') as HTMLButtonElement).disabled = !lines.length;
 	setReviewing(true);
-	panel.scrollIntoView({behavior: 'smooth', block: 'center'});
 }
 
 /**
- * Open or close the review: while it is open the fields can't be changed (`inert`), so Save saves what the
- * review lists; Back closes it to edit again.
+ * Open or close the review, a sheet over the page: while it is open the page can't be changed (`inert`, as a
+ * modal dialog makes it), so Save saves what the review lists; Back (or Esc) closes it to edit again.
  */
 function setReviewing(open: boolean) {
-	byId('reviewPanel').classList.toggle('open', open);
-	for (const part of ['seriesPanel', 'bookPanel', 'catalogPanel', 'editBooks', 'saveBar']) {
+	const dialog = byId('reviewPanel') as HTMLDialogElement;
+	for (const part of ['workTop', 'catalogNotes', 'workbench']) {
 		if (open) byId(part).setAttribute('inert', '');
 		else byId(part).removeAttribute('inert');
 	}
+	if (open && !dialog.open) dialog.showModal();
+	if (!open && dialog.open) dialog.close();
 }
 
 /** The first problem shown under a book or an edition whose fields can't be read, or null when there is none. */
@@ -2348,11 +2819,25 @@ function unreadField(): HTMLElement | null {
 	return null;
 }
 
-/** Why Review & save stopped: in the status line, and the problem it names scrolled into view, its cards opened. */
+/** Open the cards `el` is in (an edition's), so what is scrolled to can be seen. */
+function openCardsAround(el: Element) {
+	for (let at = el.closest('details'); at; at = at.parentElement ? at.parentElement.closest('details') : null)
+		at.setAttribute('open', '');
+}
+
+/**
+ * Why Review & save stopped: in the status line, and the problem it names shown: its panel picked, the cards it
+ * is in opened, and the first field of the book that can't be read (else the problem) scrolled into view.
+ */
 function showProblem(at: HTMLElement, status?: string) {
 	if (status) showIoStatus(status, true);
+	const panel = at.closest('.wPanel');
+	if (panel && ENTRIES.length) pick(panel.getAttribute('data-entry') || '');
 	openCardsAround(at);
-	at.scrollIntoView({behavior: 'smooth', block: 'center'});
+	const book = /^book-\d+-error$/.test(at.id) ? at.closest('.editBook') : null;
+	const field = book ? (book.querySelector('[aria-invalid="true"]') as HTMLElement | null) : null;
+	(field || at).scrollIntoView({behavior: 'smooth', block: 'center'});
+	if (field) field.focus({preventScroll: true});
 }
 
 /** Save: the books, the exclusions, then the series' rename and info. */
@@ -2539,7 +3024,7 @@ async function removeBook() {
 	if (id === null || !b) return;
 	if (!REMOVING_BOOK) {
 		REMOVING_BOOK = true;
-		byId('bookFormError').textContent = spell(
+		byId('bookRemoveNote').textContent = spell(
 			changes().length
 				? 'This takes {title} out of the catalog, and imports will skip it (your changes here are dropped). Press Remove book again to do it.'
 				: 'This takes {title} out of the catalog, and imports will skip it. Press Remove book again to do it.',
@@ -2593,7 +3078,7 @@ export async function fillSeries(): Promise<void> {
 		current,
 		books: DRAFTS.map(d => d.book),
 		box: byId('sf_fill'),
-		still: () => seriesId() === id && !byId('seriesPanel').hidden,
+		still: () => seriesId() === id,
 		onAdd: (info, added) => {
 			fieldById('sf_total').value = info.total === undefined ? '' : String(info.total);
 			fieldById('sf_status').value = info.status || '';
@@ -2711,7 +3196,6 @@ function startDrafts(books: Book[]) {
 	setReviewing(false);
 	DRAFTS = books.map(b => ({id: b.id as string, before: b.clone(), book: b.clone(), error: ''}));
 	render();
-	drawCatalogFound();
 }
 
 /** Load the series and its books, and draw them as stored. */
@@ -2721,16 +3205,16 @@ export async function loadSeries() {
 	await loadRecords({seriesBooks: [id], series: [id]});
 	const name = CATALOG.nameOf('series', id);
 	if (name === undefined) {
-		byId('subtitle').textContent = spell('There is no such series in the catalog.');
+		nothingToEdit(spell('There is no such series in the catalog.'));
 		DRAFTS = [];
 		render();
 		return;
 	}
 	const info = CATALOG.series.get(id);
 	document.title = spell('Edit {name} · Audiobook Catalog', {name});
-	byId('subtitle').textContent = name;
-	byId('backLink').setAttribute('href', seriesPageHref(id));
-	byId('backLink').textContent = spell('← {name}', {name});
+	byId('subtitle').textContent = spell('Editing {name}', {name});
+	byId('seriesPanelTitle').textContent = name;
+	byId('seriesPageLink').setAttribute('href', seriesPageHref(id));
 	fieldById('sf_name').value = name;
 	fieldById('sf_total').value = info ? totalText(info) : '';
 	fieldById('sf_status').value = info ? String(info.toJSON().status ?? '') : '';
@@ -2738,10 +3222,14 @@ export async function loadSeries() {
 	fieldById('sf_note').value = info ? info.note || '' : '';
 	fillExternalFields('sf_ext_', 'series', info ? info.external : {});
 	fieldById('sf_links').value = info ? info.links.join('\n') : '';
+	SERIES_IDS_SHOWN = new Set();
+	showFilledIds('sf_ext_', 'series', SERIES_IDS_SHOWN);
 	byId('seriesFormError').textContent = '';
 	fillElement(byId('sf_fill'));
 	REMOVING_SERIES = false;
-	startDrafts(CATALOG.booksOf('series', id).slice().sort(bookOrder));
+	const books = CATALOG.booksOf('series', id).slice().sort(bookOrder);
+	byId('seriesPanelSub').textContent = spell('Series details, {books}', {books: plural(books.length, 'book')});
+	startDrafts(books);
 	drawSeriesChips();
 }
 
@@ -2753,15 +3241,13 @@ export async function loadAuthor() {
 	await loadRecords({books: credited.map(key => (key as IDBValidKey[])[1] as string), contributors: [id]});
 	const name = CATALOG.nameOf('authors', id);
 	if (name === undefined) {
-		byId('subtitle').textContent = spell('There is no such author in the catalog.');
+		nothingToEdit(spell('There is no such author in the catalog.'));
 		DRAFTS = [];
 		render();
 		return;
 	}
 	document.title = spell("Edit {name}'s books · Audiobook Catalog", {name});
-	byId('subtitle').textContent = name;
-	byId('backLink').setAttribute('href', creditPageHref('authors', id));
-	byId('backLink').textContent = spell('← {name}', {name});
+	byId('subtitle').textContent = spell("Editing {name}'s books", {name});
 	startDrafts(CATALOG.booksOf('authors', id).slice().sort(bookOrder));
 }
 
@@ -2778,17 +3264,15 @@ export async function loadBook() {
 	if (keys.length) await loadRecords({editionKeys: keys});
 	const b = CATALOG.book(id);
 	if (!b) {
-		byId('subtitle').textContent = spell('There is no such book in the catalog.');
-		byId('bookPanel').hidden = true;
+		nothingToEdit(spell('There is no such book in the catalog.'));
 		DRAFTS = [];
 		render();
 		return;
 	}
 	document.title = spell('Edit {title} · Audiobook Catalog', {title: b.title});
-	byId('subtitle').textContent = b.title;
-	byId('backLink').setAttribute('href', bookPageHref(id));
-	byId('backLink').textContent = spell('← {name}', {name: b.title});
+	byId('subtitle').textContent = spell('Editing {title}', {title: b.title});
 	byId('bookFormError').textContent = '';
+	byId('bookRemoveNote').textContent = '';
 	REMOVING_BOOK = false;
 	startDrafts([b]);
 }
@@ -2808,9 +3292,7 @@ export async function loadNew() {
 			? books[0].authors.filter(a => books.every(b => b.authors.includes(a)))
 			: [];
 	document.title = spell('Add a book · Audiobook Catalog');
-	byId('subtitle').textContent = spell('A new book');
-	byId('backLink').setAttribute('href', returnHref() || 'library.html#view=books');
-	byId('backLink').textContent = series ? spell('← {name}', {name: series}) : spell('← Library');
+	byId('subtitle').textContent = series ? spell('Adding a book to {series}', {series}) : spell('Adding a book');
 	byId('bookFormError').textContent = '';
 	startDrafts([]);
 	const book = new Book({title: '', authors});
@@ -2822,12 +3304,19 @@ export async function loadNew() {
 fillElement(byId('sf_reading'), readingOptions(spell('not set')));
 for (const field of ['sf_name', 'sf_total', 'sf_status', 'sf_reading', 'sf_note'])
 	byId(field).addEventListener('change', showChangeCount);
-fillElement(byId('sf_ext'), ...externalFields('sf_ext_', 'series'));
+byId('sf_name').addEventListener('change', drawSeriesChips);
+fillElement(byId('sf_ext'), ...externalFields('sf_ext_', 'series', [], {marks: true}));
 byId('sf_ext').addEventListener('change', showChangeCount);
+// an address left in another catalog's field moves to that one's, which then shows
+byId('sf_ext').addEventListener('focusout', () => showFilledIds('sf_ext_', 'series', SERIES_IDS_SHOWN));
+fillElement(byId('sf_extMore'), idMenu('sf_ext_', 'series', SERIES_IDS_SHOWN, byId('sf_ext')));
 fillElement(
 	byId('sf_linksBox'),
 	linksField('sf_links', 'series', group => document.getElementById('sf_ext_' + group) as FormField | null, {
-		onMoved: showChangeCount,
+		onMoved: () => {
+			showFilledIds('sf_ext_', 'series', SERIES_IDS_SHOWN);
+			showChangeCount();
+		},
 		attrs: {onchange: showChangeCount},
 	}),
 );
@@ -2843,10 +3332,21 @@ byId('fillFrom').addEventListener('keydown', e => {
 byId('reviewBtn').addEventListener('click', review);
 byId('reviewSaveBtn').addEventListener('click', save);
 byId('reviewBackBtn').addEventListener('click', () => setReviewing(false));
+// Esc closes the review as Back does; so does a click beside it (on the dimmed page)
+byId('reviewPanel').addEventListener('close', () => setReviewing(false));
+byId('reviewPanel').addEventListener('click', e => {
+	if (e.target === e.currentTarget) setReviewing(false);
+});
 byId('askBtn').addEventListener('click', () => void askCatalogs());
 byId('discardBtn').addEventListener('click', discard);
-byId('openAllBtn').addEventListener('click', () => openAllBooks(true));
-byId('closeAllBtn').addEventListener('click', () => openAllBooks(false));
+byId('railPicker').addEventListener('change', () => pick(fieldById('railPicker').value, true));
+byId('railPickerAdd').addEventListener('click', addBookClick);
+
+/** An address that names nothing to edit: the bar says so, and there is nothing below it. */
+function nothingToEdit(text: string) {
+	byId('subtitle').textContent = text;
+	for (const part of ['workbench', 'catalogPanel', 'saveBar', 'bookPanel']) byId(part).hidden = true;
+}
 
 /** After a save took in what another tab changed (store.ts): the page shows the books as stored now. */
 function refresh() {
@@ -2858,12 +3358,13 @@ export const READY = startPage(
 		const author = valueFromPageHash(location.hash, 'author');
 		const book = valueFromPageHash(location.hash, 'book');
 		const parts = hashParts(location.hash);
+		// what the address doesn't edit is hidden (the rail, until it is drawn, and what else is the page's for a kind)
+		for (const part of ['editRail', 'railPickerBox', 'foundPanel', 'bookRemove', 'bookPanel'])
+			byId(part).hidden = true;
 		if (parts.has('add') || book !== null) {
 			const adding = parts.has('add');
 			byId('seriesPanel').hidden = true;
 			byId('bookPanel').hidden = false;
-			byId('eyebrow').textContent = spell(adding ? 'Add a book' : 'Edit book');
-			byId('editBooksHead').hidden = true;
 			if (adding) {
 				EDITING = {kind: 'add', series: hashText(parts, 'series'), author: hashText(parts, 'author')};
 				byId('catalogPanel').hidden = true;
@@ -2873,34 +3374,24 @@ export const READY = startPage(
 				EDITING = {kind: 'missing'};
 				// by its id, or by its title from an older link
 				const id = await storedBookId(asked);
-				if (id === null) {
-					byId('subtitle').textContent = spell('There is no such book in the catalog.');
-					byId('bookPanel').hidden = true;
-					return;
-				}
+				if (id === null) return nothingToEdit(spell('There is no such book in the catalog.'));
 				EDITING = {kind: 'book', id};
+				byId('bookRemove').hidden = false;
 				if (id !== asked) setAddress('replace', '#book=' + hashValue(id));
 			}
 		} else if (author !== null) {
 			markNav('people.html');
 			byId('seriesPanel').hidden = true;
-			byId('eyebrow').textContent = spell("Edit an author's books");
 			EDITING = {kind: 'missing'};
 			// by its id, or by name from an older link
 			const id = await storedContributorId('author', author);
-			if (id === null) {
-				byId('subtitle').textContent = spell('No author to edit: open one from their page.');
-				return;
-			}
+			if (id === null) return nothingToEdit(spell('No author to edit: open one from their page.'));
 			EDITING = {kind: 'author', id};
 		} else {
 			const value = valueFromPageHash(location.hash, 'series');
 			if (value !== null) await loadRecords({series: [value], seriesNamed: [value]});
 			EDITING = {kind: 'series', id: idFromAddress('series', value)};
-			if (EDITING.id === null) {
-				byId('subtitle').textContent = spell('No series to edit: open one from its page.');
-				return;
-			}
+			if (EDITING.id === null) return nothingToEdit(spell('No series to edit: open one from its page.'));
 		}
 		await loadShown();
 		void loadFormNames();

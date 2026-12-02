@@ -54,7 +54,7 @@ lists.
 the books of that series, or by that author, with AudiobookDB. The series or author is found on AudiobookDB by the
 AudiobookDB id in its form, else from your books of it there. For a series, the books AudiobookDB lists in it that
 aren't in the catalog are named too, to look through. With your API key, its books not on your shelves there are
-offered under _Other catalogs_ to tick, and put on your _Listened_ shelf when you save
+offered under _From the catalogs_ (at the end of the page's list) to tick, and put on your _Listened_ shelf when you save
 ([Your shelves there](editing-series.md#your-shelves-there)).
 
 ## Apply

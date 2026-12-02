@@ -51,6 +51,7 @@ On a phone's narrow screen the sidebar gives way to a tab bar at the bottom: _Ho
 and **More**, the page you are on (or the page under it: a book's page is under _Library_, a person's under _People_)
 marked. **More** opens a sheet with the other pages (_Places_, then _Import & export_, _Duplicates_ with its count, and
 _Stats_), how old your last backup is, and the theme (_System_, _Light_ or _Dark_); tap outside it, or **More** again,
-to close it. The tab bar stays above the home bar, and the Edit page's save bar floats above the tab bar. In the
+to close it. The tab bar stays above the home bar, and the Edit page's changes, with **Review & save**, float above the
+tab bar; there, what to edit (the series' details, each book) is a picker above the fields. In the
 _Library_, the filter chips fold away behind a **Filters** button under the search box, which shows how many are on
 (_Filters · 2_); its series are two cards to a row. A book opened on its own shows no search or filters.

@@ -1,65 +1,95 @@
 {% layout 'layout' title: 'Edit series' nav: 'library.html' script: 'edit.js' %}
-	<div class="crumb show"><a id="backLink" href="library.html">&larr; Library</a></div>
-	<p class="editEyebrow" id="eyebrow">Edit series</p>
-	<h1 class="editTitle" id="subtitle">Loading&hellip;</h1>
+	{%- comment -%}
+		The Workbench: a bar on top (Discard, what is edited, the catalogs to ask, and the changes with Review & save),
+		then the rail of what there is to edit (the series, its books, the books the catalogs found) beside the panel of
+		the one picked. Every book's panel is on the page, all but the one picked hidden, so what is typed is read and
+		saved as before; one book has no rail.
+	{%- endcomment %}
+	<header class="wtop" id="workTop">
+		<button type="button" class="btn ghost wDiscard" id="discardBtn" title="Leave without saving anything"><span class="icon i-x" aria-hidden="true"></span>Discard</button>
+		<h1 class="wTitle" id="subtitle">Loading&hellip;</h1>
+		<div class="askBar" id="catalogPanel">
+			<div class="ask" id="catalogPicks" role="group" aria-label="The catalogs to ask"></div>
+			<button type="button" class="btn" id="askBtn" title="Ask the catalogs ticked what they have for these books: nothing is taken until you pick it and save">Ask the catalogs</button>
+		</div>
+		<div class="cpill" id="saveBar">
+			<span class="cpillCount" id="changeCount" role="status">No changes yet</span>
+			<button type="button" class="save" id="reviewBtn">Review &amp; save</button>
+		</div>
+	</header>
 	<div id="bgTask" class="bgTask" role="status" aria-live="polite"></div>
 	<p id="ioStatus" class="ioStatus" role="status"></p>
+	<ul class="wNotes" id="catalogNotes"></ul>
 
-	<section class="editPanel" id="seriesPanel" aria-labelledby="seriesPanelTitle">
-		<h2 id="seriesPanelTitle">Series</h2>
-		<div><label for="sf_name">Name (renames it on every book in the series)</label><input id="sf_name"><div class="editChipsBox" id="sf_nameChips"></div></div>
-		<div class="formrow">
-			<div><label for="sf_total">Books released so far</label><input id="sf_total" placeholder="e.g. 12, or many"></div>
-			<div><label for="sf_status">Status</label><select id="sf_status"><option value="">unknown</option><option value="ongoing">ongoing</option><option value="complete">complete</option></select></div>
-			<div><label for="sf_reading">Your listening status</label><select id="sf_reading"></select></div>
+	<div class="workbench" id="workbench">
+		<nav class="rail" id="editRail" aria-label="What to edit" hidden>
+			<ul class="railList" id="railList"></ul>
+		</nav>
+		<div class="railPicker" id="railPickerBox" hidden>
+			<label class="visuallyHidden" for="railPicker">What to edit</label>
+			<select id="railPicker"></select>
+			<a class="btn railPickerAdd" id="railPickerAdd" href="edit.html#add" title="Add a book"><span class="icon i-plus" aria-hidden="true"></span><span class="visuallyHidden">Add a book</span></a>
 		</div>
-		<div><label for="sf_note">Note</label><input id="sf_note" placeholder="e.g. book 5 is announced"></div>
-		<div class="formrow extFields" id="sf_ext"></div>
-		<div id="sf_linksBox"></div>
-		<div id="sf_fill" class="entryFill"></div>
-		<p id="seriesFormError" class="formError"></p>
-		<div class="panelbtns"><button type="button" id="seriesRemoveBtn" class="removeBook">Remove series</button></div>
-	</section>
+		<div class="wm" id="workPanels">
+			<section class="editPanel fillPanel" id="bookPanel" aria-labelledby="bookPanelTitle" hidden>
+				<h2 id="bookPanelTitle">Fill in from another catalog</h2>
+				<div class="formrow fillFrom">
+					<div><label for="fillFrom">Its address, id, ISBN or title</label><input id="fillFrom" placeholder="e.g. its address in another catalog" title="A book's address on {{ lookup_catalogs }}, or its ISBN; with your server saved, its title, found on {{ search_catalogs }}"></div>
+					<div class="formrow-btn"><button type="button" id="fillFromBtn" title="Fill in the book's empty fields from the catalog">Fill in</button></div>
+				</div>
+				<p id="bookFormError" class="formError"></p>
+			</section>
 
-	<section class="editPanel" id="bookPanel" aria-labelledby="bookPanelTitle" hidden>
-		<h2 id="bookPanelTitle">Fill in from another catalog</h2>
-		<div class="formrow fillFrom">
-			<div><label for="fillFrom">Its address, id, ISBN or title</label><input id="fillFrom" placeholder="e.g. its address in another catalog" title="A book's address on {{ lookup_catalogs }}, or its ISBN; with your server saved, its title, found on {{ search_catalogs }}"></div>
-			<div class="formrow-btn"><button type="button" id="fillFromBtn" title="Fill in the book's empty fields from the catalog">Fill in</button></div>
+			<section class="wPanel seriesEntry" id="seriesPanel" data-entry="series" aria-labelledby="seriesPanelTitle">
+				<div class="wh">
+					<div class="whText"><h2 class="whTitle" id="seriesPanelTitle">Series</h2><p class="whSub" id="seriesPanelSub">Series details</p></div>
+					<a class="btn ghost whOpen" id="seriesPageLink" href="library.html">Open its page<span class="icon i-next" aria-hidden="true"></span></a>
+				</div>
+				<p id="seriesFormError" class="formError"></p>
+				<section class="fs" aria-labelledby="seriesFieldsHead">
+					<h3 class="fsHead" id="seriesFieldsHead">Series</h3>
+					<div class="fg">
+						<div class="editField wide"><label for="sf_name">Name (renames it on every book in the series)</label><input id="sf_name"><div class="editChipsBox" id="sf_nameChips"></div></div>
+						<div class="editField"><label for="sf_total">Books released so far</label><input id="sf_total" placeholder="e.g. 12, or many"></div>
+						<div class="editField"><label for="sf_status">Status</label><select id="sf_status"><option value="">unknown</option><option value="ongoing">ongoing</option><option value="complete">complete</option></select></div>
+						<div class="editField"><label for="sf_reading">Your listening status</label><select id="sf_reading"></select></div>
+						<div class="editField wide"><label for="sf_note">Note</label><input id="sf_note" placeholder="e.g. book 5 is announced"></div>
+					</div>
+				</section>
+				<section class="fs" aria-labelledby="seriesIdsHead">
+					<h3 class="fsHead" id="seriesIdsHead">In other catalogs</h3>
+					<div class="idFields extFields" id="sf_ext"></div>
+					<div class="idMore" id="sf_extMore"></div>
+				</section>
+				<section class="fs fsLinks" aria-labelledby="seriesLinksHead">
+					<h3 class="fsHead" id="seriesLinksHead">Links</h3>
+					<div id="sf_linksBox"></div>
+				</section>
+				<div id="sf_fill" class="entryFill"></div>
+				<div class="panelbtns"><button type="button" id="seriesRemoveBtn" class="removeBook">Remove series</button></div>
+			</section>
+
+			<div id="editBooks" class="editBooks"></div>
+
+			<section class="wPanel foundPanel" id="foundPanel" data-entry="catalogs" aria-labelledby="foundPanelTitle" hidden>
+				<div class="wh">
+					<div class="whText"><h2 class="whTitle" id="foundPanelTitle">From the catalogs</h2><p class="whSub">Ids to keep, and your books to put on your shelves there: nothing is kept or sent unless ticked, and only when you save.</p></div>
+				</div>
+				<div id="catalogFound"></div>
+			</section>
+
+			<section class="bookRemove" id="bookRemove" hidden>
+				<button type="button" id="bookRemoveBtn" class="removeBook" title="Take the book out of the catalog; imports will skip it">Remove book</button>
+				<p id="bookRemoveNote" class="formError"></p>
+			</section>
 		</div>
-		<p id="bookFormError" class="formError"></p>
-		<div class="panelbtns"><button type="button" id="bookRemoveBtn" class="removeBook" title="Take the book out of the catalog; imports will skip it">Remove book</button></div>
-	</section>
-
-	<section class="editPanel" id="catalogPanel" aria-labelledby="catalogPanelTitle">
-		<h2 id="catalogPanelTitle">Other catalogs</h2>
-		<p class="hint">Ask the catalogs ticked about these books (and the other catalogs about the series, listed under its fields). What they have that differs from your books is shown on them, to
-			pick; nothing is taken until you pick it and save. Your books not on your shelves there are listed too, to tick: they are sent there only when you save.</p>
-		<div class="editCatalogs" id="catalogPicks"></div>
-		<div class="formbtns"><button type="button" id="askBtn">Ask the catalogs</button></div>
-		<ul class="editNotes" id="catalogNotes"></ul>
-		<div id="catalogFound"></div>
-	</section>
-
-	<div class="editBooksBar">
-		<h2 class="editBooksTitle" id="editBooksHead">Books <span class="editCount" id="bookCount"></span></h2>
-		<span class="editBooksBtns" id="openCloseBtns" hidden><button type="button" id="openAllBtn">Expand all</button><button type="button" id="closeAllBtn">Collapse all</button></span>
 	</div>
-	<div id="editBooks" class="editBooks"></div>
 
-	<section class="editReview" id="reviewPanel" aria-labelledby="reviewTitle">
+	<dialog class="editReview" id="reviewPanel" aria-labelledby="reviewTitle">
 		<h2 id="reviewTitle">Save these changes?</h2>
 		<ul id="reviewList" class="reviewList"></ul>
-		<div class="formbtns">
+		<div class="formbtns reviewBtns">
 			<button type="button" class="save" id="reviewSaveBtn">Save</button>
 			<button type="button" id="reviewBackBtn">Back</button>
 		</div>
-	</section>
-
-	<div class="saveBar" id="saveBar">
-		<span id="changeCount">No changes yet</span>
-		<span class="saveBarBtns">
-			<button type="button" id="discardBtn">Discard</button>
-			<button type="button" class="save" id="reviewBtn">Review &amp; save</button>
-		</span>
-	</div>
+	</dialog>

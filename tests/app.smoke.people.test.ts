@@ -853,7 +853,7 @@ test('the Edit and credit pages respell their notes and confirmations, but never
 	const book = await bootEditBook('Catalog Two', {...options, storage: edit.storage});
 	book.els.bookRemoveBtn.listeners.click[0]();
 	assert.equal(
-		book.els.bookFormError.textContent,
+		book.els.bookRemoveNote.textContent,
 		'This takes Catalog Two out of the catalogue, and imports will skip it. Press Remove book again to do it.',
 	);
 	const series = await bootEdit('Catalog Saga', {...options, storage: edit.storage});
@@ -1238,18 +1238,18 @@ test("the Edit series page edits each book's fields and editions in place, and s
 	els.b1_r.listeners.change[0]();
 	assert.equal(els['book-1-error'].textContent, '');
 
-	// an id added to an edition draws the books again, and every card stays open or closed as it was
+	// an id added to an edition draws the books again: the book picked stays picked, and every edition's card
+	// stays open or closed as it was (closed at first)
+	assert.equal(els['book-1-ed-0'].hasAttribute('open'), false, 'an edition is closed at first');
+	els[`rail-book-${get('DRAFTS[1].id')}`].listeners.click[0]();
 	els['book-1-ed-1'].setAttribute('open', '');
-	els['book-0'].removeAttribute('open');
 	els.b1e1_more.value = 'https://www.goodreads.com/book/show/4242';
 	els.b1e1_more.listeners.change[0]();
 	assert.equal(get('DRAFTS[1].book.editions[1].external.goodreads'), '4242');
 	assert.equal(els['b1e1_ext-goodreads'].value, '4242', 'the new id has a field of its own');
 	assert.equal(els['book-1-ed-1'].hasAttribute('open'), true, 'the edition stays open');
 	assert.equal(els['book-1-ed-0'].hasAttribute('open'), false);
-	assert.equal(els['book-0'].hasAttribute('open'), false, 'a book closed stays closed');
-	assert.equal(els['book-1'].hasAttribute('open'), true);
-	els['book-0'].setAttribute('open', '');
+	assert.deepEqual([els['book-0'].hidden, els['book-1'].hidden], [true, false], 'the book picked stays picked');
 	els['b1e1_ext-goodreads'].value = '';
 	els['b1e1_ext-goodreads'].listeners.change[0]();
 	assert.equal(get("'goodreads' in DRAFTS[1].book.editions[1].external"), false);
@@ -1300,18 +1300,27 @@ test("the Edit series page edits each book's fields and editions in place, and s
 	els.b1e0_more.listeners.change[0]();
 	await els.reviewBtn.listeners.click[0]();
 	await idle();
-	assert.equal(els.reviewPanel.classList.contains('open'), false);
+	assert.ok(!els.reviewPanel.open);
 	assert.match(els['book-1-ed-0-error'].textContent, /Not an edition's address: not an address/);
 	assert.equal(els['book-1-ed-0-error'].scrolledTo, true);
 	els.b1e0_more.value = '';
 	els.b1e0_more.listeners.change[0]();
 
-	// Review & save lists it all, and the fields can't change while it is open, so Save saves what it lists
+	// Review & save lists it all on a sheet over the page, which can't change while it is open, so Save saves what
+	// it lists
 	await els.reviewBtn.listeners.click[0]();
 	await idle();
-	for (const part of ['seriesPanel', 'editBooks', 'saveBar']) assert.ok(els[part].hasAttribute('inert'), part);
+	assert.equal(els.reviewPanel.localName, 'dialog');
+	assert.equal(els.reviewPanel.open, true, 'opened as a modal sheet');
+	for (const part of ['workTop', 'workbench']) assert.ok(els[part].hasAttribute('inert'), part);
 	els.reviewBackBtn.listeners.click[0]();
-	assert.equal(els.editBooks.hasAttribute('inert'), false, 'Back edits again');
+	assert.equal(els.reviewPanel.open, false);
+	assert.equal(els.workbench.hasAttribute('inert'), false, 'Back edits again');
+	// so does Esc, which closes the dialog
+	await els.reviewBtn.listeners.click[0]();
+	await idle();
+	els.reviewPanel.close();
+	assert.equal(els.workTop.hasAttribute('inert'), false, 'Esc edits again');
 	await els.reviewBtn.listeners.click[0]();
 	await idle();
 	const review = els.reviewList.textContent;
@@ -1351,60 +1360,123 @@ test("the Edit series page edits each book's fields and editions in place, and s
 	assert.match(io.els.exclusionsList.innerHTML, /no book or edition is excluded/);
 	assert.deepEqual((await kept(storage)).excluded, []);
 });
-test("the Edit page opens every book's card for one or two books, and with more only those that need it", async () => {
-	const isOpen = (els: Record<string, any>, id: string) => els[id].hasAttribute('open');
-	// two books, or one: every card open, and nothing to expand
-	const two = await bootEdit('Halloway & Finch');
-	assert.deepEqual([isOpen(two.els, 'book-0'), isOpen(two.els, 'book-1')], [true, true]);
-	assert.equal(two.els.openCloseBtns.hidden, true);
+test("the Edit page's rail picks the panel shown, marks the books changed, and Review & save picks the book whose field can't be read", async () => {
+	// one book: no rail, its panel shown
 	const one = await bootEditBook('The Drowned Chart');
-	assert.equal(isOpen(one.els, 'book-0'), true);
-	assert.equal(one.els.openCloseBtns.hidden, true);
+	assert.equal(one.els.editRail.hidden, true);
+	assert.equal(one.els.railPickerBox.hidden, true);
+	assert.equal(one.els['book-0'].hidden, false);
 
-	// four books: closed, found by their summaries, with Expand all and Collapse all
-	const {els} = await bootEdit('The Lantern Coast');
-	const opened = () => [0, 1, 2, 3].map(i => isOpen(els, `book-${i}`));
-	assert.deepEqual(opened(), [false, false, false, false]);
-	// (after its drawn cover, which screen readers pass over)
-	const summary = els['book-2'].querySelector('summary')!;
-	assert.equal(summary.children[0].getAttribute('aria-hidden'), 'true');
-	assert.match(summary.textContent.slice(summary.children[0].textContent.length), /^3 · The Drowned Chart/);
-	assert.equal(els.openCloseBtns.hidden, false);
-	els.openAllBtn.listeners.click[0]();
-	assert.deepEqual(opened(), [true, true, true, true]);
-	els.closeAllBtn.listeners.click[0]();
-	assert.deepEqual(opened(), [false, false, false, false]);
+	// a series: Series details first, picked, then its books in series order, each with its cover, title and number
+	const {els, get} = await bootEdit('The Lantern Coast');
+	assert.equal(els.editRail.hidden, false);
+	const panels = ['seriesPanel', 'book-0', 'book-1', 'book-2', 'book-3'];
+	const shown = () => panels.filter(id => !els[id].hidden);
+	const row = (i: number) => els[`rail-book-${get(`DRAFTS[${i}].id`)}`];
+	const line = (button: any) => [
+		button.querySelector('.railTitle')!.textContent,
+		button.querySelector('small')!.textContent,
+	];
+	assert.deepEqual(shown(), ['seriesPanel']);
+	assert.deepEqual(line(els['rail-series']), ['The Lantern Coast', 'Series details']);
+	assert.equal(els['rail-series'].getAttribute('aria-current'), 'true');
+	assert.equal(els.bookCount.textContent, '4 books');
+	assert.deepEqual(
+		[0, 1, 2, 3].map(i => line(row(i))),
+		[
+			['The Salt Road', 'Book 1'],
+			['Beacons at Low Tide', 'Book 2'],
+			['The Drowned Chart', 'Book 3'],
+			['A Storm Named Wren', 'Book 4'],
+		],
+	);
+	assert.match(
+		row(2).innerHTML,
+		/^<span class="cover drawn small railCover"[^>]*aria-hidden="true"><span class="coverNumber">3<\/span>/,
+	);
+	assert.match(els['book-2'].querySelector('.whSub')!.textContent, /^Book 3, 1 edition$/);
 
-	// a book changed and closed again stays closed when the books are drawn again; one opened stays open; a
-	// book changed by what draws them again (an id added to its edition) opens
-	els['book-0'].setAttribute('open', '');
+	// a book picked: its panel alone is shown, and the rail and the phone's picker say which
+	row(2).listeners.click[0]();
+	assert.deepEqual(shown(), ['book-2']);
+	assert.equal(row(2).getAttribute('aria-current'), 'true');
+	assert.equal(els['rail-series'].getAttribute('aria-current'), 'false');
+	assert.equal(els.railPicker.value, `book-${get('DRAFTS[2].id')}`);
+	assert.deepEqual(
+		els.railPicker.children.map(o => o.textContent),
+		[
+			'The Lantern Coast: series details',
+			'1. The Salt Road',
+			'2. Beacons at Low Tide',
+			'3. The Drowned Chart',
+			'4. A Storm Named Wren',
+		],
+	);
+	els.railPicker.value = 'series';
+	els.railPicker.listeners.change[0]();
+	assert.deepEqual(shown(), ['seriesPanel']);
+
+	// a book changed is dotted, named as it is now, and stays picked as the books are drawn again
+	row(0).listeners.click[0]();
 	await typeIn(els, 'b0_t', 'The Salt Road Home');
-	els['book-0'].removeAttribute('open');
-	els['book-3'].setAttribute('open', '');
+	assert.ok(row(0).parentNode!.classList.contains('changed'));
+	assert.equal(row(0).querySelector('.cdot')!.textContent, 'changed');
+	assert.equal(row(0).querySelector('.railTitle')!.textContent, 'The Salt Road Home');
+	assert.equal(els['book-0-title'].textContent, 'The Salt Road Home');
+	assert.equal(els.railPicker.children[1].textContent, '1. The Salt Road Home, changed');
+	assert.ok(!row(1).parentNode!.classList.contains('changed'));
+	assert.equal(row(1).querySelector('.cdot')!.textContent, '');
 	await typeIn(els, 'b2e0_more', 'https://www.goodreads.com/book/show/4242');
 	assert.equal(els['b2e0_ext-goodreads'].value, '4242');
-	assert.deepEqual(opened(), [false, false, true, true]);
+	assert.deepEqual(shown(), ['book-0']);
+	assert.ok(row(2).parentNode!.classList.contains('changed'));
+	// the series' fields changed dot its entry
+	assert.ok(!els['rail-series'].parentNode!.classList.contains('changed'));
+	els.sf_note.value = 'book 5 is out';
+	els.sf_note.dispatch('change');
+	assert.ok(els['rail-series'].parentNode!.classList.contains('changed'));
+	assert.equal(els.changeCount.textContent, '3 changes');
+	assert.ok(els.saveBar.classList.contains('has'));
 
-	// Review & save opens the card (and the edition's) it scrolls to, for a field that can't be read
-	els['book-2'].removeAttribute('open');
-	els['book-3'].removeAttribute('open');
+	// Review & save picks the book with a field that can't be read, and goes to that field
 	await typeIn(els, 'b1_r', 'last spring');
-	els['book-1'].removeAttribute('open');
+	assert.ok(row(1).parentNode!.classList.contains('err'));
+	assert.equal(row(1).querySelector('.cdot')!.textContent, "a field can't be read");
+	assert.equal(els.b1_r.getAttribute('aria-invalid'), 'true');
 	await els.reviewBtn.listeners.click[0]();
 	await idle();
-	assert.equal(els.reviewPanel.classList.contains('open'), false);
-	assert.equal(isOpen(els, 'book-1'), true);
-	assert.equal(els['book-1-error'].scrolledTo, true);
+	assert.ok(!els.reviewPanel.open);
+	assert.deepEqual(shown(), ['book-1']);
+	assert.equal(els.b1_r.scrolledTo, true);
 	await typeIn(els, 'b1_r', '');
-	els['book-1'].removeAttribute('open');
+	assert.equal(els.b1_r.getAttribute('aria-invalid'), null);
+	// one of an edition's: its card is opened too
 	await typeIn(els, 'b3e0_more', 'not an address');
 	els['book-3-ed-0'].removeAttribute('open');
-	els['book-3'].removeAttribute('open');
+	row(0).listeners.click[0]();
 	await els.reviewBtn.listeners.click[0]();
 	await idle();
+	assert.deepEqual(shown(), ['book-3']);
+	assert.equal(els['book-3-ed-0'].hasAttribute('open'), true);
 	assert.equal(els['book-3-ed-0-error'].scrolledTo, true);
-	assert.deepEqual([isOpen(els, 'book-3'), isOpen(els, 'book-3-ed-0')], [true, true]);
-	assert.deepEqual(opened(), [false, false, false, true]);
+
+	// + Add a book adds one to the series, but not while there are changes, which would be lost
+	assert.equal(els.railAdd.getAttribute('href'), `edit.html#add&series=${get('EDITING.id')}`);
+	let prevented = false;
+	els.railAdd.listeners.click[0]({preventDefault: () => (prevented = true)});
+	assert.ok(prevented);
+	assert.match(els.ioStatus.textContent, /^Save or discard your changes first/);
+
+	// an author's books: no Series details, the first book shown; a book's line names its series
+	const ferran = await boot({page: 'edit.html', hash: '#author=Ferran+Doyle'});
+	await idle();
+	assert.deepEqual(
+		[ferran.els.seriesPanel.hidden, ferran.els['book-0'].hidden, ferran.els['book-1'].hidden],
+		[true, false, true],
+	);
+	assert.equal(ferran.els['rail-series'], undefined);
+	assert.equal(ferran.els.railAdd.getAttribute('href'), 'edit.html#add&author=Ferran+Doyle');
+	assert.equal(ferran.els['book-0'].querySelector('.whSub')!.textContent, 'No editions yet');
 });
 test("links: a book's and an edition's, typed on its Edit page (a catalog's page going to its id) and shown on its page", async () => {
 	const mine = JSON.stringify([

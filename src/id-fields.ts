@@ -12,9 +12,15 @@ import {lookupIdField} from './connections.js';
 
 /**
  * The fields for the external ids of a kind of thing, each a <div> with a label and an input whose id is
- * `prefix` and the group ("sf_ext_goodreads"); `except` leaves groups out (a field of their own elsewhere).
+ * `prefix` and the group ("sf_ext_goodreads"); `except` leaves groups out (a field of their own elsewhere). With
+ * `marks`, each label starts with its catalog's mark.
  */
-export function externalFields(prefix: string, kind: ExternalKind, except: string[] = []): HTMLDivElement[] {
+export function externalFields(
+	prefix: string,
+	kind: ExternalKind,
+	except: string[] = [],
+	{marks = false}: {marks?: boolean} = {},
+): HTMLDivElement[] {
 	return ExternalCatalog.groupsFor(kind)
 		.filter(g => !except.includes(g.key))
 		.map(g => {
@@ -39,7 +45,7 @@ export function externalFields(prefix: string, kind: ExternalKind, except: strin
 			return buildElement(
 				'div',
 				{},
-				buildElement('label', {for: prefix + g.key}, g.name),
+				buildElement('label', {for: prefix + g.key}, marks ? catalogIcon(g.key, false) : null, g.name),
 				buildElement('input', {
 					id: prefix + g.key,
 					'data-group': g.key,
@@ -231,6 +237,72 @@ export function fillExternalFields(prefix: string, kind: ExternalKind, ids: Reco
 		const field = document.getElementById(prefix + g.key);
 		if (field) (field as HTMLInputElement).value = ExternalCatalog.fieldText(ids, kind, g.key);
 	}
+}
+
+/**
+ * Show only the id fields externalFields() made that hold something, or that `shown` names (the groups revealed with
+ * Add an id, or typed into: the page keeps them as it draws the fields again), and in the menu idMenu() made only the
+ * catalogs whose field is hidden (the menu itself only while there is one).
+ */
+export function showFilledIds(prefix: string, kind: ExternalKind, shown: Set<string>) {
+	let hidden = 0;
+	for (const g of ExternalCatalog.groupsFor(kind)) {
+		const field = document.getElementById(prefix + g.key) as HTMLInputElement | null;
+		if (!field || !field.parentElement) continue;
+		const show = shown.has(g.key) || Text.tidy(field.value) !== '';
+		field.parentElement.hidden = !show;
+		const pick = document.getElementById(`${prefix}add-${g.key}`);
+		if (pick) pick.hidden = show;
+		if (!show) hidden++;
+	}
+	const menu = document.getElementById(`${prefix}add`);
+	if (menu) menu.hidden = !hidden;
+}
+
+/**
+ * Add an id: a menu of the catalogs whose id field showFilledIds() hides, each showing its field (the group is
+ * added to `shown`) and putting the cursor in it. A field typed into is added to `shown` too, so it stays when
+ * emptied.
+ * @param box what holds the fields, whose typing is watched
+ */
+export function idMenu(prefix: string, kind: ExternalKind, shown: Set<string>, box: HTMLElement): HTMLElement {
+	box.addEventListener('input', e => {
+		const group = (e.target as Element | null)?.getAttribute('data-group');
+		if (group) shown.add(group);
+	});
+	const menu = buildElement(
+		'details',
+		{class: 'addId', id: `${prefix}add`},
+		buildElement(
+			'summary',
+			{class: 'btn small ghost'},
+			buildElement('span', {class: 'icon i-plus', 'aria-hidden': 'true'}),
+			spell('Add an id'),
+		),
+		buildElement(
+			'div',
+			{class: 'addIdMenu'},
+			...ExternalCatalog.groupsFor(kind).map(g =>
+				buildElement(
+					'button',
+					{
+						type: 'button',
+						class: 'addIdPick',
+						id: `${prefix}add-${g.key}`,
+						onclick: () => {
+							shown.add(g.key);
+							menu.removeAttribute('open');
+							showFilledIds(prefix, kind, shown);
+							document.getElementById(prefix + g.key)?.focus();
+						},
+					},
+					catalogIcon(g.key, false),
+					g.name,
+				),
+			),
+		),
+	);
+	return menu;
 }
 
 /**

@@ -1,26 +1,42 @@
 # Editing books and series
 
-**Edit** at the top of a series' page, beside `+ Add a book`, opens the _Edit series_ page (`edit.html#series=<id>`):
-the series and every book in it on one page, a card for each book, with what the other catalogs have for them.
-Everything is edited in place, and nothing is saved until you press **Review & save** and then **Save**.
+**Edit** at the top of a series' page, beside `+ Add a book`, opens its _Edit_ page (`edit.html#series=<id>`), a
+workbench: the series and every book in it on one page, with what the other catalogs have for them. Everything is
+edited in place, and nothing is saved until you press **Review & save** and then **Save**.
+
+## The page
+
+A bar on top stays in view as you scroll: **Discard** (back to where you came from, saving nothing), what you are
+editing (_Editing The Lantern Coast_), the catalogs to ask as their marks, **Ask the catalogs**, and how many changes
+there are with **Review & save**, in ink once there is one.
+
+Down the left side is the list of what there is to edit: **Series details** first, then each book with its small
+cover, its title and its number, in series order, and **+ Add a book** (which adds one to the series, once your
+changes are saved or discarded). Pick one, and its fields show beside the list; the others keep what you typed. A book
+you changed has a dot, red when a field of it can't be read; a book the other catalogs have something for shows their
+marks; the books they have that you lack are dashed rows, each with a tick (see [Other catalogs](#other-catalogs)).
+On a phone the list is a picker above the fields, and the changes with **Review & save** float above the tab bar.
 
 **Edit their books** on an author's page opens the same page for every book by them (`edit.html#author=<id>`),
-each with its series and number among its fields; the author's own name, bio and links stay in their form.
+each with its series and number among its fields and its series named in the list; the author's own name, bio and
+links stay in their form.
 
 **Edit** under a book's title on its page opens it for that book alone (`edit.html#book=<id>`), with its series and number
-among its fields, and `+ Add a book` (on _Home_, the _Library_ and a series' page) for a new one (`edit.html#add`). See
-[One book](#one-book).
+among its fields and no list beside them, and `+ Add a book` (on _Home_, the _Library_ and a series' page) for a new one
+(`edit.html#add`). See [One book](#one-book).
 
 ## The series
 
-Its name (a new name renames it on every book in it), how many books are released, whether it is ongoing or
-complete (or unknown), your listening status (where you are with it: listening now, waiting for the next book, paused to
-come back to, meaning to start it, finished or dropped; also set from **Your listening** on the series' page), a note, its ids in other catalogs, and links to other pages about it, one per line (a catalog's page among
-them goes to its id field when that is empty). **Remove series** takes it off its books and removes it; it
+**Series details**, its name (a new name renames it on every book in it), how many books are released, whether it is
+ongoing or complete (or unknown), your listening status (where you are with it: listening now, waiting for the next book, paused to
+come back to, meaning to start it, finished or dropped; also set from **Your listening** on the series' page), a note,
+its ids in other catalogs (_In other catalogs_ shows a field for each catalog it has an id in, and **+ Add an id** the
+field of another), and links to other pages about it, one per line (a catalog's page among them goes to its id field
+when that is empty, which then shows). **Open its page** opens the series' page. **Remove series** takes it off its books and removes it; it
 asks you to save or discard your changes first. Any of these may be left empty: a series without a total or a
 status shows neither on its pages, rather than guessing. See [Everyday workflows](workflows.md).
 
-**Ask the catalogs** (under _Other catalogs_, below) also asks the other catalogs what they have about the series: its
+**Ask the catalogs** (in the bar on top, below) also asks the other catalogs what they have about the series: its
 id there, how many books it has, whether it is complete. A catalog the series has an id in is asked by that id;
 one where your books of the series have ids (Audible by your editions' ASINs, AudiobookDB and Hardcover by your
 books' ids there) is asked which series those books are in; and Wikidata is searched for the name. Audible and
@@ -33,25 +49,30 @@ them with your other changes. Nothing about the series is sent to any catalog.
 
 ## A book
 
-Each book's card has its title, authors, number in the series, genres, dates listened, the book you are listening to now (_Listening since_ and _Place in the book_), its ids in other
-catalogs (Goodreads, Hardcover, Open Library, ...) and its links, one per line. A field that changed is marked, and one that can't be read
-(a date such as "last spring") is named on the book and changes nothing until it is fixed.
+A book's fields are under its title, with its number and how many editions it has, and **Open its page**:
 
-With one or two books every card is open. With more, a card starts closed, showing only its summary (number, title,
-authors, dates listened and how many editions), so the book you came for is easy to find: open it to edit it, or use
-**Expand all** and **Collapse all** beside _Books_. A card opens by itself when it needs you: a book you changed, one
-with a field that can't be read, one the other catalogs have something for once they are asked, and a new book ticked
-to add. A card you opened or closed stays so as the page draws the books again; it opens only for something new.
+- **Book**: its title, authors, number in the series (and on an author's or a book's page, its series), genres and
+  places.
+- **Listening**: the dates you listened to it, with **+ Listened today**, and the book you are listening to now:
+  _Listening since_ (with **+ Today**) and _Place in the book_.
+- **In other catalogs**: a field for each catalog it has an id in (Goodreads, Hardcover, Open Library, ...), and
+  **+ Add an id**, which lists the others: pick one for its field. A field you typed into stays as the page draws the
+  book again, and so does one a catalog's id was taken into.
+- **Links**: other pages about it, one per line.
+- **Editions**: a card each (below).
+
+A field that changed is marked, and one that can't be read (a date such as "last spring") is named on the book, marked
+and changes nothing until it is fixed.
 
 ## Its editions
 
-Each edition is told apart by its description (a short name for it, such as `UK edition` or `Full cast`); without one, by its narrators; without those,
+Each edition is a card, closed at first, told apart by its description (a short name for it, such as `UK edition` or `Full cast`); without one, by its narrators; without those,
 by its ids. Its publishers, release date, length and ids follow. An edition a box set shares with other
 books of the series says so: a change to it changes it there too.
 
 Open an edition to edit its title (only when it was released under another title than the book's),
-narrators, publishers, release date, length, ISBN, description, links and each of its ids (an edition's page on a
-catalog typed among its links goes to its id, or to **Another id**). **Another id** takes
+narrators, publishers, release date, length, ISBN, description, links and each of the ids it has (an edition's page on a
+catalog typed among its links goes to its id, or to **Another id**). **+ Add an id** shows **Another id**, which takes
 the address of the edition's page on any catalog, or, with its catalog picked above it, the bare id, and becomes
 a field of its own.
 
@@ -67,13 +88,16 @@ a field of its own.
 
 ## One book
 
-A book's _Edit_ page has the book's card, open, and above it:
+A book's _Edit_ page has the book's fields, with no list beside them, and above them:
 
 - **Fill in from another catalog**: paste the address of the book's page on a catalog (Open Library, Wikidata,
   Hardcover, Audible, Amazon, Goodreads, AudiobookDB), its ISBN, or (with your server saved) its title, and press
   **Fill in** (or Enter). The book's empty fields are filled in from it, and its edition goes into the edition
   that is the same, else in the gaps of one it fits, else becomes an edition of its own; nothing you typed is
   replaced. [Everyday workflows](workflows.md) says which catalogs answer what.
+
+And at the end of the page:
+
 - **Remove book**: the first press says what it does, the second takes the book out of the catalog and adds it to
   the exclusion list, so imports skip it, and opens its series' page (or the Library's books).
 
@@ -91,25 +115,27 @@ book's and gives the book's title before to its other editions.
 
 ## Other catalogs
 
-_Other catalogs_ lists every catalog you have set up, and **Ask the catalogs** asks those ticked about the series' (or
-author's, or book's) books: Hardcover with your token, AudiobookDB through your server's catalog proxy, and Audible
+The bar on top has the mark of every catalog you have set up, each a tick, and **Ask the catalogs** asks those ticked
+about the series' (or author's, or book's) books: Hardcover with your token, AudiobookDB through your server's catalog proxy, and Audible
 through it too (a series only). Nothing is asked until you press it, so a small edit doesn't wait on them. Each is
 read as its **Compare** on _Import & export_ would read it, but only for these books, and nothing is sent to any
 catalog unless you tick it (see [Your shelves there](#your-shelves-there)). A book's own Edit page asks about that book alone, not the rest of its series or its author's books, so
-it offers no other books. Untick one to leave it out: it stays left out in this browser until you tick it again. A catalog that can't
-be asked says why (no token, or no server saved), and **Ask again** asks those ticked once more (after you add an id
+it offers no other books. Untick one (its mark dims) to leave it out: it stays left out in this browser until you tick it again. A catalog that can't
+be asked is dimmed, and the line under the bar says why (no token, or no server saved); once asked, that line says
+what each catalog read. **Ask again** asks those ticked once more (after you add an id
 to a book, say). On a series' page it also asks about the series itself, listed under its fields (see
 [The series](#the-series)).
 
 What they say is shown on the books, and nothing of it is taken until you pick it and save:
 
-- **Beside a field**, each value a catalog has that differs from yours, with the catalogs that have it
+- **Under a field**, each value a catalog has that differs from yours, with the catalogs that have it
   (`9h`, marked with the icons of the catalogs that have it: each site's own icon, loaded from it, else a short
-  mark such as **Hc** for Hardcover). Press one to put it in the field; it is a change like any other you type.
-  Beside the series' name, the names the catalogs give it.
-- **Links** to the book's page on each catalog that has it, and which don't (`not found on Audible`).
-- **On the book**: what a catalog would change on the book itself (its ids, dates listened, genres, ...), as an
-  import would take its book in. **Take** puts it in the book's fields.
+  mark such as **Hc** for Hardcover). **Use** puts it in the field; it is a change like any other you type, and the
+  value the field holds says _In use_. Under the series' name, the names the catalogs give it.
+- **Links** to the book's page on each catalog that has it, and which don't (`not found on Audible`), under _In other
+  catalogs_.
+- **On the book**, under _In other catalogs_: what a catalog would change on the book itself (its ids, dates listened,
+  genres, ...), as an import would take its book in. **Take** puts it in the book's fields.
 - **On an edition's card**: what a catalog would change on that edition (its ids, cover, narrators, length, ...),
   each with **Take**, and a catalog's note that it may be no audiobook (a print book or ebook there, or an ASIN
   Audible doesn't sell). Where Hardcover has it as a print book or ebook, **Take** below the note takes out the
@@ -119,14 +145,15 @@ What they say is shown on the books, and nothing of it is taken until you pick i
 - **Another edition**: an edition a catalog has that is none of yours, under the editions. **Add** adds it, as an
   edition listed there may not be yours.
 
-Among your books, in series order, cards marked **Not in your catalog** are the catalogs' books that none of yours are, each once with the
-catalogs that have it: tick one to add it when you save (and pick whose, when several have it). The books a
+Among your books in the list, in series order, dashed rows are the catalogs' books that none of yours are (_On Hardcover,
+not yours_), each once with the catalogs that have it: tick one, in the list or on its own page (**Not in your catalog**),
+to add it when you save (and pick whose, when several have it). The books a
 catalog only lists in the series (on AudiobookDB, those not on your shelves; on Audible, the numbers you have
 none of) are there too, with a link to their page. AudiobookDB's are read from it only when you tick one, so
 ticking may take a moment; one it can't read is unticked again, saying why. A book ticked shows its whole form,
 filled in as the catalog has it, with its editions: change anything before you save, and it is added as you left
-it (picking another catalog's starts it again from theirs; unticking drops it). _Other catalogs_ offers to keep the
-ids the catalogs found for the series and its people where they have none.
+it (picking another catalog's starts it again from theirs; unticking drops it). **From the catalogs**, at the end of the
+list, offers to keep the ids the catalogs found for the series and its people where they have none.
 
 An edition you keep out of imports (an `Edition` entry, as **Remove edition** below puts) offers nothing: its
 values aren't shown beside the fields and taking its book leaves it out. A book lists those editions behind
@@ -134,7 +161,7 @@ values aren't shown beside the fields and taking its book leaves it out. A book 
 
 ### Your shelves there
 
-Under _Other catalogs_, each catalog with shelves of yours (Hardcover with your token, AudiobookDB with your API key)
+Under **From the catalogs**, at the end of the list (on a book's own page, under its fields), each catalog with shelves of yours (Hardcover with your token, AudiobookDB with your API key)
 lists the books shown that it has but that aren't on your shelves there: **Put … on your Read shelf** (on Hardcover
 with your dates listened; AudiobookDB's _Listened_ shelf), and on Hardcover **Add the dates listened … to …** for a book
 already on your _Read_ shelf there without some of them. Each is unticked: tick the books to send. **Review & save**
@@ -146,9 +173,10 @@ See [Hardcover](hardcover.md) and [AudiobookDB](audiobookdb.md).
 
 ## Saving
 
-**Review & save** lists every change, book by book: the fields, and each edition added, changed or removed.
-While the list is open the fields can't be changed, so **Save** saves just what it lists; **Back** goes on
-editing. When a field can't be read, Review & save says so and opens its card and scrolls to it instead. **Save** saves the
+**Review & save** opens a sheet over the page that lists every change, book by book: the fields, and each edition
+added, changed or removed. While it is open the page can't be changed, so **Save** saves just what it lists; **Back**
+(or Esc) goes on editing. When a field can't be read, Review & save says so and shows its book, its edition's card
+opened, and goes to the field instead. **Save** saves the
 books, adds the new books ticked, and keeps the ids picked for the series and people, then returns to the
 series' (or author's, or book's) page, which says what was saved, with any name new to the catalog; then sends to the
 other catalogs the books ticked for your shelves there. **Discard** returns to it without saving or sending anything.

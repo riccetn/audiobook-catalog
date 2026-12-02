@@ -411,6 +411,10 @@ export class FakeElement {
 	scrollIntoView() {
 		this.scrolledTo = true;
 	}
+	// where it is in the window: nothing is laid out here, so at its top left with no size (as jsdom has it)
+	getBoundingClientRect() {
+		return {top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0};
+	}
 	click() {}
 	focus() {}
 	// a field's text selected
@@ -859,11 +863,11 @@ export const typeBookId = (els: Record<string, FakeElement>, group: string, valu
 	els[`b${i}_ext_${group}`].value = value;
 	return els[`b${i}_ext`].listeners.change[0]();
 };
-// Review & save on the Edit series page, then Save when the review opens (it doesn't when something is refused).
+// Review & save on the Edit series page, then Save when the review's sheet opens (it doesn't when something is refused).
 export const saveEdit = async ({els}: {els: Record<string, FakeElement>}) => {
 	await els.reviewBtn.listeners.click[0]();
 	await idle();
-	if (!els.reviewPanel.classList.contains('open')) return false;
+	if (!els.reviewPanel.open) return false;
 	await els.reviewSaveBtn.listeners.click[0]();
 	await idle();
 	return true;
@@ -899,7 +903,7 @@ export async function removeBook(title: string, options?: BootOptions) {
 	const page = await bootEditBook(title, options);
 	const {els} = page;
 	els.bookRemoveBtn.listeners.click[0]();
-	assert.match(els.bookFormError.textContent, /Press Remove book again to do it\.$/);
+	assert.match(els.bookRemoveNote.textContent, /Press Remove book again to do it\.$/);
 	await els.bookRemoveBtn.listeners.click[0]();
 	await idle();
 	return page;

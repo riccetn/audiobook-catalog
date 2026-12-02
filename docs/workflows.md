@@ -124,7 +124,7 @@ edition on audible.com (a book often has several there, one per narration, so an
 
 Each edition has a card with a field for each part: the title it was released under, narrators, publishers, release
 date (`2021-05`), length (`10h 42m`), ISBN (hyphens and ISBN-10s are fine), description, links, and a field for each
-id it has (an ASIN per site, Goodreads, Hardcover, ...). **Another id** adds one: paste the address of the edition's
+id it has (an ASIN per site, Goodreads, Hardcover, ...). **+ Add an id** shows **Another id**, which adds one: paste the address of the edition's
 page on any catalog (`https://www.audible.co.uk/pd/The-Salt-Road-Audiobook/B0…`, `https://www.amazon.com/dp/B0…`,
 `https://www.goodreads.com/book/show/4242-the-salt-road`, `https://hardcover.app/books/the-salt-road/editions/501`,
 `https://audiobookdb.org/releases/Kx7UDyK3gMqj`), or its bare id with its catalog picked above it. An id field takes
@@ -190,9 +190,9 @@ series. Their names on the books link there. See [Authors](authors.md) and
 [Narrators and publishers](narrators-publishers.md).
 
 **Edit a series and its books**: press **Edit** at the top of a series' page (open it from the _Library_). The
-_Edit series_ page shows the series and every book in it, each book with its fields (title, authors, number,
-genres, dates listened and its ids) and its editions, all of them editable in place, and what the other catalogs
-you set up have for them, to pick. **Edit their books** on an author's page does the same for their books, and a
+_Edit_ page lists the series and every book in it down its left side; pick one to edit its fields (a book's title,
+authors, number, genres, dates listened and its ids) and its editions beside the list, and see what the other catalogs
+you set up have for it, to pick. **Edit their books** on an author's page does the same for their books, and a
 book's **Edit** for that book. See [Editing books and series](editing-series.md) for the page, and for merging,
 splitting and removing editions there.
 Nothing is saved until you press **Review & save**, which lists every change, and then **Save**.
@@ -242,7 +242,7 @@ waiting for more of that is complete. It is yours alone: imports, comparisons an
 The status line says what an action did for a few seconds; an error (one starting _Not saved_, say) stays
 until the next message or until you press **Dismiss** beside it. Screen readers read it out.
 
-**Remove a book for good**: press **Edit** at the end of the book's page, then **Remove book** at the top of its
+**Remove a book for good**: press **Edit** on the book's page, then **Remove book** at the end of its
 _Edit_ page; the first press says what it does, the second takes it out of the catalog (with any changes not saved
 yet), opens its series' page (or the Library's books) and adds it to
 the import exclusion list, as the ASINs, Goodreads ids (`Goodreads 4242`) and Hardcover

@@ -946,7 +946,7 @@ test("Remove book on a book's Edit page asks once more, then removes it and open
 	assert.ok(!els.bookRemoveBtn.hidden);
 	els.bookRemoveBtn.listeners.click[0]();
 	assert.equal(
-		els.bookFormError.textContent,
+		els.bookRemoveNote.textContent,
 		'This takes Gone out of the catalog, and imports will skip it. Press Remove book again to do it.',
 	);
 	assert.deepEqual(
@@ -969,7 +969,7 @@ test("Remove book on a book's Edit page asks once more, then removes it and open
 	const keep = await bootEditBook('Keep', {storage});
 	typeIn(keep.els, 'b0_g', 'Cozy');
 	keep.els.bookRemoveBtn.listeners.click[0]();
-	assert.match(keep.els.bookFormError.textContent, /imports will skip it \(your changes here are dropped\)\./);
+	assert.match(keep.els.bookRemoveNote.textContent, /imports will skip it \(your changes here are dropped\)\./);
 });
 test("Listened today on a book's details adds today to its dates listened, and Undo takes it off", async () => {
 	const {els, get, storage} = await bootBook('The Salt Road');
@@ -1285,20 +1285,22 @@ test('removing a book excludes it from imports, and Export / Import carry the ex
 	assert.deepEqual(other.get('CATALOG.exclusions.entries'), ['BOLD', 'OTHER', 'BGONE2', 'Gone | Ann Vale']);
 	assert.match(other.els.ioStatus.textContent, /2 more excluded from imports/);
 });
-test("a book's Edit page links back to the book, and Discard returns to it", async () => {
+test("a book's Edit page links to the book, and Discard returns to it", async () => {
 	const edit = await bootEditBook('The Drowned Chart');
 	const {els, ctx, get} = edit;
 	const id = get('EDITING.id');
 	assert.equal(ctx.location.hash, `#book=${id}`, 'an address by its title is turned into its id');
-	assert.equal(els.subtitle.textContent, 'The Drowned Chart');
-	assert.equal(els.backLink.getAttribute('href'), `book.html#book=${id}`);
+	assert.equal(els.subtitle.textContent, 'Editing The Drowned Chart');
+	assert.equal(els['book-0'].querySelector('a.whOpen')!.getAttribute('href'), `book.html#book=${id}`);
 	assert.equal(get('DRAFTS.length'), 1);
 	assert.ok(!els.catalogPanel.hidden, 'the other catalogs are asked about it');
+	assert.equal(els.bookRemove.hidden, false, 'Remove book, at the end');
 	els.discardBtn.listeners.click[0]();
 	assert.equal(ctx.location.assigned, `book.html#book=${id}`);
 	const none = await bootEditBook('No Such Book');
 	assert.equal(none.els.subtitle.textContent, 'There is no such book in the catalog.');
 	assert.equal(none.els.bookPanel.hidden, true);
+	assert.equal(none.els.workbench.hidden, true, 'nothing to edit below the bar');
 });
 test("an Edit page for a book or author the catalog doesn't have has nothing to review", async () => {
 	for (const hash of ['#book=No+Such+Book', '#author=No+Such+Author']) {
@@ -1307,7 +1309,7 @@ test("an Edit page for a book or author the catalog doesn't have has nothing to 
 		assert.equal(get('EDITING.kind'), 'missing', hash);
 		await els.reviewBtn.listeners.click[0]();
 		await idle();
-		assert.equal(els.reviewPanel.classList.contains('open'), false, 'Review opens nothing');
+		assert.ok(!els.reviewPanel.open, 'Review opens nothing');
 		assert.notEqual(els.seriesFormError.scrolledTo, true, 'nor points at the series panel');
 		els.discardBtn.listeners.click[0]();
 		assert.ok(!ctx.location.assigned, 'Discard has nowhere to go back to');
@@ -1516,7 +1518,8 @@ test('a series is edited on its Edit series page, and removed from its books', a
 		/<option value="">not set<\/option><option value="reading">Listening now<\/option>/,
 	);
 	assert.equal(edit.els.sf_note.value, info[name].note);
-	assert.equal(edit.els.subtitle.textContent, name);
+	assert.equal(edit.els.subtitle.textContent, `Editing ${name}`);
+	assert.equal(edit.els.seriesPanelTitle.textContent, name);
 	assert.equal(edit.els.sf_url, undefined, 'a series keeps no site: its author or publisher does');
 	const count = demoBooks.filter(b => b.s === name).length;
 	assert.equal(edit.get('DRAFTS.length'), count);
@@ -1528,7 +1531,7 @@ test('a series is edited on its Edit series page, and removed from its books', a
 	// Review & save lists what changes, and saves nothing until Save
 	await edit.els.reviewBtn.listeners.click[0]();
 	await idle();
-	assert.ok(edit.els.reviewPanel.classList.contains('open'));
+	assert.ok(edit.els.reviewPanel.open);
 	assert.match(edit.els.reviewList.textContent, /Books released: 7/);
 	assert.match(edit.els.reviewList.textContent, /Note: book 8 is announced/);
 	assert.match(edit.els.reviewList.textContent, /Your listening: Listening now/);
@@ -1706,7 +1709,7 @@ test('a series can be renamed on its Edit series page, on every book in it', asy
 	assert.deepEqual(get(`CATALOG.infoByName('series').get('The Renamed Saga')`), info[name]);
 	assert.equal(get(`CATALOG.infoByName('series').has(${JSON.stringify(name)})`), false);
 	assert.equal(get('EDITING.id'), seriesId, 'still the series shown, by its id');
-	assert.equal(els.subtitle.textContent, 'The Renamed Saga');
+	assert.equal(els.subtitle.textContent, 'Editing The Renamed Saga');
 	assert.match(els.ioStatus.textContent, new RegExp(`Renamed .* on ${count} book`));
 	const saved = await kept(storage);
 	assert.ok(saved.seriesInfo['The Renamed Saga']);
