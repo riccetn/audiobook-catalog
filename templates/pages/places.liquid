@@ -1,14 +1,12 @@
 {% layout 'layout' title: 'Places' nav: 'places.html' script: 'places.js' %}
-	<h1 class="pageTitle">Places</h1>
+	<div class="pageHead">
+		<h1 class="pageTitle">Places</h1>
+		<a class="addbtn" id="addPlace" href="place.html#new">+ Add a place</a>
+	</div>
 	<p class="sub" id="subtitle">Loading&hellip;</p>
 
 	<div class="controls" id="placeControls">
-		<input type="text" id="q" placeholder="Search places&hellip;">
-	</div>
-
-	<div class="count-row">
-		<span></span>
-		<div class="rowbtns"><a class="addbtn" id="addPlace" href="place.html#new">+ Add a place</a></div>
+		<div class="searchField"><span class="icon i-search" aria-hidden="true"></span><input type="text" id="q" aria-label="Search places" placeholder="Search places&hellip;"></div>
 	</div>
 
 	<div id="bgTask" class="bgTask" role="status" aria-live="polite"></div>

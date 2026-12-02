@@ -20,7 +20,18 @@ import {
 	seriesPageHref,
 	standalonePageHref,
 } from './store.js';
-import {byId, spell, spellParts, plural, buildElement, fillElement, joined, datesText, dateText} from './dom.js';
+import {
+	byId,
+	spell,
+	spellParts,
+	plural,
+	buildElement,
+	fillElement,
+	joined,
+	datesText,
+	dateText,
+	emptyCatalog,
+} from './dom.js';
 import {externalLinks, webLinks} from './id-fields.js';
 import type {Child} from './dom.js';
 
@@ -717,18 +728,5 @@ export function showEmptyCatalog() {
 	// a list's count, where the page has one (a series' page has none)
 	const count = document.getElementById('resultCount');
 	if (count) count.textContent = '';
-	fillElement(
-		byId('results'),
-		buildElement(
-			'p',
-			{class: 'empty'},
-			spellParts(
-				'No books yet. {add}, import your library from another catalog on {import}, or restore a backup there.',
-				{
-					add: buildElement('a', {href: 'edit.html#add'}, spell('Add one')),
-					import: buildElement('a', {href: 'import.html'}, spell('Import & sync')),
-				},
-			),
-		),
-	);
+	fillElement(byId('results'), emptyCatalog());
 }

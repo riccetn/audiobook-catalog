@@ -8,7 +8,7 @@
 import type {CatalogReader} from './modules/catalog-database.js';
 import type {CreditKind as Kind} from './modules/catalog-records.js';
 import {startPage, afterSaving, queryCatalog, creditPageHref, hashParts} from './store.js';
-import {byId, fieldById, spell, plural, buildElement, fillElement} from './dom.js';
+import {byId, fieldById, spell, plural, buildElement, fillElement, emptyCatalog} from './dom.js';
 import {CREDIT_KINDS, avatar} from './credit-kinds.js';
 import type {CreditKind} from './credit-kinds.js';
 
@@ -78,7 +78,9 @@ export function render() {
 						),
 					),
 				)
-			: buildElement('p', {class: 'empty'}, spell(LIST.length ? KIND.texts.noMatch : KIND.texts.noneYet)),
+			: LIST.length || TOTAL_BOOKS
+				? buildElement('p', {class: 'empty'}, spell(LIST.length ? KIND.texts.noMatch : KIND.texts.noneYet))
+				: emptyCatalog(),
 	);
 }
 

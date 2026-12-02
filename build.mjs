@@ -36,6 +36,7 @@ export const NAV = [
 			{href: 'library.html', label: 'Library', icon: 'library'},
 			{href: 'people.html', label: 'People', icon: 'people'},
 			{href: 'places.html', label: 'Places', icon: 'place'},
+			{href: 'insights.html', label: 'Insights', icon: 'insights'},
 		],
 	},
 	{

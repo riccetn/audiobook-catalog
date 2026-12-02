@@ -79,6 +79,14 @@ export function plural(n: number, word: string, many?: string): string {
 	return spell(Text.plural(n, word, many));
 }
 
+/**
+ * Minutes listened as hours: "33 hours", or "under an hour" for less than half of one (Insights, Home's This year).
+ */
+export function hoursText(minutes: number): string {
+	const hours = Math.round(minutes / 60);
+	return minutes > 0 && hours === 0 ? spell('under an hour') : plural(hours, 'hour');
+}
+
 // Attributes of the page's own elements that hold text a reader sees.
 const TEXT_ATTRIBUTES = ['title', 'placeholder', 'aria-label', 'alt'];
 
@@ -290,7 +298,7 @@ export function nodes(children: Child[]): (Node | string)[] {
 }
 
 /**
- * A new element: buildElement('a', {class: 'srow-title', href}, name). Attributes are set as given: null, undefined
+ * A new element: buildElement('a', {class: 'placeName', href}, name). Attributes are set as given: null, undefined
  * and false leave one out, true sets it empty (checked); a function under an on... name listens to that
  * event (onclick: fn). The children go in in order (see Child).
  */
@@ -314,6 +322,20 @@ export function buildElement<K extends keyof HTMLElementTagNameMap>(
  */
 export function fillElement(el: Element, ...children: Child[]) {
 	el.replaceChildren(...nodes(children));
+}
+
+/**
+ * What a page that lists the catalog shows while it is empty (the Library, People, Places, Insights, a series'):
+ * one sentence that points to Home, where Start your catalog offers the ways in.
+ */
+export function emptyCatalog(): HTMLParagraphElement {
+	return buildElement(
+		'p',
+		{class: 'empty'},
+		spellParts('Your catalog is empty. {start} on Home: bring in your library, restore a backup or add a book.', {
+			start: buildElement('a', {href: 'index.html'}, spell('Start your catalog')),
+		}),
+	);
 }
 
 /**

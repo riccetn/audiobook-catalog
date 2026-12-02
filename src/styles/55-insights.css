@@ -1,0 +1,178 @@
+/* Insights (insights.ts): the big figures, the listens and hours per year as bars (this year in the accent), and the
+   narrators, authors and genres listened to as bars with their counts. Plain boxes sized by percentages: no chart
+   library, and every value written out. */
+@layer pages {
+	.insights {
+		display: grid;
+		gap: 36px;
+		margin-top: 8px;
+	}
+	.insightsHead {
+		margin: 0 0 14px;
+		font: 700 17px / 1.2 var(--font-display);
+		font-stretch: 92%;
+		letter-spacing: -0.005em;
+	}
+	.insightsPart .lede {
+		margin-top: 18px;
+	}
+	.insightsQuiet {
+		margin: 0;
+		color: var(--ink-2);
+		font-size: var(--text-ui);
+	}
+
+	/* ---------------------------------------------------------------- the big figures */
+	.figures {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 12px;
+	}
+	.figure {
+		display: grid;
+		align-content: start;
+		gap: 4px;
+		padding: 16px 18px;
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+	}
+	.figValue {
+		margin-bottom: 4px;
+		font: 800 40px / 1 var(--font-display);
+		font-stretch: 86%;
+		letter-spacing: -0.02em;
+		font-variant-numeric: tabular-nums;
+	}
+	.figAbout {
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		line-height: 1.35;
+	}
+
+	/* ---------------------------------------------------------------- the years as bars */
+	/* The newest year is first in the list and last in the row (row-reverse), so a row longer than the page is
+	   scrolled to its newest end, inside its own box, never the page's. */
+	.yearBars {
+		display: flex;
+		flex-direction: row-reverse;
+		gap: 10px;
+		height: 190px;
+		margin: 0;
+		padding: 0;
+		overflow-x: auto;
+		list-style: none;
+	}
+	.yearBar {
+		display: grid;
+		grid-template-rows: auto minmax(0, 1fr) auto;
+		flex: 1 0 44px;
+		justify-items: center;
+		gap: 4px;
+		font-size: var(--text-meta);
+		font-variant-numeric: tabular-nums;
+	}
+	.barValue {
+		color: var(--ink);
+		font-weight: 600;
+	}
+	.barArea {
+		display: flex;
+		align-items: flex-end;
+		justify-content: center;
+		width: 100%;
+		border-bottom: 1px solid var(--line);
+	}
+	.barFill {
+		width: 100%;
+		max-width: 48px;
+		min-height: 3px;
+		border-radius: 5px 5px 0 0;
+		background: var(--ink);
+	}
+	.barFill.none {
+		min-height: 0;
+	}
+	.yearBar.now .barFill {
+		background: var(--accent);
+	}
+	.barYear {
+		color: var(--ink-2);
+	}
+	.yearBar.now .barYear,
+	.yearBar.now .barValue {
+		color: var(--accent-text);
+		font-weight: 700;
+	}
+
+	/* ---------------------------------------------------------------- who and what you listened to */
+	.tops {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+		gap: 28px 32px;
+	}
+	.barList {
+		display: grid;
+		gap: 2px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.barRow {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 38% 2.5em;
+		align-items: center;
+		gap: 12px;
+		min-height: 32px;
+		font-size: var(--text-ui);
+	}
+	.barName {
+		overflow: hidden;
+		color: var(--ink);
+		text-decoration: none;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.barName:hover {
+		text-decoration: underline;
+	}
+	.barTrack {
+		position: relative;
+		height: 6px;
+		overflow: hidden;
+		border-radius: 9px;
+		background: var(--surface-2);
+	}
+	.barTrack i {
+		position: absolute;
+		inset: 0 auto 0 0;
+		border-radius: 9px;
+		background: var(--ink);
+	}
+	.barCount {
+		color: var(--ink-2);
+		font-variant-numeric: tabular-nums;
+		text-align: right;
+	}
+
+	/* a phone: the figures stacked, each a line; names as tall as a finger */
+	@media (max-width: 720px) {
+		.figures {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.figure {
+			grid-template-columns: auto minmax(0, 1fr);
+			align-items: baseline;
+			column-gap: 14px;
+		}
+		.figValue {
+			grid-row: span 2;
+			font-size: 34px;
+		}
+		.barRow {
+			min-height: 44px;
+		}
+		.yearBars {
+			height: 170px;
+		}
+	}
+}

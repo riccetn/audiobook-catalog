@@ -686,6 +686,42 @@
 	#crumbLabel {
 		color: var(--ink);
 	}
+	/* a breadcrumb: the list a page is under, then what it is within, each a link, then the page itself */
+	.crumbs ol {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		margin: -4px 0 14px;
+		padding: 0;
+		color: var(--ink-2);
+		font-size: var(--text-ui);
+		list-style: none;
+	}
+	.crumbs li {
+		display: inline-flex;
+		align-items: center;
+		min-width: 0;
+	}
+	.crumbs li + li::before {
+		content: '›';
+		margin: 0 8px;
+		color: var(--ink-2);
+	}
+	.crumbs a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 32px;
+		color: var(--ink-2);
+		font-weight: 600;
+		text-decoration: none;
+	}
+	.crumbs a:hover {
+		color: var(--ink);
+		text-decoration: underline;
+	}
+	.crumbs [aria-current] {
+		color: var(--ink);
+	}
 	/* Show more, under a long list */
 	p.more {
 		display: flex;

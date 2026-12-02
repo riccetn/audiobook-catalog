@@ -1176,6 +1176,119 @@ test("People reads no book, and an author's page only their books", async () => 
 	assert.equal(bo.els.subtitle.textContent, '5 audiobooks in 1 series');
 	assert.equal(database.reads('books'), 5);
 });
+// ------------------------------------------------------------------ insights
+// Listens relative to the year it is now, so the page's This year holds whenever the tests run.
+const YEAR = new Date().getFullYear();
+const LISTENED = JSON.stringify([
+	{
+		t: 'Tide One',
+		a: ['Ann Vale'],
+		s: 'Tides',
+		sn: '1',
+		g: ['Fantasy'],
+		r: [`${YEAR - 2}-06-02`, `${YEAR}-01-09`],
+		e: [{len: 600, n: ['Cy Hale']}],
+	},
+	{
+		t: 'Tide Two',
+		a: ['Ann Vale'],
+		s: 'Tides',
+		sn: '2',
+		g: ['Fantasy', 'Cozy'],
+		r: [String(YEAR - 2)],
+		e: [{n: ['Cy Hale']}],
+	},
+	// listened to, the date unknown
+	{t: 'Salt Song', a: ['Bo Reyes'], g: ['Mystery'], e: [{len: 300, n: ['Dee Holt']}]},
+	// listened to for the first time now: not yet
+	{t: 'Gull Hymn', a: ['Bo Reyes'], g: ['Mystery'], cr: {at: 60}, e: [{n: ['Dee Holt']}]},
+]);
+test('Insights sums up your listening: listens and hours by year, and who and what you listened to, reading only the books with a date', async () => {
+	const {els, get, database, readable} = await movedIn({'books.json': LISTENED}, {page: 'insights.html'});
+	await idle();
+	assert.equal(els.subtitle.textContent, '3 listens with a date, in 2 books');
+	const figure = (id: string) => els.results.querySelector(`#${id}`)!.children.map((el: any) => el.textContent);
+	assert.deepEqual(figure('figListens'), ['3', `listens with a date, ${YEAR - 2} to ${YEAR}`]);
+	assert.deepEqual(figure('figHours'), [
+		'20 h',
+		'listened, where the length is known',
+		'1 listen of unknown length left out',
+	]);
+	assert.deepEqual(figure('figYear'), ['1', `listen in ${YEAR}`, '10 hours listened']);
+	// a bar a year, newest first (the row's right end), each said in words; this year marked
+	const bars = (id: string) =>
+		els.results
+			.querySelector(`#${id}`)!
+			.children.map((li: any) => [
+				li.className,
+				li.querySelector('.visuallyHidden').textContent,
+				li.querySelector('.barFill').getAttribute('style'),
+			]);
+	assert.deepEqual(bars('listensYears'), [
+		['yearBar now', `${YEAR}: 1 listen`, 'height: 50%'],
+		['yearBar', `${YEAR - 1}: 0 listens`, 'height: 0%'],
+		['yearBar', `${YEAR - 2}: 2 listens`, 'height: 100%'],
+	]);
+	assert.deepEqual(
+		bars('hoursYears').map(([, said]) => said),
+		[`${YEAR}: 10 hours`, `${YEAR - 1}: 0 hours`, `${YEAR - 2}: 10 hours`],
+	);
+	// the narrators, authors and genres of the books listened to, each once, linking to their pages
+	const html = readable(els.results.innerHTML);
+	const top = (key: string) =>
+		els.results
+			.querySelector(`#top-${key}`)!
+			.querySelectorAll('li')
+			.map((li: any) => [li.querySelector('a').textContent, li.querySelector('.barCount').textContent]);
+	assert.deepEqual(top('narrators'), [
+		['Cy Hale', '2'],
+		['Dee Holt', '1'],
+	]);
+	assert.deepEqual(top('authors'), [
+		['Ann Vale', '2'],
+		['Bo Reyes', '1'],
+	]);
+	assert.deepEqual(top('genres'), [
+		['Fantasy', '2'],
+		['Cozy', '1'],
+		['Mystery', '1'],
+	]);
+	assert.match(html, /<a class="barName" href="narrator\.html#n=Cy\+Hale">Cy Hale<\/a>/);
+	assert.match(html, /<a class="barName" href="author\.html#a=Bo\+Reyes">Bo Reyes<\/a>/);
+	assert.match(html, /<a class="barName" href="library\.html#view=books&amp;genre=Cozy">Cozy<\/a>/);
+	assert.match(
+		els.results.textContent,
+		/By the 3 books you listened to, each once: a box set counts as its titles\./,
+	);
+	// it holds no book: it read the two with a date and their editions, and the indexes' keys for the rest
+	assert.equal(get('CATALOG.books.length'), 0);
+	assert.equal(database.reads('books'), 2);
+	assert.equal(database.reads('editions'), 2);
+	assert.equal(database.reads('contributors'), 0);
+	assert.equal(database.reads('credits'), 0);
+});
+test('Insights says what to do with an empty catalog, or one without a date listened', async () => {
+	const empty = await boot({page: 'insights.html', files: null});
+	await idle();
+	assert.equal(empty.els.subtitle.textContent, 'Your catalog is empty');
+	assert.match(
+		empty.els.results.innerHTML,
+		/^<p class="empty">Your catalog is empty\. <a href="index\.html">Start your catalog<\/a> on Home/,
+	);
+	const undated = JSON.stringify([
+		{t: 'Salt Song', a: ['Bo Reyes'], g: ['Mystery'], e: [{len: 300, n: ['Dee Holt']}]},
+	]);
+	const {els} = await boot({page: 'insights.html', files: {'books.json': undated}});
+	await idle();
+	assert.equal(els.subtitle.textContent, 'No dates listened yet');
+	assert.match(
+		els.results.textContent,
+		/^None of your books has a date listened yet\. Press \+ Listened today on a book's page when you finish one, or bring your dates in from another catalog on Import & sync\./,
+	);
+	assert.equal(els.results.querySelector('#listensYears'), null);
+	// who and what you listened to still shows: a book without a date was listened to all the same
+	assert.match(els.results.textContent, /NarratorsDee Holt1Authors/);
+});
 test("Tidy up's Gaps show how much of the catalog has each value, and list the ones without it, linked to where it is filled in", async () => {
 	const books = [
 		{
@@ -1886,34 +1999,48 @@ const SETTING_FILES = {
 		Emberlands: {by: ['Ann Vale'], owner: 'Gullwing Games'},
 	}),
 };
-test('the places page lists every place as a tree, the places within each below it, and a search finds one by name', async () => {
+test('the places page lists every place as nested cards, the places within each inside it, and a search finds one by name', async () => {
 	const {els, readable} = await boot({page: 'places.html', files: SETTING_FILES});
 	await idle();
 	assert.equal(els.subtitle.textContent, '3 places across 3 audiobooks');
 	// adding a place is a button: its name is typed in the form
 	assert.match(els.addPlace.outerHTML, /<a class="addbtn" id="addPlace" href="place\.html#new">\+ Add a place<\/a>/);
 	assert.equal(els.newPlaceName, undefined);
+	assert.equal(els.q.getAttribute('aria-label'), 'Search places');
 	const html = readable(els.placeBody.innerHTML);
-	const row = (name: string, count: string) =>
-		`<div class="place-row"><div class="srow-head"><span class="place-name"><a class="srow-title" href="place.html#place=${name.replace(/ /g, '+')}">${name}</a></span><span class="srow-owned">${count}</span></div>`;
+	// a card: its name, how many books are set there (and in the places within it), and how many places are within
+	const card = (name: string, books: string, places = '') =>
+		`<li class="placeCard"><div class="placeCardHead"><a class="placeName" href="place.html#place=${name.replace(/ /g, '+')}">${name}</a></div><p class="placeMeta"><span class="placeBooks">${books}</span>${places && `<span class="placesWithin">${places}</span>`}</p>`;
 	assert.ok(
 		html.startsWith(
-			`<ul class="place-tree top"><li>${row('Emberlands', '1 book, 1 more within')}</div><ul class="place-tree"><li>${row('Gull Coast', '1 book within')}</div>`,
+			`<ul class="placeCards top">${card('Emberlands', '1 book, 1 more within', '2 places within')}<ul class="placeCards inner">${card('Gull Coast', '1 book within', '1 place within')}<ul class="placeCards inner">`,
 		),
 		html,
 	);
-	// a note goes below the line, so the count stays at its end
-	assert.ok(html.includes(`${row('Port Wren', '1 book')}<p class="srow-note">A port town.</p></div>`), html);
+	// a note goes below its counts
+	assert.ok(
+		html.includes(
+			`${card('Port Wren', '1 book')}<p class="placeNote">A port town.</p></li></ul></li></ul></li></ul>`,
+		),
+		html,
+	);
 	els.q.value = 'wren';
 	els.q.listeners.input[0]();
 	const found = readable(els.placeBody.innerHTML);
 	assert.match(
 		found,
-		/Port Wren<\/a> <span class="within">in Gull Coast<\/span><\/span><span class="srow-owned">1 book<\/span>/,
+		/^<ul class="placeCards top found"><li class="placeCard"><div class="placeCardHead"><a [^>]*>Port Wren<\/a> <span class="within">in Gull Coast<\/span><\/div><p class="placeMeta"><span class="placeBooks">1 book<\/span><\/p>/,
 	);
 	assert.doesNotMatch(found, /Emberlands<\/a>/);
+	// a search that finds none says what to do
+	els.q.value = 'atlantis';
+	els.q.listeners.input[0]();
+	assert.equal(
+		els.placeBody.textContent,
+		'No places match your search. Try part of a name, or clear the search to see every place.',
+	);
 });
-test('the places tree counts a book once in a place, however many of the places within it it is set in', async () => {
+test('the places cards count a book once in a place, however many of the places within it it is set in', async () => {
 	const files = {
 		...SETTING_FILES,
 		'books.json': JSON.stringify([
@@ -1931,11 +2058,22 @@ test('the places tree counts a book once in a place, however many of the places 
 	const {els, readable} = await boot({page: 'places.html', files});
 	await idle();
 	const html = readable(els.placeBody.innerHTML);
-	const count = (name: string) => html.match(new RegExp(`>${name}</a></span><span class="srow-owned">([^<]*)<`))![1];
-	assert.equal(count('Emberlands'), '1 book, 2 more within', 'The Tidewright is set there itself');
-	assert.equal(count('Gull Coast'), '1 book, 1 more within');
-	assert.equal(count('Dun Moor'), '2 books');
-	assert.equal(count('Port Wren'), '2 books');
+	const count = (name: string) =>
+		html
+			.match(
+				new RegExp(
+					`>${name}</a></div><p class="placeMeta"><span class="placeBooks">([^<]*)</span>(?:<span class="placesWithin">([^<]*)<)?`,
+				),
+			)!
+			.slice(1);
+	assert.deepEqual(
+		count('Emberlands'),
+		['1 book, 2 more within', '3 places within'],
+		'The Tidewright is set there itself',
+	);
+	assert.deepEqual(count('Gull Coast'), ['1 book, 1 more within', '1 place within']);
+	assert.deepEqual(count('Dun Moor'), ['2 books', undefined]);
+	assert.deepEqual(count('Port Wren'), ['2 books', undefined]);
 });
 test('a place part of several shows under each, but the places within it only once', async () => {
 	const files = {
@@ -1957,7 +2095,7 @@ test('a place part of several shows under each, but the places within it only on
 		/>Port Wren<\/a> <span class="within">\(the places within it are under <a href="place\.html#place=Gull\+Coast">Gull Coast<\/a>\)<\/span>/,
 	);
 });
-test("a place's page shows what it is within, who made it, the places within it as a tree, and the books set there and in them", async () => {
+test("a place's page shows what it is within, who made it, the places within it as cards, and the books set there and in them as covers", async () => {
 	const {ctx, els, storage, readable} = await boot({
 		page: 'place.html',
 		hash: '#place=Emberlands',
@@ -1970,18 +2108,25 @@ test("a place's page shows what it is within, who made it, the places within it 
 	assert.equal(els.pageTitle.textContent, 'Emberlands');
 	assert.match(html, /Created by <a href="author\.html#a=Ann\+Vale">Ann Vale<\/a>/);
 	assert.match(html, /Rights held by Gullwing Games/);
-	// the tree of the places within it, with it at the top
+	// what it is within, as a breadcrumb: a world is within none
+	assert.equal(
+		readable(els.crumbList.innerHTML),
+		'<li><a href="places.html">Places</a></li><li><span aria-current="page">Emberlands</span></li>',
+	);
+	// the places within it as cards, each with the places within it inside
 	assert.match(
 		html,
-		/<p class="series-title">Places within it<\/p><ul class="place-tree"><li><div class="place-row">.*>Emberlands<\/a>.*<ul class="place-tree"><li>.*>Gull Coast<\/a>.*<ul class="place-tree"><li>.*>Port Wren<\/a>/,
+		/<h2 class="placeHead" id="withinHead">Places within it<\/h2><ul class="placeCards top"><li class="placeCard">.*>Gull Coast<\/a>.*<ul class="placeCards inner"><li class="placeCard">.*>Port Wren<\/a>/,
+	);
+	assert.doesNotMatch(html, /<a class="placeName" href="place\.html#place=Emberlands">/, 'not itself');
+	// the books set there, and in the places within it, as covers
+	assert.match(
+		html,
+		/<h2 class="placeHead" id="booksHead">Books set here<\/h2><div class="series-group"><p class="series-title">Set here <span class="n">1 book<\/span><\/p><div class="tiles"><div class="tile" data-id="[^"]+"><a class="coverLink" href="book\.html#book=Salt\+and\+Ember"/,
 	);
 	assert.match(
 		html,
-		/Set here <span class="n">1 book<\/span><\/p><div class="cards"><div class="book" data-id="[^"]+"><a class="coverLink" href="book\.html#book=Salt\+and\+Ember"/,
-	);
-	assert.match(
-		html,
-		/<a href="#place=Port\+Wren">Port Wren<\/a> <span class="n">1 book<\/span><\/p><div class="cards"><div class="book" data-id="[^"]+"><a class="coverLink" href="book\.html#book=The\+Tidewright"/,
+		/<a href="#place=Port\+Wren">Port Wren<\/a> <span class="n">1 book<\/span><\/p><div class="tiles"><div class="tile" data-id="[^"]+"><a class="coverLink" href="book\.html#book=The\+Tidewright"/,
 	);
 	assert.match(html, /<a class="sedit" href="#new=id-\d+">\+ Add a place within it<\/a>/);
 
@@ -1992,6 +2137,16 @@ test("a place's page shows what it is within, who made it, the places within it 
 	assert.match(place, /Part of <a href="#place=Gull\+Coast">Gull Coast<\/a>/);
 	assert.match(place, /Also within <a href="#place=Emberlands">Emberlands<\/a>/);
 	assert.doesNotMatch(place, /Places within it/);
+	// the books set there alone, under no heading of their own
+	assert.match(
+		place,
+		/<h2 class="placeHead" id="booksHead">Books set here<\/h2><div class="series-group"><div class="tiles"><div class="tile" /,
+	);
+	// its breadcrumb: Places, what it is within outermost first, each a link, then itself
+	assert.equal(
+		wren.readable(wren.els.crumbList.innerHTML),
+		'<li><a href="places.html">Places</a></li><li><a href="#place=Emberlands">Emberlands</a></li><li><a href="#place=Gull+Coast">Gull Coast</a></li><li><span aria-current="page">Port Wren</span></li>',
+	);
 	assert.equal(wren.els.subtitle.textContent, '1 audiobook set here');
 });
 test("a place is edited, renamed and removed on its page, and can't be put within itself", async () => {

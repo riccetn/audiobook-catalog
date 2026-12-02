@@ -1,75 +1,6 @@
-/* The lists the pages show: places as cards (.srow), and books as cards (.book, each its cover and what tells it
+/* The lists the pages show: places as nested cards (.placeCards), and books as cards (.book, each its cover and what tells it
    apart) or as tiles of a cover grid (.tile), grouped under their series' headings. */
 @layer components {
-	/* ---------------------------------------------------------------- cards of series, people and places */
-	/* A list of cards fills the column in as many as fit side by side. */
-	#results:has(> .srow),
-	#creditBody:has(> .srow),
-	#placeBody:has(> .srow) {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
-		gap: 12px;
-	}
-	:is(#results, #creditBody, #placeBody):has(> .srow) > :not(.srow) {
-		grid-column: 1 / -1;
-	}
-	.srow {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		padding: 16px 18px;
-		border-radius: var(--radius-lg);
-		background: var(--surface);
-	}
-	.srow-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 4px 12px;
-	}
-	.srow-title {
-		color: var(--ink);
-		font-family: var(--font-display);
-		font-size: 18px;
-		font-weight: 700;
-		font-stretch: 92%;
-		letter-spacing: -0.01em;
-		line-height: 1.2;
-		text-decoration: none;
-	}
-	.srow-title:hover {
-		text-decoration: underline;
-		text-decoration-thickness: 1.5px;
-		text-underline-offset: 0.18em;
-	}
-	.srow-owned {
-		margin-left: auto;
-		color: var(--ink-2);
-		font-size: var(--text-meta);
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-	}
-	.srow-foot {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px 8px;
-		margin-top: 12px;
-	}
-	/* the numbers a series lacks, in amber like everything that wants a look */
-	.srow-foot .missing {
-		color: color-mix(in oklab, var(--amber) 62%, var(--ink));
-		font-size: var(--text-meta);
-		font-weight: 600;
-	}
-	.srow-note {
-		margin: 8px 0 0;
-		color: var(--ink-2);
-		font-size: var(--text-meta);
-		line-height: 1.45;
-	}
-
 	/* ---------------------------------------------------------------- a series' heading over its books */
 	.series-group {
 		margin-bottom: 32px;
@@ -241,41 +172,89 @@
 		color: var(--accent-text);
 	}
 
-	/* ---------------------------------------------------------------- places as a tree */
-	.place-tree {
+	/* ---------------------------------------------------------------- places as nested cards */
+	/* A place's card holds the cards of the places within it, each a step in and a shade off its ground, so a
+	   world, its countries and their cities read as one block each. */
+	.placeCards {
+		display: grid;
+		gap: 10px;
 		margin: 0;
-		padding-left: 22px;
+		padding: 0;
 		list-style: none;
-		border-left: 1px solid var(--line);
 	}
-	.place-tree.top {
-		padding-left: 0;
-		border-left: 0;
+	/* the outermost: places without others within side by side, a world with places within a whole row, its
+	   countries side by side inside it */
+	.placeCards.top {
+		grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+		align-items: start;
+		gap: 12px;
 	}
-	.place-tree li {
-		margin: 0;
+	.placeCards.top > .placeCard:has(> .placeCards) {
+		grid-column: 1 / -1;
 	}
-	.place-tree.top > li {
-		margin-bottom: 10px;
-		padding: 14px 18px;
+	.placeCards.top > .placeCard > .placeCards {
+		grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+		align-items: start;
+	}
+	.placeCard {
+		min-width: 0;
+		padding: 14px 16px;
 		border-radius: var(--radius-lg);
 		background: var(--surface);
 	}
-	.place-tree .place-tree {
-		margin: 6px 0 2px 4px;
+	.placeCards.inner {
+		margin-top: 12px;
 	}
-	.place-tree .place-tree li {
-		padding: 5px 0;
+	.placeCards.inner > .placeCard {
+		padding: 10px 14px;
+		border-radius: var(--radius-md);
+		background: var(--card);
+		box-shadow: var(--shadow-1);
 	}
-	.place-tree .place-tree .srow-title {
-		font-size: 16px;
+	.placeCards.inner .placeCards.inner > .placeCard {
+		background: var(--surface);
+		box-shadow: none;
 	}
-	.place-name {
+	.placeCardHead {
 		min-width: 0;
 	}
-	/* a place's note goes below its line, so every count stays at the end of its line */
-	.place-row .srow-note {
-		margin-top: 2px;
+	.placeName {
+		color: var(--ink);
+		font-family: var(--font-display);
+		font-size: 19px;
+		font-weight: 700;
+		font-stretch: 92%;
+		letter-spacing: -0.01em;
+		line-height: 1.2;
+		text-decoration: none;
+		overflow-wrap: anywhere;
+	}
+	.placeCards.inner .placeName {
+		font-size: 16px;
+	}
+	.placeName:hover {
+		text-decoration: underline;
+		text-decoration-thickness: 1.5px;
+		text-underline-offset: 0.18em;
+	}
+	.placeMeta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px 0;
+		margin: 3px 0 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		font-variant-numeric: tabular-nums;
+	}
+	.placeMeta > span + span::before {
+		content: '·';
+		margin: 0 7px;
+	}
+	.placeNote {
+		margin: 6px 0 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		line-height: 1.45;
 	}
 	.within {
 		color: var(--ink-2);

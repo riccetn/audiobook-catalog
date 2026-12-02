@@ -1,12 +1,16 @@
 // Home (index.html), where the app opens: the book you are listening to now, as the on-air card (its cover, where
 // you are on a bar, Save place, Finished today and Stop listening, which listening.ts shares with a book's page);
 // the next book of each series you are listening to; the books missing from the series you listen to or wait on;
-// and what you finished last, as covers. It reads the series' records and only the books it shows. Addresses of
+// and what you finished last, as covers; and a line of this year's listens, which links to Insights. An empty
+// catalog opens on Start your catalog, the three ways in. It reads the series' records and only the books it shows
+// (and, for This year, the books listened to this year and their editions). Addresses of
 // the list of every series it was before (#q=..., #missing, #reading=...) go to the Library, and those of the pages
 // it showed before that (#series=..., #book=..., #books...) to where they are now. Loading and saving live in store.ts.
 import {Series} from './modules/series.js';
 import {CatalogRecords} from './modules/catalog-records.js';
 import type {SeriesRecord} from './modules/catalog-records.js';
+import {CatalogStats} from './modules/catalog-stats.js';
+import type {YearListens} from './modules/catalog-stats.js';
 import type {CatalogReader} from './modules/catalog-database.js';
 import type {Book} from './modules/book.js';
 import {
@@ -22,9 +26,10 @@ import {
 	hashText,
 	hashOf,
 } from './store.js';
-import {byId, spell, spellParts, plural, buildElement, fillElement, dateText} from './dom.js';
+import {byId, spell, spellParts, plural, hoursText, buildElement, fillElement, dateText} from './dom.js';
 import type {Child} from './dom.js';
-import {coverImage, movingCover, drawnCover, seriesLine, byLine, bookTile, showEmptyCatalog} from './book-list.js';
+import {coverImage, movingCover, drawnCover, seriesLine, byLine, bookTile} from './book-list.js';
+import {catalogIcon} from './id-fields.js';
 import {onAirLine, listeningProgress, listeningControls, startReading} from './listening.js';
 import type {Redraw} from './listening.js';
 
@@ -34,7 +39,8 @@ export const RECENT = 10;
 /**
  * What Home shows, read from the stored catalog: how many books and series there are, the ids of the books you
  * are listening to, the next book of each series you are listening to, the series you listen to or wait on that
- * lack books (by number, or that have no total), and the books you listened to last, latest first.
+ * lack books (by number, or that have no total), the books you listened to last, latest first, and this year's
+ * listens (null when no book has a date listened).
  */
 export type HomeView = {
 	books: number;
@@ -43,8 +49,9 @@ export type HomeView = {
 	upNext: {series: SeriesRecord; book: string}[];
 	missing: {series: SeriesRecord; numbers: number[]}[];
 	recent: string[];
+	year: YearListens | null;
 };
-export let VIEW: HomeView = {books: 0, series: 0, listening: [], upNext: [], missing: [], recent: []};
+export let VIEW: HomeView = {books: 0, series: 0, listening: [], upNext: [], missing: [], recent: [], year: null};
 
 /**
  * The book of a series to listen to next: the first numbered title after the latest one you have listened to or
@@ -95,7 +102,8 @@ async function readHome(r: CatalogReader): Promise<HomeView> {
 		listening,
 		upNext,
 		missing,
-		recent: dated.reverse().slice(0, RECENT),
+		recent: [...dated].reverse().slice(0, RECENT),
+		year: dated.length ? await CatalogStats.readYear(r, String(new Date().getFullYear())) : null,
 	};
 }
 
@@ -126,19 +134,98 @@ const PAGE: Redraw = {render: () => render(), refresh: () => refreshView()};
 const booksOf = (ids: string[]): Book[] => ids.map(id => CATALOG.book(id)).filter(b => b !== undefined);
 
 export function render() {
+	const year = byId('homeYear');
 	if (!VIEW.books && !CATALOG.books.length) {
-		showEmptyCatalog();
+		byId('subtitle').textContent = spell('Your catalog is empty');
+		year.hidden = true;
+		fillElement(byId('results'), startCatalog());
 		return;
 	}
 	byId('subtitle').textContent = spell('{books} and {series}', {
 		books: plural(VIEW.books, 'audiobook'),
 		series: plural(VIEW.series, 'series', 'series'),
 	});
+	year.hidden = !VIEW.year;
+	if (VIEW.year) fillElement(year, yearLine(VIEW.year));
 	fillElement(
 		byId('results'),
 		listeningNow(),
 		buildElement('div', {class: 'homeCols'}, upNext(), missingBooks()),
 		recentlyFinished(),
+	);
+}
+
+/**
+ * This year's listens and the hours they took where the length is known, as a link to Insights.
+ */
+function yearLine(y: YearListens): HTMLElement {
+	return buildElement(
+		'a',
+		{href: 'insights.html'},
+		buildElement('span', {class: 'icon i-insights', 'aria-hidden': 'true'}),
+		!y.listens
+			? spell('This year: no listens with a date yet')
+			: y.minutes > 0
+				? spell('This year: {listens}, {hours}', {
+						listens: plural(y.listens, 'listen'),
+						hours: hoursText(y.minutes),
+					})
+				: spell('This year: {listens}', {listens: plural(y.listens, 'listen')}),
+	);
+}
+
+/**
+ * An empty catalog's Home: Start your catalog, with its three ways in, each a card: your library from another
+ * catalog (with their marks, the catalogs Import & sync has, which the page's template names), a backup or another
+ * device's catalog, or a book by hand.
+ */
+function startCatalog(): HTMLElement {
+	const marks = (byId('results').getAttribute('data-catalogs') || '').split(' ').filter(Boolean);
+	const card = (id: string, href: string, title: string, about: string, ...more: Child[]): HTMLElement =>
+		buildElement(
+			'a',
+			{class: 'startCard', id, href},
+			buildElement('span', {class: 'startTitle'}, title),
+			buildElement('span', {class: 'startAbout'}, about),
+			more,
+		);
+	return buildElement(
+		'section',
+		{class: 'startCatalog', 'aria-labelledby': 'startHead'},
+		buildElement('h2', {class: 'startHead', id: 'startHead'}, spell('Start your catalog')),
+		buildElement(
+			'p',
+			{class: 'lede'},
+			spell('It lives in this browser. Pick a way in; you can add the others later.'),
+		),
+		buildElement(
+			'div',
+			{class: 'startCards'},
+			card(
+				'startImport',
+				'import.html#catalogs',
+				spell('Bring in your library'),
+				spell('An export or your shelves from another catalog, compared with yours before anything is added'),
+				marks.length > 0 &&
+					buildElement(
+						'span',
+						{class: 'startMarks'},
+						marks.map(m => catalogIcon(m, false)),
+					),
+			),
+			card(
+				'startRestore',
+				'import.html#backupPanel',
+				spell('Restore or sync'),
+				spell('A backup file, or your catalog from another device'),
+			),
+			card(
+				'startAdd',
+				'edit.html#add',
+				spell('Add a book'),
+				spell('By hand, or filled in from its address or ISBN'),
+			),
+		),
 	);
 }
 

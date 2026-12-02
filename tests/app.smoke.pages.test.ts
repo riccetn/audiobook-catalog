@@ -850,10 +850,13 @@ test('addresses of Home from when it was the list of series, and before that a s
 	const series = await bootSeries('The Lantern Coast');
 	series.follow('#nothing');
 	assert.equal(series.ctx.location.replaced, 'library.html', 'nor when it is followed there');
-	// a series' page in a browser with no catalog yet says where books come from
+	// a series' page in a browser with no catalog yet points to Home's Start your catalog
 	const empty = await boot({page: 'series.html', hash: '#series=The+Lantern+Coast', files: null});
 	assert.equal(empty.els.subtitle.textContent, 'Your catalog is empty');
-	assert.match(empty.els.results.innerHTML, /No books yet\. <a href="edit\.html#add">Add one<\/a>/);
+	assert.match(
+		empty.els.results.innerHTML,
+		/Your catalog is empty\. <a href="index\.html">Start your catalog<\/a> on Home/,
+	);
 	assert.equal(empty.els.seriesEdit.hidden, true);
 });
 test('the pages that moved send their addresses on: the books to the Library, the lists of people to People, Duplicates and Stats to Tidy up', async () => {

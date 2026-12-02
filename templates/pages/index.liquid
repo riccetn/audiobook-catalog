@@ -4,7 +4,12 @@
 		<a class="addbtn" id="toggleAdd" href="edit.html#add">+ Add a book</a>
 	</div>
 	<p class="sub" id="subtitle">Loading&hellip;</p>
+	<p class="homeYear" id="homeYear" hidden></p>
 	<div id="bgTask" class="bgTask" role="status" aria-live="polite"></div>
 	<p id="ioStatus" class="ioStatus" role="status"></p>
 
-	<div id="results" class="home"></div>
+	{%- comment -%}
+		data-catalogs: the catalogs Import & sync has (CatalogConnectors.panels()), whose marks an empty catalog's
+		Start your catalog shows on Bring in your library.
+	{%- endcomment %}
+	<div id="results" class="home" data-catalogs="{{ panels | map: 'catalog' | join: ' ' }}"></div>

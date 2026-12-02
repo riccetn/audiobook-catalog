@@ -161,6 +161,45 @@
 		display: none;
 	}
 
+	/* ---------------------------------------------------------------- a place's page */
+	.placeFacts {
+		max-width: 72ch;
+	}
+	.placeFacts:empty {
+		display: none;
+	}
+	.place-fact {
+		margin: 0 0 4px;
+		color: var(--ink-2);
+		font-size: var(--text-ui);
+	}
+	.place-fact a {
+		color: var(--ink);
+	}
+	.placeFacts .author-bio {
+		margin-top: 12px;
+	}
+	#placeBody > .page-actions {
+		margin: 16px 0 0;
+	}
+	.placePart {
+		margin-top: 36px;
+	}
+	.placeHead {
+		margin: 0 0 14px;
+		font: 700 18px / 1.2 var(--font-display);
+		font-stretch: 92%;
+		letter-spacing: -0.005em;
+	}
+	.placePart .series-group {
+		margin-bottom: 24px;
+	}
+	.placePart .series-title {
+		font-size: 16px;
+		font-weight: 700;
+		font-stretch: 92%;
+	}
+
 	/* a page that moved, for the moment before it goes on */
 	.moved {
 		padding: 40px var(--gutter);

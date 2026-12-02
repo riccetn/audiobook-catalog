@@ -26,7 +26,15 @@ export const read = (file: string): string => {
 };
 // the pages in the nav bar, and the pages they link to: a series' (series.html), a book's (book.html), an author's, a
 // narrator's and a publisher's
-export const PAGES = ['index.html', 'library.html', 'people.html', 'places.html', 'tidy.html', 'import.html'];
+export const PAGES = [
+	'index.html',
+	'library.html',
+	'people.html',
+	'places.html',
+	'insights.html',
+	'tidy.html',
+	'import.html',
+];
 export const ALL_PAGES = [
 	...PAGES,
 	'series.html',

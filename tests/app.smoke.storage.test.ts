@@ -23,6 +23,7 @@ import {
 	bootEditBook,
 	bootSeries,
 	databaseOf,
+	read,
 	demoBooks,
 	idle,
 	kept,
@@ -44,7 +45,11 @@ test('with no catalog in this browser it starts empty, not with the demo, and sa
 	assert.deepEqual(get('CATALOG.books'), []);
 	assert.deepEqual(get('CATALOG.toJSON().seriesInfo'), {});
 	assert.equal(els.subtitle.textContent, 'Your catalog is empty');
-	assert.match(els.results.innerHTML, /No books yet\. .*<a href="import\.html">Import &amp; sync<\/a>/);
+	assert.equal(
+		els.results.textContent,
+		'Your catalog is empty. Start your catalog on Home: bring in your library, restore a backup or add a book.',
+	);
+	assert.match(els.results.innerHTML, /<a href="index\.html">Start your catalog<\/a>/);
 	assert.equal(await kept(storage), null, 'nothing is stored before the first edit');
 	run("CATALOG.books.push(new Book({ title: 'First', authors: ['Me'] }))");
 	await run('persist()');
@@ -1221,7 +1226,7 @@ test("Home's listening card saves your place, stops and finishes as a book's pag
 		/<p class="homeQuiet">Set a series to Listening on its page, and its next book shows here\.<\/p>/,
 	);
 });
-test('Home says so quietly when nothing is listened to, missing or finished yet, and an empty catalog says where books come from', async () => {
+test('Home says so quietly when nothing is listened to, missing or finished yet, and an empty catalog opens on Start your catalog', async () => {
 	const mine = JSON.stringify([{t: 'Lone', a: ['Ann Vale']}]);
 	const {els} = await boot({page: 'index.html', files: {'books.json': mine}});
 	assert.equal(els.subtitle.textContent, '1 audiobook and 0 series');
@@ -1230,9 +1235,52 @@ test('Home says so quietly when nothing is listened to, missing or finished yet,
 	assert.match(els.results.innerHTML, /No books missing from the series you listen to or wait on\./);
 	assert.match(els.results.innerHTML, /No dates listened yet: \+ Listened today on a book's page adds one\./);
 	assert.doesNotMatch(els.results.innerHTML, /homeAll/, 'nothing to see all of');
+	assert.equal(els.homeYear.hidden, true, 'no This year line without a date listened');
 	const empty = await boot({page: 'index.html', files: null});
 	assert.equal(empty.els.subtitle.textContent, 'Your catalog is empty');
-	assert.match(empty.els.results.innerHTML, /^<p class="empty">No books yet\. <a href="edit\.html#add">Add one<\/a>/);
+	// three ways in, each a card that opens where it is done
+	const start = empty.els.results.querySelector('section.startCatalog')!;
+	assert.equal(start.querySelector('h2')!.textContent, 'Start your catalog');
+	assert.deepEqual(
+		start
+			.querySelectorAll('a.startCard')
+			.map(a => [a.id, a.getAttribute('href'), a.querySelector('.startTitle')!.textContent]),
+		[
+			['startImport', 'import.html#catalogs', 'Bring in your library'],
+			['startRestore', 'import.html#backupPanel', 'Restore or sync'],
+			['startAdd', 'edit.html#add', 'Add a book'],
+		],
+	);
+	// with the marks of the catalogs Import & sync has, and Import & sync's catalogs where the card goes
+	assert.deepEqual(
+		empty.els.startImport.querySelectorAll('.catIcon').map(m => m.getAttribute('data-mark')),
+		['Au', 'Gr', 'Hc', 'AD'],
+	);
+	assert.match(read('import.html'), /<h2 class="pageSection" id="catalogs">Catalogs<\/h2>/);
+	assert.match(read('import.html'), /id="backupPanel"/);
+	assert.equal(empty.els.homeYear.hidden, true);
+});
+test("Home's This year line counts this year's listens and their hours, and links to Insights", async () => {
+	const year = new Date().getFullYear();
+	const books = JSON.stringify([
+		{t: 'Tide One', a: ['Ann Vale'], r: [`${year}-02-01`, `${year - 1}-05`], e: [{len: 600}]},
+		{t: 'Tide Two', a: ['Ann Vale'], r: [String(year)], e: [{len: 90}, {len: 90}]},
+		{t: 'Tide Three', a: ['Ann Vale'], r: [`${year}-03-04`]},
+		{t: 'Tide Four', a: ['Ann Vale'], r: [`${year - 2}-03-04`], e: [{len: 300}]},
+	]);
+	const {els} = await boot({page: 'index.html', files: {'books.json': books}});
+	await idle();
+	assert.equal(els.homeYear.hidden, false);
+	// Tide Three's length is unknown, so its listen adds no hours
+	assert.equal(els.homeYear.textContent, 'This year: 3 listens, 12 hours');
+	assert.match(
+		els.homeYear.innerHTML,
+		/^<a href="insights\.html"><span class="icon i-insights" aria-hidden="true"><\/span>/,
+	);
+	const last = JSON.stringify([{t: 'Tide Four', a: ['Ann Vale'], r: [`${year - 2}-03-04`]}]);
+	const before = await boot({page: 'index.html', files: {'books.json': last}});
+	await idle();
+	assert.equal(before.els.homeYear.textContent, 'This year: no listens with a date yet');
 });
 test('removing a book excludes it from imports, and Export / Import carry the exclusions', async () => {
 	const mine = JSON.stringify([

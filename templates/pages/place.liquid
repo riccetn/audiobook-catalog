@@ -1,8 +1,8 @@
 {% layout 'layout' title: 'Place' nav: 'places.html' script: 'place.js' %}
-	<div class="crumb show" id="crumb">
-		<a href="places.html">&larr; All places</a>
-	</div>
-	<h1 class="author-name" id="pageTitle">Place</h1>
+	<nav class="crumbs" id="crumb" aria-label="Where it is">
+		<ol id="crumbList"><li><a href="places.html">Places</a></li></ol>
+	</nav>
+	<h1 class="pageTitle author-name" id="pageTitle">Place</h1>
 	<p class="sub" id="subtitle">Loading&hellip;</p>
 
 	<div id="bgTask" class="bgTask" role="status" aria-live="polite"></div>

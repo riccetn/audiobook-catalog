@@ -1,12 +1,81 @@
 /* Home (index.html, home.js): the book you are listening to as the on-air card on its cover's colors (--tint), then
    the next books of your series and the books missing from them side by side, then what you finished last as a
-   shelf of covers. */
+   shelf of covers; this year's listens on a line under the heading. An empty catalog's Start your catalog: three
+   ways in, as cards. */
 @layer pages {
 	.home {
 		display: grid;
 		gap: 34px;
 	}
 	.home > .empty {
+		margin: 0;
+	}
+	/* this year's listens, a quiet link to Insights under the page's subtitle */
+	.homeYear {
+		margin: -20px 0 14px;
+		font-size: var(--text-ui);
+	}
+	.homeYear a {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 32px;
+		color: var(--ink-2);
+		text-decoration: none;
+	}
+	.homeYear a:hover {
+		color: var(--ink);
+		text-decoration: underline;
+	}
+
+	/* ---------------------------------------------------------------- an empty catalog: Start your catalog */
+	.startHead {
+		margin: 0 0 4px;
+		font: 800 28px / 1.1 var(--font-display);
+		font-stretch: 86%;
+		letter-spacing: -0.02em;
+	}
+	.startCards {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 12px;
+		margin-top: 18px;
+	}
+	.startCard {
+		display: grid;
+		align-content: start;
+		gap: 6px;
+		min-height: 44px;
+		padding: 18px;
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+		color: var(--ink);
+		text-decoration: none;
+		transition: background-color 0.15s;
+	}
+	.startCard:hover {
+		background: var(--surface-2);
+	}
+	.startTitle {
+		font: 700 18px / 1.2 var(--font-display);
+		font-stretch: 92%;
+	}
+	.startCard:hover .startTitle {
+		text-decoration: underline;
+		text-underline-offset: 0.18em;
+	}
+	.startAbout {
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		line-height: 1.4;
+	}
+	.startMarks {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin-top: 6px;
+	}
+	.startMarks .catIcon {
 		margin: 0;
 	}
 
@@ -225,6 +294,9 @@
 			flex: 1;
 		}
 		.nowCard.idle {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.startCards {
 			grid-template-columns: minmax(0, 1fr);
 		}
 		.shelf {

@@ -54,7 +54,7 @@ import {AudibleSource} from '#app/modules/audible-source.js';
 import {AudibleClient} from '#app/modules/audible-client.js';
 import {AudibleSync} from '#app/modules/audible-sync.js';
 import {AudiobookdbSource} from '#app/modules/audiobookdb-source.js';
-import {CatalogDatabase, CatalogConflict} from '#app/modules/catalog-database.js';
+import {CatalogDatabase, CatalogConflict, MemoryReader} from '#app/modules/catalog-database.js';
 import type {NameIds} from '#app/modules/catalog.js';
 import type {ShelfComparison} from '#app/modules/shelf-sync.js';
 import type {DifferenceOptions} from '#app/modules/comparison.js';
@@ -7122,6 +7122,121 @@ test('stats: each value counts the books, editions, series and people without it
 	assert.equal(counts.wikidata.places, 1);
 	assert.equal(counts.hardcover.series, 1);
 	assert.equal(counts.wikidata.books, 0);
+});
+
+test("a book's length is its editions' one length, which its progress and its listens' hours go by", () => {
+	assert.equal(Book.oneLength([642, undefined, 642]), 642, 'editions without one, or with the same, agree');
+	assert.equal(Book.oneLength([642, 701]), null, 'two narrations of other lengths give no one length');
+	assert.equal(Book.oneLength([undefined, 0]), null);
+	const b = Book.fromJSON({t: 'Tide One', a: ['Ann Vale'], cr: {at: 3600}, e: [{len: 120}, {n: ['Cy Hale']}]});
+	assert.equal(b.oneLength(), 120);
+	assert.equal(b.progress(), 0.5);
+});
+
+test('listens: each date counts, a partial one in its year, with the hours where the length is known', () => {
+	const sums = CatalogStats.listens(
+		[
+			{read: ['2023-06-02', '2025-11-20'], minutes: 642},
+			{read: ['2023-07'], minutes: null},
+			{read: ['2022', 'someday'], minutes: 90},
+			{read: [], minutes: 600},
+		],
+		'2026',
+	);
+	assert.deepEqual(
+		sums.all,
+		{year: '', listens: 4, minutes: 642 * 2 + 90, unknown: 1},
+		'a date that is none is left out',
+	);
+	// every year from the first to this one, a year without a listen as none
+	assert.deepEqual(
+		sums.years.map(y => [y.year, y.listens, y.minutes, y.unknown]),
+		[
+			['2022', 1, 90, 0],
+			['2023', 2, 642, 1],
+			['2024', 0, 0, 0],
+			['2025', 1, 642, 0],
+			['2026', 0, 0, 0],
+		],
+	);
+	assert.deepEqual(sums.thisYear, {year: '2026', listens: 0, minutes: 0, unknown: 0});
+	assert.deepEqual(CatalogStats.listens([], '2026'), {
+		all: {year: '', listens: 0, minutes: 0, unknown: 0},
+		years: [],
+		thisYear: {year: '2026', listens: 0, minutes: 0, unknown: 0},
+	});
+	// a tally counts each book once per name, without the books left out, most first, then by name
+	assert.deepEqual(
+		CatalogStats.tally(
+			[
+				['Fantasy', 'b1'],
+				['Cozy', 'b2'],
+				['Fantasy', 'b1'],
+				['Fantasy', 'b3'],
+				['Adventure', 'b3'],
+				['Adventure', 'b4'],
+			],
+			new Set(['b4']),
+		),
+		[
+			{name: 'Fantasy', books: 2},
+			{name: 'Adventure', books: 1},
+			{name: 'Cozy', books: 1},
+		],
+	);
+});
+
+test('listening is read from the indexes and the dated books alone: listens, hours, this year, and the books listened to by narrator, author and genre', async () => {
+	const catalog = Backup.toCatalog({
+		books: [
+			{
+				t: 'Tide One',
+				a: ['Ann Vale'],
+				s: 'Tides',
+				sn: '1',
+				g: ['Fantasy', 'Adventure'],
+				r: ['2024-03-01', '2026-01-09'],
+				e: [{len: 600, n: ['Cy Hale']}, {n: ['Dee Holt']}],
+			},
+			{t: 'Tide Two', a: ['Ann Vale'], s: 'Tides', sn: '2', g: ['Fantasy'], r: ['2024'], e: [{n: ['Cy Hale']}]},
+			// no date: listened to, when is unknown
+			{t: 'Tide Three', a: ['Ann Vale'], s: 'Tides', sn: '3', g: ['Fantasy'], e: [{len: 500, n: ['Cy Hale']}]},
+			// listened to for the first time now, so not yet
+			{t: 'Salt Song', a: ['Bo Reyes'], g: ['Mystery'], cr: {at: 60}, e: [{len: 300, n: ['Dee Holt']}]},
+			// a box set, whose titles count instead
+			{t: 'Tides 1-2', a: ['Ann Vale'], s: 'Tides', sn: '1-2', g: ['Fantasy'], e: [{n: ['Cy Hale']}]},
+		],
+	});
+	const reader = new MemoryReader(CatalogRecords.fromCatalog(catalog));
+	const sums = await CatalogStats.readListening(reader as any, '2026');
+	assert.deepEqual(sums.all, {year: '', listens: 3, minutes: 1200, unknown: 1});
+	assert.deepEqual(
+		sums.years.map(y => [y.year, y.listens]),
+		[
+			['2024', 2],
+			['2025', 0],
+			['2026', 1],
+		],
+	);
+	assert.deepEqual(sums.thisYear, {year: '2026', listens: 1, minutes: 600, unknown: 0});
+	assert.deepEqual([sums.books, sums.listened, sums.dated], [5, 3, 2]);
+	const names = (tallies: any[]) => tallies.map(t => [t.name, t.books]);
+	assert.deepEqual(names(sums.narrators), [
+		['Cy Hale', 3],
+		['Dee Holt', 1],
+	]);
+	assert.equal(sums.narrators[0].id, catalog.idFor('narrators', 'Cy Hale'), "a person's id, for their page");
+	assert.deepEqual(names(sums.authors), [['Ann Vale', 3]]);
+	assert.deepEqual(names(sums.genres), [
+		['Fantasy', 3],
+		['Adventure', 1],
+	]);
+	assert.deepEqual(await CatalogStats.readYear(reader as any, '2024'), {
+		year: '2024',
+		listens: 2,
+		minutes: 600,
+		unknown: 1,
+	});
 });
 
 test('DeviceSetup writes settings into a link and reads back only what each setting holds', () => {
