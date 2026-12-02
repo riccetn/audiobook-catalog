@@ -1,35 +1,45 @@
-// Browser smoke tests: installing the app, the other catalogs (Hardcover, AudiobookDB, Audible), your server
-// and syncing devices. The pages run in Node against a fake DOM (boot() in smoke.ts).
+// Browser smoke tests: installing the app, the other catalogs (Hardcover, AudiobookDB, Audible, Open Library: their
+// ids on a book's page, Fill in, imports and comparisons), your server and syncing devices. The pages run in Node against a fake DOM (boot() in smoke.ts).
 // Run with:  make test
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fakeHardcover, hardcoverState} from './fake-hardcover.ts';
-import {audiobookdbState, fakeAudiobookdb, fakeProxyCatalogs} from './fake-catalogs.ts';
+import {audiobookdbState, fakeAudiobookdb, fakeCatalogs, fakeProxyCatalogs} from './fake-catalogs.ts';
 import {handle as handleServer} from '../server/worker.ts';
 import type {Env} from '../server/worker.ts';
 import {sqliteD1} from '../server/sqlite-d1.ts';
 import {DatabaseSync} from 'node:sqlite';
-import {Book} from '#app/modules/book.js';
-import {Duplicates} from '#app/modules/duplicates.js';
 import {DeviceSetup} from '#app/modules/device-setup.js';
 import {
+	addEditionOn,
 	ALL_PAGES,
-	DEMO,
-	PAGES,
 	bookIdAt,
 	boot,
 	bootAdd,
+	bootBook,
+	bootEdit,
+	bootEditBook,
+	cards,
 	databaseOf,
+	DEMO,
+	draftEditions,
 	entryOf,
 	idle,
 	kept,
 	modulesOf,
+	MOVED_PAGES,
+	PAGES,
 	read,
 	root,
+	SALT_ROAD,
 	saveEdit,
+	settle,
+	sheet,
 	site,
+	typeBookId,
+	typeIn,
 } from './smoke.ts';
 
 test("the app can be installed: the manifest's icons exist, and the service worker caches every page and module, and nothing else", () => {
@@ -39,104 +49,61 @@ test("the app can be installed: the manifest's icons exist, and the service work
 		manifest.icons.some((i: any) => i.sizes === '512x512') &&
 			manifest.icons.some((i: any) => i.sizes === '192x192'),
 	);
+	// one for a phone's own shape, and the app's colors the page's ground, as its theme-color meta has it in light
+	assert.ok(manifest.icons.some((i: any) => i.purpose === 'maskable'));
+	const ground = /--bg: light-dark\((#[0-9a-f]{6}),/.exec(
+		fs.readFileSync(path.join(root, 'src', 'styles', '10-tokens.css'), 'utf8'),
+	)![1];
+	assert.equal(manifest.background_color, ground);
+	assert.equal(manifest.theme_color, ground);
+	assert.match(
+		read('index.html'),
+		new RegExp(`<meta name="theme-color" content="${ground}" media="\\(prefers-color-scheme: light\\)">`),
+	);
+	assert.match(read('icons/icon.svg'), /<rect width="512" height="512" rx="116" fill="#141414"\/>/);
 	// make pages writes the list sw.js caches (sw-app.js) from what public/ holds.
 	const cached = JSON.parse(read('sw-app.js').match(/self\.APP_FILES = (\[.*\]);/)![1]);
 	for (const file of cached.filter((f: any) => f !== './')) assert.ok(fs.existsSync(path.join(site, file)), file);
-	/** What the pages use: themselves, the modules they import, and what their <head> and the manifest name. */
+	/** What the pages use: themselves, the modules they import, what their <head> and the manifest name, and what
+	 * their stylesheet names with url() (the fonts, and the icons it draws as masks). */
 	const used = new Set(['manifest.webmanifest', ...manifest.icons.map((i: any) => i.src)]);
-	for (const page of ALL_PAGES) {
+	for (const page of [...ALL_PAGES, ...MOVED_PAGES]) {
 		const html = read(page);
 		assert.ok(html.includes('<link rel="manifest" href="manifest.webmanifest">'), page);
 		used.add(page);
 		for (const [, href] of html.matchAll(/<link [^>]*href="([^":]+)"/g)) used.add(href);
 		for (const file of modulesOf(entryOf(page)[0], {lazy: true})) used.add(file);
 	}
+	const named: string[] = [];
+	for (const sheet of [...used].filter(f => f.endsWith('.css')))
+		for (const [, href] of read(sheet).matchAll(/url\(\s*['"]?([^'")]+?)['"]?\s*\)/g))
+			if (!/^(data:|[a-z]+:|#)/i.test(href)) named.push(path.posix.join(path.posix.dirname(sheet), href));
+	assert.ok(
+		named.some(f => f.startsWith('fonts/')) && named.some(f => f.startsWith('icons/ui/')),
+		'styles.css names its fonts and icons',
+	);
+	for (const file of named) used.add(file);
 	for (const file of used) assert.ok(cached.includes(file), `sw.js caches ${file}`);
 	// public/ is what gets served, so it holds the app and nothing else (no catalog files, no notes).
 	for (const file of cached.filter((f: any) => f !== './'))
 		assert.ok(used.has(file), `public/${file} is served and cached, but no page uses it`);
 });
-test('every page is written from its template, with the shared nav bar marking where it is', () => {
+test('every page is written from its template, with the shared nav marking where it is', () => {
 	// The pages in public/ are written by make pages (build.mjs), so a missing one means it wasn't run.
 	const templates = fs.readdirSync(path.join(root, 'templates', 'pages')).map(f => f.replace(/\.liquid$/, '.html'));
-	assert.deepEqual(templates.sort(), [...ALL_PAGES].sort());
+	assert.deepEqual(templates.sort(), [...ALL_PAGES, ...MOVED_PAGES].sort());
 	for (const page of ALL_PAGES) {
 		assert.ok(fs.existsSync(path.join(site, page)), `public/${page} is missing: run make pages`);
 		const html = read(page);
 		for (const link of PAGES) assert.ok(html.includes(`<a href="${link}"`), `${page} links to ${link}`);
-		assert.equal(html.match(/class="current"/g)?.length, 1, `${page} marks one link current`);
+		assert.equal(html.match(/class="current"/g)?.length, 1, `${page} marks one link of its sidebar current`);
 		// Only the page the link opens is that page; a book's or an author's page sits under its list.
 		assert.equal(
-			html.includes(`<a href="${page}" class="current" aria-current="page">`),
+			html.includes(`<a href="${page}" class="current" aria-current="page"`),
 			PAGES.includes(page),
 			page,
 		);
 	}
-});
-test('"Not duplicates" marks are kept in this browser and travel in backups', async () => {
-	const books = [
-		{t: 'The Ledger', a: ['Priya Ostrander']},
-		{t: 'The Ledger, Book 1', a: ['Priya Ostrander']},
-		{t: 'Salt Road', a: ['Marisol Quenby']},
-		{t: 'Salt Road, Book 1', a: ['Marisol Quenby']},
-	];
-	const pairKey = (x: any, y: any) => Duplicates.pairKey(Book.fromJSON(books[x]), Book.fromJSON(books[y]));
-	const ledger = pairKey(0, 1);
-	const files = {'books.json': JSON.stringify(books), 'not-duplicates.txt': '# header\n' + ledger + '\n'};
-	const {ctx, get, run, els, storage} = await boot({page: 'duplicates.html', files});
-	const at = get('CATALOG.books.map(b => b.id)');
-	// the marks kept hide that pair
-	assert.deepEqual(get('DUP_GROUPS'), [[at[2], at[3]]]);
-
-	// marking the other pair keeps it too, by the books' ids
-	ctx.keepApart(0);
-	assert.deepEqual((await kept(storage)).notDuplicates, [ledger, pairKey(2, 3)]);
-	assert.deepEqual(get('[...CATALOG.marks.values()].map(m => m.bookIds)'), [
-		[at[0], at[1]].sort(),
-		[at[2], at[3]].sort(),
-	]);
-	assert.deepEqual(get('DUP_GROUPS'), []);
-	assert.equal(els.dupCount.textContent, '');
-	// so a book retitled is still marked, and a backup has the mark by its new title
-	await run("CATALOG.books[3].title = 'Salt Road, Volume 1'; persist()");
-	assert.equal(get('CATALOG.duplicates().markedNotSame(CATALOG.books[2], CATALOG.books[3])'), true);
-	assert.deepEqual(get('CATALOG.markTexts()')[1], get('Duplicates.pairKey(CATALOG.books[2], CATALOG.books[3])'));
-	await run("CATALOG.books[3].title = 'Salt Road, Book 1'; persist()");
-
-	// Export carries every mark; Restore elsewhere brings them back
-	const imp = await boot({page: 'import.html', files: {...files, 'not-duplicates.txt': ledger}});
-	const blobs: string[] = [];
-	imp.ctx.Blob = class {
-		constructor(parts: any) {
-			blobs.push(parts.join(''));
-		}
-	};
-	imp.ctx.URL = {createObjectURL: () => 'blob:x', revokeObjectURL() {}};
-	imp.els.exportBtn.listeners.click[0]();
-	await idle();
-	const exported = JSON.parse(blobs[0]);
-	assert.deepEqual(
-		Object.values(exported.marks),
-		[{kind: 'notDuplicates', bookIds: imp.get('CATALOG.books.slice(0, 2).map(b => b.id).sort()')}],
-		'by the ids of the books',
-	);
-	// which a Restore elsewhere keeps pointing at those books
-	const copy = await boot({page: 'import.html', files: {'books.json': '[]'}});
-	await copy.els.importFile.listeners.change[0]({target: {files: [{name: 'b.json', text: blobs[0]}], value: ''}});
-	await idle();
-	assert.deepEqual(
-		copy.get('[...CATALOG.marks.values()]'),
-		Object.entries<any>(exported.marks).map(([id, m]) => ({id, ...m})),
-	);
-	assert.deepEqual(copy.get('CATALOG.markTexts()'), [ledger]);
-	const backup = {books, seriesInfo: {}, notDuplicates: [ledger, pairKey(2, 3)]};
-	const other = await boot({page: 'import.html', files: {'books.json': JSON.stringify(books)}});
-	await other.els.importFile.listeners.change[0]({
-		target: {files: [{name: 'b.json', text: JSON.stringify(backup)}], value: ''},
-	});
-	await idle();
-	const after = await boot({page: 'duplicates.html', storage: other.storage});
-	assert.deepEqual(after.get('DUP_GROUPS'), []);
 });
 test("Merge previews a backup from another device and keeps both sides' changes", async () => {
 	const mine = JSON.stringify([
@@ -159,7 +126,7 @@ test("Merge previews a backup from another device and keeps both sides' changes"
 	});
 	await idle();
 	assert.equal(els.importPreviewTitle.textContent, 'Merge a backup');
-	assert.equal(els.importPreview.place, 'after backupPanel');
+	assert.deepEqual(sheet(els), {open: true, catalog: null, step: 'review'}, 'full screen, at Review');
 	assert.ok(els.mergePrefer.classList.contains('show'));
 	assert.match(els.importPreviewBody.innerHTML, /New from the backup: 1<\/p><ul><li>New There — Ann Vale/);
 	assert.match(
@@ -182,7 +149,7 @@ test("Merge previews a backup from another device and keeps both sides' changes"
 	assert.deepEqual((await kept(storage)).notDuplicates, ['["editions","id B1"]']);
 	assert.match(els.ioStatus.textContent, /^Merged: 1 added, 2 updated, 0 removed\./);
 	assert.deepEqual((await kept(storage)).books, backup.books);
-	assert.ok(!els.importPreview.classList.contains('open'));
+	assert.equal(sheet(els).open, false);
 
 	// merging the same backup again has nothing to do
 	els.mergeFile.listeners.change[0]({
@@ -217,6 +184,12 @@ test('the page compares the catalog with Hardcover itself, with a token kept in 
 	const page = await boot({page: 'import.html', files: {'books.json': JSON.stringify(mine)}, hardcover, setTimeout});
 	const {els, get, readable, storage} = page;
 	assert.notEqual(els.hardcoverPanel.style.display, 'none');
+	// its card says what it needs, with the token's field open, as nothing can be asked without it
+	assert.equal(els.hardcoverState.textContent, 'Needs your API token');
+	assert.ok(els.hardcoverState.classList.contains('due'));
+	assert.match(els.hardcoverMark.innerHTML, /<span class="catIcon cat-hardcover" data-mark="Hc"/);
+	assert.equal(els.hardcoverKeyRow.hidden, false);
+	assert.equal(els.hardcoverKeyEdit.hidden, true);
 	assert.match(els.hardcoverKeyState.textContent, /Paste an API token .* kept in this browser only/);
 	await els.hardcoverCompareBtn.listeners.click[0]();
 	await idle();
@@ -229,6 +202,17 @@ test('the page compares the catalog with Hardcover itself, with a token kept in 
 	assert.equal(storage.get('audiobook-catalog-hardcover-token'), 'tok-123');
 	assert.equal(els.hardcoverKey.value, '', 'the token is not left in the page');
 	assert.match(els.hardcoverKeyState.textContent, /saved in this browser only/);
+	// saved, the field closes behind Change token
+	assert.equal(els.hardcoverState.textContent, 'API token saved');
+	assert.ok(els.hardcoverState.classList.contains('ok'));
+	assert.equal(els.hardcoverKeyRow.hidden, true);
+	assert.equal(els.hardcoverKeyEdit.hidden, false);
+	assert.equal(els.hardcoverKeyEdit.textContent, 'Change token');
+	els.hardcoverKeyEdit.dispatch('click');
+	assert.equal(els.hardcoverKeyRow.hidden, false);
+	assert.equal(els.hardcoverKeyEdit.getAttribute('aria-expanded'), 'true');
+	els.hardcoverKeyEdit.dispatch('click');
+	assert.equal(els.hardcoverKeyRow.hidden, true);
 
 	// the comparison: asked from the page, nothing changed anywhere
 	await els.hardcoverCompareBtn.listeners.click[0]();
@@ -237,7 +221,7 @@ test('the page compares the catalog with Hardcover itself, with a token kept in 
 	assert.ok(!hc.sent.some(s => s.query.startsWith('mutation')));
 	assert.ok(!els.bgTask.classList.contains('show'));
 	assert.equal(els.importPreviewTitle.textContent, 'Compare with Hardcover');
-	assert.equal(els.importPreview.place, 'after hardcoverPanel');
+	assert.deepEqual(sheet(els), {open: true, catalog: 'hardcover', step: 'review'});
 	const html = readable(els.importPreviewBody.innerHTML);
 	assert.match(html, /^<p>2 books on your Hardcover Read shelf \(took 0:00\)<\/p>/);
 	assert.match(
@@ -247,7 +231,7 @@ test('the page compares the catalog with Hardcover itself, with a token kept in 
 	// your books go on Hardcover only when ticked
 	assert.match(
 		html,
-		/Not on your Hardcover Read shelf \(1\)<\/h4>.*<input type="checkbox" data-pick="add:0"> Lantern Hours — R\. T\. Hale: read 2024-05-01<\/label>/,
+		/Not on your Hardcover Read shelf \(1\)<\/h4>.*<input type="checkbox" data-pick="add:0"> Lantern Hours — R\. T\. Hale: listened 2024-05-01<\/label>/,
 	);
 	assert.match(html, /<input type="checkbox" data-pick="ids" checked=""> Save the Hardcover ids found for 1 book/);
 	assert.match(
@@ -286,7 +270,11 @@ test('the page compares the catalog with Hardcover itself, with a token kept in 
 	};
 	page.fire('beforeunload', after);
 	assert.ok(!after.prevented, 'not once it is done');
-	assert.match(els.importPreviewBody.innerHTML, /put 1 book\(s\) on your Hardcover Read shelf and added 1 read\(s\)/);
+	assert.match(
+		els.importPreviewBody.innerHTML,
+		/put 1 book\(s\) on your Hardcover Read shelf and added 1 date\(s\) listened/,
+	);
+	assert.deepEqual(sheet(els), {open: true, catalog: 'hardcover', step: 'apply'}, 'what was sent, at Apply');
 	assert.match(els.ioStatus.textContent, /^Added 1 book, saved Hardcover ids found for 1 book; Hardcover updated\./);
 	assert.ok(
 		!JSON.stringify(get('CATALOG.books')).includes('tok-123') &&
@@ -324,7 +312,7 @@ test('a Hardcover comparison flags print books and ebooks, yours and on your she
 	);
 	assert.match(
 		html,
-		/Maybe not audiobooks, on your Hardcover shelves \(1\)<\/h4>.*<li>The Paper Fen — Ann Vale: read as a print book \(Hardcover edition 601\) <a href="https:\/\/hardcover\.app\/id\/edition\/601"/,
+		/Maybe not audiobooks, on your Hardcover shelves \(1\)<\/h4>.*<li>The Paper Fen — Ann Vale: on your shelf as a print book \(Hardcover edition 601\) <a href="https:\/\/hardcover\.app\/id\/edition\/601"/,
 	);
 	assert.doesNotMatch(html, /Editions to add|edition:0/, "the print edition read isn't offered as one of yours");
 	const add = els.importPreviewBody.querySelector('input[data-pick="add:0"]')!;
@@ -424,6 +412,10 @@ test('your server is kept in this browser, checked when saved, and only ever sen
 	const {els} = await boot({page: 'import.html', proxy, storage});
 	assert.match(els.serverState.textContent, /Paste your server's address and key/);
 	assert.equal(els.serverCheck.style.display, 'none');
+	// the tile on top says so, and AudiobookDB's card, asked through it, says it needs it
+	const tile = () => [els.serverTile.textContent, els.serverTile.className];
+	assert.deepEqual(tile(), ['Not saved', 'tileValue']);
+	assert.equal(els.audiobookdbState.textContent, 'Needs your server');
 
 	els.serverUrl.value = 'http://catalog-proxy.example.workers.dev';
 	els.serverKey.value = 'right-key';
@@ -435,6 +427,7 @@ test('your server is kept in this browser, checked when saved, and only ever sen
 	els.serverKey.value = 'wrong-key';
 	await els.serverSave.listeners.click[0]();
 	assert.match(els.ioStatus.textContent, /^Server saved; your server refused the key\. Dismiss$/);
+	assert.deepEqual(tile(), ['Refused the key', 'tileValue due']);
 
 	els.serverUrl.value = 'https://catalog-proxy.example.workers.dev/';
 	els.serverKey.value = ' right-key ';
@@ -449,6 +442,10 @@ test('your server is kept in this browser, checked when saved, and only ever sen
 	});
 	assert.equal(els.serverKey.value, '', 'the key is not left in the page');
 	assert.match(els.serverState.textContent, /Saved in this browser only .*catalog-proxy\.example\.workers\.dev/);
+	assert.deepEqual(tile(), ['Answering', 'tileValue ok']);
+	assert.equal(els.audiobookdbState.textContent, 'Without your API key, finds your books only');
+	assert.equal(els.audiobookdbKeyEdit.textContent, 'Add key', 'its key, not needed for that, behind Add key');
+	assert.equal(els.audiobookdbKeyRow.hidden, true);
 	assert.ok(sent.every(s => s.url === 'https://catalog-proxy.example.workers.dev/ping'));
 	assert.equal(JSON.stringify(sent.at(-1).headers), '{"X-Server-Key":"right-key"}');
 
@@ -457,6 +454,7 @@ test('your server is kept in this browser, checked when saved, and only ever sen
 	await els.serverRemove.listeners.click[0]();
 	assert.equal(storage.get('audiobook-catalog-proxy'), undefined);
 	assert.match(els.serverState.textContent, /Paste your server's address/);
+	assert.deepEqual(tile(), ['Not saved', 'tileValue']);
 
 	// a proxy the browser can't reach (or that refuses this page, which a browser can't tell apart)
 	const away = await boot({
@@ -465,8 +463,11 @@ test('your server is kept in this browser, checked when saved, and only ever sen
 			['audiobook-catalog-proxy', JSON.stringify({url: 'https://gone.example.workers.dev', key: 'k'})],
 		]),
 	});
+	// (saved, but not asked until Check: a page asks nothing as it opens)
+	assert.equal(away.els.serverTile.textContent, 'Not checked');
 	await away.els.serverCheck.listeners.click[0]();
 	assert.match(away.els.ioStatus.textContent, /could not reach your server/);
+	assert.equal(away.els.serverTile.textContent, 'Not answering');
 
 	// a server deployed before the proxy moved under /proxy/ says so
 	const before = await boot({
@@ -476,6 +477,7 @@ test('your server is kept in this browser, checked when saved, and only ever sen
 	});
 	await before.els.serverCheck.listeners.click[0]();
 	assert.equal(before.els.ioStatus.textContent, 'Your server is from before this version: deploy it again. Dismiss');
+	assert.equal(before.els.serverTile.textContent, 'Out of date');
 });
 test('another device is set up from a QR code of the settings saved here, and asks before saving them', async () => {
 	const saved = new Map<string, string>([
@@ -642,13 +644,26 @@ test('devices sync through your server: encrypted, taking in what the others cha
 	};
 	const titles = async (storage: any) => (await kept(storage)).books.map((b: any) => b.t).sort();
 
+	// without a passphrase, the Synced tile on top goes to setting it up
+	const unset = await device(DEMO, '');
+	assert.equal(unset.els.syncTile.textContent, 'Not set up');
+	assert.deepEqual([unset.els.tileSyncBtn.hidden, unset.els.tileSyncSetup.hidden], [true, false]);
+	assert.equal(unset.els.tileSyncSetup.getAttribute('href'), '#syncPanel');
+
 	const pc = await device(DEMO);
 	assert.match(pc.els.syncState.textContent, /Not synced from this browser yet/);
 	assert.match(pc.els.syncPassphraseState.textContent, /saved in this browser only/);
-	assert.equal(await sync(pc), "Synced: nothing new from your other devices; this device's catalog sent.");
+	assert.equal(pc.els.syncTile.textContent, 'Not yet');
+	assert.deepEqual([pc.els.tileSyncBtn.hidden, pc.els.tileSyncSetup.hidden], [false, true]);
+	// its Sync now syncs, as the panel's does
+	assert.equal(
+		await sync(pc, 'tileSyncBtn'),
+		"Synced: nothing new from your other devices; this device's catalog sent.",
+	);
 	assert.equal(row().revision, 1);
 	assert.ok(!row().data.includes('The Salt Road'), 'the server keeps nothing it can read');
 	assert.match(pc.els.syncState.textContent, /^Last synced /);
+	assert.deepEqual([pc.els.syncTile.textContent, pc.els.syncTile.className], ['Just now', 'tileValue ok']);
 
 	// a phone with nothing yet takes the whole catalog
 	const phone = await device(null);
@@ -656,7 +671,7 @@ test('devices sync through your server: encrypted, taking in what the others cha
 	assert.deepEqual(await titles(phone.storage), await titles(pc.storage));
 	assert.equal(row().revision, 1);
 
-	// a date read added on the phone reaches the PC
+	// a date listened added on the phone reaches the PC
 	const id = bookIdAt(phone.get, 0);
 	phone.run(`CATALOG.books.find(b => b.id === '${id}').read = ['2025-03-04']; persist()`);
 	await idle();
@@ -748,7 +763,7 @@ test('a Hardcover comparison sends nothing unticked, nothing once another tab sa
 	assert.ok(add, 'Lantern Hours is still to be put on Hardcover');
 	add.checked = true;
 	add.dispatch('change');
-	const other = await boot({page: 'duplicates.html', storage}); // a page that holds every book
+	const other = await boot({page: 'tidy.html', storage}); // a page that holds every book
 	await other.run("CATALOG.books[0].genres = ['Fantasy']; persist();");
 	await other.saved();
 	await els.importConfirm.listeners.click[0]();
@@ -807,7 +822,10 @@ test('the Edit page shows the catalogs to ask when it opens, and asks them only 
 	assert.match(els.catalogPicks.innerHTML, /id="catalog-hardcover" checked=""/);
 	assert.equal(hc.sent.length, 0, 'nothing is asked on open');
 	assert.equal(get('RUN'), null);
-	assert.equal(els.catalogNotes.textContent, '');
+	// under the bar: one line saying how many can't be asked yet (why is behind Why), and nothing read
+	assert.equal(els.catalogNotes.children.length, 1);
+	assert.equal(els.catalogWhy.querySelector('summary')!.textContent, "2 catalogs can't be asked yet Why");
+	assert.doesNotMatch(els.catalogNotes.textContent, /read\./);
 	assert.equal(els.askBtn.textContent, 'Ask the catalogs');
 	els.askBtn.listeners.click[0]();
 	await page.ctx.ASKING;
@@ -815,6 +833,43 @@ test('the Edit page shows the catalogs to ask when it opens, and asks them only 
 	assert.ok(hc.sent.length > 0);
 	assert.match(els.catalogNotes.textContent, /Hardcover: \d+ books? read\./);
 	assert.equal(els.askBtn.textContent, 'Ask again');
+});
+test("the Edit page says in one line how many catalogs can't be asked, why behind Why and on each mark, and nothing when all can be", async () => {
+	const mine = JSON.stringify([{t: 'Brine Tide', a: ['Ann Vale'], s: 'Gull Isle', sn: '2'}]);
+	// without your server: AudiobookDB and Audible can't be asked
+	const two = await bootEdit('Gull Isle', {
+		files: {'books.json': mine},
+		storage: new Map([['audiobook-catalog-hardcover-token', 'tok-123']]),
+	});
+	await two.ctx.ASKING;
+	const why = two.els.catalogWhy;
+	assert.equal(why.localName, 'details');
+	assert.equal(why.hasAttribute('open'), false, 'the reasons are closed at first');
+	assert.deepEqual(
+		why.querySelector('ul')!.children.map(li => li.textContent),
+		[
+			"AudiobookDB needs your server's catalog proxy (on Import & sync).",
+			"Audible needs your server's catalog proxy (on Import & sync).",
+		],
+	);
+	assert.equal(
+		two.els['catalog-audiobookdb'].parentNode!.getAttribute('title'),
+		"AudiobookDB needs your server's catalog proxy (on Import & sync)",
+	);
+	assert.equal(two.els['catalog-hardcover'].parentNode!.getAttribute('title'), 'Ask Hardcover');
+	// with your server but no token: Hardcover alone
+	const one = await bootEdit('Gull Isle', {files: {'books.json': mine}, storage: new Map([SERVER_SAVED])});
+	await one.ctx.ASKING;
+	assert.equal(one.els.catalogWhy.querySelector('summary')!.textContent, "1 catalog can't be asked yet Why");
+	assert.match(one.els.catalogWhy.textContent, /Hardcover needs your Hardcover API token \(on Import & sync\)\./);
+	// with both: no line at all
+	const all = await bootEdit('Gull Isle', {
+		files: {'books.json': mine},
+		storage: new Map([SERVER_SAVED, ['audiobook-catalog-hardcover-token', 'tok-123']]),
+	});
+	await all.ctx.ASKING;
+	assert.equal(all.els.catalogNotes.children.length, 0);
+	assert.equal(all.els.catalogWhy, undefined);
 });
 test("a book's Edit page asks the other catalogs about that book only, by its series (else its first author), and offers no other books", async () => {
 	const mine = [
@@ -879,11 +934,11 @@ test("the Edit series page compares a series' books with Hardcover when asked, a
 	);
 	assert.match(
 		els.catalogPicks.innerHTML,
-		/<input type="checkbox" id="catalog-hardcover" checked=""> <span class="catIcon cat-hardcover[^"]*"[^>]*>(?:<img [^>]*>)?<\/span>Hardcover/,
+		/<input type="checkbox" id="catalog-hardcover" checked=""> <span class="catIcon cat-hardcover[^"]*"[^>]*>(?:<img [^>]*>)?<\/span><span class="askName">Hardcover<\/span>/,
 	);
 	assert.match(
 		els.catalogPicks.innerHTML,
-		/id="catalog-audiobookdb" disabled=""> <span class="catIcon cat-audiobookdb[^"]*"[^>]*>(?:<img [^>]*>)?<\/span>AudiobookDB<span class="editWhy"> \(needs your server's catalog proxy/,
+		/id="catalog-audiobookdb" disabled=""> <span class="catIcon cat-audiobookdb[^"]*"[^>]*>(?:<img [^>]*>)?<\/span><span class="askName">AudiobookDB<\/span><span class="editWhy"> \(needs your server's catalog proxy/,
 	);
 	assert.match(els.catalogNotes.textContent, /Hardcover: 1 book read\./);
 	assert.match(els['book-0'].innerHTML, /not found on Hardcover/);
@@ -896,6 +951,35 @@ test("the Edit series page compares a series' books with Hardcover when asked, a
 	assert.doesNotMatch(els.editBooks.innerHTML, /Paper Fen|Lantern Hours/);
 	assert.ok(!hc.sent.some(s => s.query.startsWith('mutation')), 'nothing is sent');
 	assert.equal(els.changeCount.textContent, 'No changes yet', 'nothing is picked at first');
+	// in the rail, a dashed row with its tick, before your book 2; picked, its panel shows what it is and where
+	const fresh = els['rail-fresh-0'];
+	assert.ok(fresh.parentNode!.classList.contains('ghost'));
+	assert.deepEqual(
+		[fresh.querySelector('.railTitle')!.textContent, fresh.querySelector('small')!.textContent],
+		['Tidewater', 'On Hardcover, not yours'],
+	);
+	assert.match(fresh.innerHTML, /^<span class="railSlot ghost" aria-hidden="true">1<\/span>/);
+	assert.deepEqual(
+		els.railList.children.filter(li => li.classList.contains('rl')).map(li => li.children[0].getAttribute('id')),
+		['rail-series', 'rail-fresh-0', `rail-book-${get('DRAFTS[0].id')}`, 'railAdd'],
+	);
+	assert.equal(els['fresh-0-tick'].hasAttribute('checked'), false);
+	assert.equal(els['fresh-0-tick'].getAttribute('aria-label'), 'Add Tidewater when you save');
+	fresh.listeners.click[0]();
+	assert.equal(els['fresh-0'].hidden, false);
+	assert.equal(els['book-0'].hidden, true);
+	assert.match(els['fresh-0'].textContent, /^Not in your catalog Add Tidewater — Ann Vale/);
+	// its tick in the rail adds it as the panel's does, and unticked drops it again
+	els['fresh-0-tick'].checked = true;
+	els['fresh-0-tick'].listeners.change[0]({target: els['fresh-0-tick']});
+	assert.equal(els.changeCount.textContent, '1 change');
+	assert.equal(els['fresh-0-add'].hasAttribute('checked'), true, "the panel's tick says so");
+	assert.equal(els['rail-fresh-0'].querySelector('small')!.textContent, 'Added when you save');
+	assert.equal(els['fresh-0'].hidden, false, 'its panel stays picked');
+	els['fresh-0-tick'].checked = false;
+	els['fresh-0-tick'].listeners.change[0]({target: els['fresh-0-tick']});
+	assert.equal(els.changeCount.textContent, 'No changes yet');
+	assert.equal(get('DRAFTS.length'), 1);
 
 	// ticked, it shows the whole form, as Hardcover has it, and is added on Save as changed there
 	els['fresh-0-add'].checked = true;
@@ -942,7 +1026,7 @@ test("the Edit series page compares a series' books with Hardcover when asked, a
 	assert.match(again.els.catalogNotes.textContent, /No catalog is ticked/);
 	assert.doesNotMatch(again.els.editBooks.innerHTML, /editOut|not found on/, 'nothing of the last run is shown');
 });
-test('the Edit page puts your books on your Hardcover shelf, and adds their reads, only when ticked, once Save has kept the catalog', async () => {
+test('the Edit page puts your books on your Hardcover shelf, and adds their dates listened, only when ticked, once Save has kept the catalog', async () => {
 	const mine = [
 		{t: 'Lantern Hours', a: ['R. T. Hale'], r: ['2024-05-01'], e: [{ext: {'audible.com': 'B0LANTERN1'}}]},
 		{
@@ -968,10 +1052,13 @@ test('the Edit page puts your books on your Hardcover shelf, and adds their read
 	// a book not on your shelf there: offered, unticked, and nothing is sent until it is ticked and saved
 	const book = await bootAsked('#book=Lantern+Hours', options);
 	const {els, get} = book;
-	assert.match(els.catalogFound.textContent, /Not on your Hardcover Read shelf, or without their reads there/);
+	assert.match(
+		els.catalogFound.textContent,
+		/Not on your Hardcover Read shelf, or without their dates listened there/,
+	);
 	assert.match(
 		els['send-0'].innerHTML,
-		/<input type="checkbox" id="send-0-add-0"> Put Lantern Hours — R\. T\. Hale on your Read shelf, read 2024-05-01<\/label>/,
+		/<input type="checkbox" id="send-0-add-0"> Put Lantern Hours — R\. T\. Hale on your Read shelf, listened 2024-05-01<\/label>/,
 	);
 	assert.equal(els.changeCount.textContent, 'No changes yet');
 	assert.equal(sent().length, 0);
@@ -982,7 +1069,7 @@ test('the Edit page puts your books on your Hardcover shelf, and adds their read
 	await idle();
 	assert.match(
 		els.reviewList.textContent,
-		/Hardcover: Put Lantern Hours — R\. T\. Hale on your Read shelf, read 2024-05-01, once saved/,
+		/Hardcover: Put Lantern Hours — R\. T\. Hale on your Read shelf, listened 2024-05-01, once saved/,
 	);
 	assert.equal(sent().length, 0, 'not sent by the review');
 	await els.reviewSaveBtn.listeners.click[0]();
@@ -994,15 +1081,18 @@ test('the Edit page puts your books on your Hardcover shelf, and adds their read
 		status_id: 3,
 		user_book_reads: [{finished_at: '2024-05-01', edition_id: 801}],
 	});
-	assert.match(els.ioStatus.textContent, /^Put 1 book\(s\) on your Hardcover Read shelf and added 1 read\(s\)\./);
+	assert.match(
+		els.ioStatus.textContent,
+		/^Put 1 book\(s\) on your Hardcover Read shelf and added 1 date\(s\) listened\./,
+	);
 	assert.ok(!els.bgTask.classList.contains('show'), 'the banner is gone once it is done');
 	assert.equal(get('CATALOG.books.length'), 2);
 
-	// a book on your shelf there that lacks a read: the read is offered, and sent only for the book ticked
+	// a book on your shelf there that lacks a date listened: the date is offered, and sent only for the book ticked
 	const series = await bootAsked('#series=Gull+Isle', {...options, files: null});
 	assert.match(
 		series.els['send-0'].innerHTML,
-		/<input type="checkbox" id="send-0-reads-0"> Add the dates read 2025-01-02 to Tidewater — Ann Vale {2}\[Gull Isle #1\]<\/label>/,
+		/<input type="checkbox" id="send-0-reads-0"> Add the dates listened 2025-01-02 to Tidewater — Ann Vale {2}\[Gull Isle #1\]<\/label>/,
 	);
 	assert.doesNotMatch(series.els['send-0'].innerHTML, /send-0-add-/);
 	const box = series.els['send-0-reads-0'];
@@ -1018,10 +1108,10 @@ test('the Edit page puts your books on your Hardcover shelf, and adds their read
 	]);
 	assert.match(
 		series.els.ioStatus.textContent,
-		/^Put 0 book\(s\) on your Hardcover Read shelf and added 1 read\(s\)\./,
+		/^Put 0 book\(s\) on your Hardcover Read shelf and added 1 date\(s\) listened\./,
 	);
 });
-test('the Edit series page opens, once the catalogs are asked, the closed cards of the books they have something for', async () => {
+test('the Edit series page marks in its rail, once the catalogs are asked, the books they have something for', async () => {
 	const mine = [
 		{t: 'Tidewater', a: ['Ann Vale'], s: 'Gull Isle', sn: '1', e: [{ext: {'audible.com': 'B0TIDEWAT1'}}]},
 		{t: 'Brine Tide', a: ['Ann Vale'], s: 'Gull Isle', sn: '2'},
@@ -1043,35 +1133,45 @@ test('the Edit series page opens, once the catalogs are asked, the closed cards 
 	});
 	await idle();
 	await page.ctx.ASKING;
-	const {els} = page;
-	const opened = () => [0, 1, 2].map(i => els[`book-${i}`].hasAttribute('open'));
+	const {els, get} = page;
+	const row = (i: number) => els[`rail-book-${get(`DRAFTS[${i}].id`)}`];
+	const marked = () => [0, 1, 2].map(i => !!row(i).querySelector('.railFinds'));
 	const ask = async () => {
 		els.askBtn.listeners.click[0]();
 		await page.ctx.ASKING;
 		await idle();
 	};
-	assert.deepEqual(opened(), [false, false, false]);
-	els['book-1'].setAttribute('open', '');
+	assert.deepEqual(marked(), [false, false, false]);
+	row(1).listeners.click[0]();
 	await ask();
-	// Hardcover has Tidewater, read: its card opens; Brine Tide stays open, Salt Spray closed
+	// Hardcover has Tidewater, read: its row is marked with Hardcover's icon; Brine Tide and Salt Spray are not
 	assert.match(els['book-0'].innerHTML, /2024-03-15/);
 	assert.match(els['book-2'].innerHTML, /not found on Hardcover/);
-	assert.deepEqual(opened(), [true, true, false]);
-	// closed again, it stays closed when they are asked again
-	els['book-0'].removeAttribute('open');
+	assert.deepEqual(marked(), [true, false, false]);
+	assert.match(
+		row(0).innerHTML,
+		/<span class="railFinds" title="The catalogs have something for it"><span class="catIcon cat-hardcover[^>]*>(?:<img [^>]*>)?<\/span><span class="visuallyHidden">to review<\/span><\/span>/,
+	);
+	assert.equal(els['book-1'].hidden, false, 'the book picked stays picked');
+	// asked again: still marked; once all it has is taken (the book's part, then its edition's), no more
 	await ask();
-	assert.deepEqual(opened(), [false, true, false]);
+	assert.deepEqual(marked(), [true, false, false]);
+	els['book-0'].querySelector('.editTake button')!.listeners.click[0]();
+	assert.deepEqual(marked(), [true, false, false], "the edition's narrators and length are still there to take");
+	els['book-0'].querySelector('.editTake button')!.listeners.click[0]();
+	assert.equal(els['book-0'].querySelector('.editTake'), null);
+	assert.deepEqual(marked(), [false, false, false]);
+	assert.ok(row(0).parentNode!.classList.contains('changed'), 'but changed');
 });
 test("a series' and an author's page link to the Edit page, which old links to their comparison go to", async () => {
-	const home = await boot({hash: '#series=The+Lantern+Coast'});
+	const home = await boot({page: 'series.html', hash: '#series=The+Lantern+Coast'});
 	await idle();
 	assert.equal(home.readable(home.els.seriesEdit.getAttribute('href')!), 'edit.html#series=The+Lantern+Coast');
 	assert.doesNotMatch(home.els.results.innerHTML, /catalogCompare/);
 	const author = await boot({page: 'author.html', hash: '#a=Marisol+Quenby'});
-	assert.match(
-		author.readable(author.els.creditBody.innerHTML),
-		/<a class="sedit" href="edit\.html#author=id-\d+">Edit their books<\/a>/,
-	);
+	assert.equal(author.els.creditBooksEdit.hidden, false);
+	assert.match(author.els.creditBooksEdit.getAttribute('href')!, /^edit\.html#author=id-\d+$/);
+	assert.equal(author.els.creditBooksEdit.textContent, 'Edit their books');
 	for (const [hash, to] of [
 		['#hardcover-author=Ann+Vale', 'edit.html#author=Ann+Vale'],
 		['#all-series=id-3', 'edit.html#series=id-3'],
@@ -1100,7 +1200,7 @@ test("a series' and an author's page link to the Edit page, which old links to t
 	});
 	assert.equal(get('EDITING.kind'), 'author');
 	assert.equal(els.seriesPanel.hidden, true);
-	assert.equal(els.eyebrow.textContent, "Edit an author's books");
+	assert.equal(els.subtitle.textContent, "Editing Ann Vale's books");
 	assert.deepEqual(get('DRAFTS.map(d => d.book.title)'), ['Brine Tide']);
 	assert.equal(els.b0_s.value, 'Gull Isle');
 	assert.match(els.catalogNotes.textContent, /Hardcover: 2 books read\./);
@@ -1176,10 +1276,10 @@ test('the page compares the catalog with AudiobookDB through the proxy, with a k
 	await els.audiobookdbCompareBtn.listeners.click[0]();
 	await idle();
 	assert.equal(els.importPreviewTitle.textContent, 'Compare with AudiobookDB');
-	assert.equal(els.importPreview.place, 'after audiobookdbPanel');
+	assert.deepEqual(sheet(els), {open: true, catalog: 'audiobookdb', step: 'review'});
 	let html = readable(els.importPreviewBody.innerHTML);
 	assert.match(html, /^<p>2 books in this catalog, 2 of them on AudiobookDB \(took 0:00\)<\/p>/);
-	assert.match(html, /Save your AudiobookDB API key \(below the buttons\) to compare your shelves too/);
+	assert.match(html, /Save your AudiobookDB API key in its card to compare your shelves too/);
 	assert.match(
 		html,
 		/<input type="checkbox" data-pick="ids" checked=""> Save the AudiobookDB ids and covers found for 2 books, 3 series and people/,
@@ -1520,11 +1620,11 @@ test("the Edit series page takes from Audible a book's edition when asked, and k
 	});
 	assert.match(
 		els.catalogPicks.innerHTML,
-		/id="catalog-audible" checked=""> <span class="catIcon cat-audible[^"]*"[^>]*>(?:<img [^>]*>)?<\/span>Audible/,
+		/id="catalog-audible" checked=""> <span class="catIcon cat-audible[^"]*"[^>]*>(?:<img [^>]*>)?<\/span><span class="askName">Audible<\/span>/,
 	);
 	assert.match(
 		els.catalogPicks.innerHTML,
-		/id="catalog-audiobookdb"> <span class="catIcon cat-audiobookdb[^"]*"[^>]*>(?:<img [^>]*>)?<\/span>AudiobookDB/,
+		/id="catalog-audiobookdb"> <span class="catIcon cat-audiobookdb[^"]*"[^>]*>(?:<img [^>]*>)?<\/span><span class="askName">AudiobookDB<\/span>/,
 	);
 	// the series' books not in the catalog, as cards: Audible's answer has what adding one takes
 	assert.deepEqual(
@@ -1637,11 +1737,12 @@ test("the Edit series page shows every catalog's value beside a book's field, an
 	});
 	assert.match(
 		els.catalogPicks.innerHTML,
-		/id="catalog-hardcover" disabled=""> <span class="catIcon cat-hardcover[^"]*"[^>]*>(?:<img [^>]*>)?<\/span>Hardcover<span class="editWhy"> \(needs your Hardcover API token/,
+		/id="catalog-hardcover" disabled=""> <span class="catIcon cat-hardcover[^"]*"[^>]*>(?:<img [^>]*>)?<\/span><span class="askName">Hardcover<\/span><span class="editWhy"> \(needs your Hardcover API token/,
 	);
-	// a field's values, each once with the catalogs that have it
+	// a field's values under it, each once with the catalogs that have it, and Use
 	const chips = (id: any) =>
-		[...els[id].closest('.editField')!.querySelectorAll('.editChip')].map(c => c.textContent);
+		[...els[id].closest('.editField')!.querySelectorAll('.editChip')].map(c => c.textContent.replace(/ Use$/, ''));
+	assert.match(els['b0e0_d-pick-0'].textContent, / Use$/);
 	assert.deepEqual(chips('b0e0_d'), ['AudiobookDB 2020-02-02', 'Audible 2023-09-12']);
 	assert.deepEqual(chips('b0e0_len'), ['AudiobookDB, Audible 8h']);
 	assert.deepEqual(chips('b0_sn'), ['AudiobookDB 2']);
@@ -1672,6 +1773,7 @@ test("the Edit series page shows every catalog's value beside a book's field, an
 	// a value picked fills the field in, and can be typed over
 	els['b0e0_d-pick-1'].listeners.click[0]();
 	assert.equal(els.b0e0_d.value, '2023-09-12');
+	assert.match(els['b0e0_d-pick-1'].textContent, / In use$/, 'the value the field holds says so');
 	els['b0e0_n-pick-0'].listeners.click[0]();
 	els['b0_sn-pick-0'].listeners.click[0]();
 	els.b0_sn.value = '4'; // changed back: the number stays
@@ -1745,4 +1847,386 @@ test('AudiobookDB needs the proxy, says when the proxy is out of date, and says 
 		stale.els.importPreviewBody.innerHTML,
 		/Couldn't compare: your server refused it \(400\): deploy it again \(make deploy-server\) to bring it up to date/,
 	);
+});
+test("a book's details link an edition's ASIN to Audible and its Goodreads id to Goodreads; its card leaves editions out", async () => {
+	const {run, storage} = await bootBook(SALT_ROAD);
+	run(
+		"CATALOG.books[0].editions = [{ext: { 'audible.com': 'TESTASIN01', goodreads: '4242' }, p: ['Gull Audio', 'Tern & Finch Press'], len: 642}, {isbn: '9780000000002'}].map(e => Edition.fromJSON(e)); persist()",
+	);
+	const list = await boot({page: 'library.html', hash: '#view=books', storage});
+	// (only its cover's address has its ids)
+	assert.doesNotMatch(list.els.results.innerHTML.replace(/<img [^>]*>/g, ''), /TESTASIN01|Gull Audio|9780000000002/);
+	const {els, readable} = await bootBook(SALT_ROAD, {storage});
+	const html = readable(els.results.innerHTML);
+	// a row of the editions' table each
+	assert.match(
+		html,
+		/<tr><th data-label="Edition" scope="row"><b>Edition 1<\/b><\/th><td data-label="Narrated by"><\/td><td data-label="Published by"><a href="publisher\.html#p=Gull\+Audio">Gull Audio<\/a>, <a href="publisher\.html#p=Tern\+%26\+Finch\+Press">Tern &amp; Finch Press<\/a><\/td><td data-label="Released" class="n"><\/td><td data-label="Length" class="n">10 h 42 m<\/td><td data-label="Ids"><span class="edId">audible\.com <a href="https:\/\/www\.audible\.com\/pd\/TESTASIN01" target="_blank" rel="noopener">TESTASIN01<\/a><\/span><span class="edId">Goodreads <a href="https:\/\/www\.goodreads\.com\/book\/show\/4242" target="_blank" rel="noopener">4242<\/a><\/span><\/td><\/tr>/,
+	);
+	// an edition without either id has no links
+	assert.match(
+		html,
+		/<b>Edition 2<\/b><\/th>(<td [^>]*><\/td>){4}<td data-label="Ids"><span class="edId">ISBN 9780000000002<\/span><\/td><\/tr>/,
+	);
+	// and the ids are chips under Elsewhere, each with its catalog's mark, linking there
+	assert.match(
+		html,
+		/<section class="elsewhere"><h2 class="sectionHead">Elsewhere<\/h2><div class="cats"><a class="cat" href="https:\/\/www\.audible\.com\/pd\/TESTASIN01" target="_blank" rel="noopener"><span class="catIcon cat-audible" data-mark="Au" style="--cat: #c8650a" aria-hidden="true"><\/span><span><b>audible\.com<\/b> TESTASIN01<\/span><\/a><a class="cat" href="https:\/\/www\.goodreads\.com\/book\/show\/4242" [^>]*><span class="catIcon cat-goodreads" data-mark="Gr" style="--cat: #6b4f2a" aria-hidden="true"><\/span><span><b>Goodreads<\/b> 4242<\/span><\/a><\/div><\/section>/,
+	);
+	// each site's ASIN links to the book on that site
+	const page = await bootBook(SALT_ROAD, {storage});
+	page.run(
+		"CATALOG.books[0].editions = [{ext: { 'audible.co.uk': 'TESTASIN02', 'amazon.com': 'TESTASIN03' }}].map(e => Edition.fromJSON(e)); persist()",
+	);
+	await page.ctx.refreshView();
+	await idle();
+	assert.match(
+		page.readable(page.els.results.innerHTML),
+		/<b>Edition<\/b><\/th>.*<td data-label="Ids"><span class="edId">audible\.co\.uk <a href="https:\/\/www\.audible\.co\.uk\/pd\/TESTASIN02"[^>]*>TESTASIN02<\/a><\/span><span class="edId">amazon\.com <a href="https:\/\/www\.amazon\.com\/dp\/TESTASIN03"[^>]*>TESTASIN03<\/a><\/span><\/td>/,
+	);
+});
+test("a book's details link the Hardcover book and an edition's Hardcover id to Hardcover, and its Edit page keeps them", async () => {
+	const {els, run, storage} = await bootBook(SALT_ROAD);
+	run(
+		"CATALOG.books[0].external = { hardcover: '808' }; CATALOG.books[0].editions = [{ext: { 'audible.com': 'TESTASIN01', hardcover: '31337' }}].map(e => Edition.fromJSON(e)); persist(); render()",
+	);
+	// the book's first, then its editions'
+	assert.match(
+		els.results.innerHTML,
+		/<div class="cats"><a class="cat" href="https:\/\/hardcover\.app\/id\/book\/808" target="_blank" rel="noopener"><span class="catIcon cat-hardcover" data-mark="Hc" style="--cat: #4f46b5" aria-hidden="true"><\/span><span><b>Hardcover book<\/b> 808<\/span><\/a><a class="cat" [^>]*>.*?<b>audible\.com<\/b> TESTASIN01<\/span><\/a><a class="cat" href="https:\/\/hardcover\.app\/id\/edition\/31337" target="_blank" rel="noopener">.*?<b>Hardcover<\/b> 31337<\/span><\/a><\/div>/,
+	);
+	assert.match(
+		els.results.innerHTML,
+		/<span class="edId">audible\.com <a [^>]*>TESTASIN01<\/a><\/span><span class="edId">Hardcover <a href="https:\/\/hardcover\.app\/id\/edition\/31337" target="_blank" rel="noopener">31337<\/a><\/span>/,
+	);
+	await idle();
+	const list = await boot({page: 'library.html', storage, hash: '#view=books&q=808'});
+	assert.equal(cards(list.els.results.innerHTML), 1, 'searchable by its Hardcover book id');
+	const edit = await bootEditBook(SALT_ROAD, {storage});
+	assert.equal(edit.els.b0_ext_hardcover.value, '808');
+	assert.deepEqual(draftEditions(edit.get), [{'ext:audible.com': 'TESTASIN01', 'ext:hardcover': '31337'}]);
+	// a Hardcover book id is a number
+	await typeBookId(edit.els, 'hardcover', 'abc');
+	assert.match(edit.els['book-0-error'].textContent, /Not a book's id or address there: Hardcover: abc/);
+	assert.equal(await saveEdit(edit), false);
+	// a book's address in an edition's Hardcover field goes on the book
+	await typeBookId(edit.els, 'hardcover', '');
+	typeIn(edit.els, 'b0e0_ext-hardcover', 'https://hardcover.app/id/book/909');
+	assert.equal(await saveEdit(edit), true);
+	const saved = (await kept(storage)).books[0];
+	assert.deepEqual([saved.ext, saved.e], [{hardcover: '909'}, [{ext: {'audible.com': 'TESTASIN01'}}]]);
+});
+test("a book's Hardcover field takes the address of a book or edition on Hardcover, and looks up its id", async () => {
+	// the page asks Hardcover, with the token saved in this browser
+	const hc = fakeHardcover(hardcoverState());
+	const setTimeout = (fn: () => unknown, ms: number) => {
+		if (ms === 1000) Promise.resolve().then(fn);
+		return 0;
+	}; // the pause between requests
+	const storage = new Map<string, string>();
+	const edit = await bootEditBook(SALT_ROAD, {hardcover: hc.fetch, setTimeout, storage});
+	const {els, get} = edit;
+	await typeBookId(els, 'hardcover', 'https://hardcover.app/books/tidewater');
+	assert.match(
+		els['book-0-error'].textContent,
+		/Couldn't find the Hardcover book: to look it up on Hardcover, save your Hardcover API token/,
+	);
+	assert.equal(await saveEdit(edit), false);
+	assert.equal(hc.sent.length, 0);
+
+	storage.set('audiobook-catalog-hardcover-token', 'tok-123');
+	await typeBookId(els, 'hardcover', 'https://hardcover.app/books/tidewater');
+	assert.equal(els['book-0-error'].textContent, '');
+	assert.equal(els.b0_ext_hardcover.value, '77');
+	assert.equal(get("DRAFTS[0].book.idOn('hardcover')"), '77');
+	assert.match(els.ioStatus.textContent, /Found on Hardcover: Tidewater \(book 77\)/);
+	// an edition's address: its book's id
+	await typeBookId(els, 'hardcover', 'https://hardcover.app/books/lantern-hours/editions/801');
+	assert.equal(els.b0_ext_hardcover.value, '80');
+	// a book's /id/ address holds its id: nothing to ask
+	const asked = hc.sent.length;
+	await typeBookId(els, 'hardcover', 'hardcover.app/id/book/81');
+	assert.equal(get("DRAFTS[0].book.idOn('hardcover')"), '81');
+	assert.equal(hc.sent.length, asked);
+	assert.equal(await saveEdit(edit), true);
+	assert.equal((await kept(storage)).books[0].ext.hardcover, '81');
+});
+test('with a catalog proxy saved, a new book is filled in from Audible and AudiobookDB through it, with its key', async () => {
+	const behind = fakeProxyCatalogs();
+	const asked: {url: string; key: string}[] = [];
+	const proxy = async (url: string, init: any) => {
+		asked.push({url, key: init.headers['X-Server-Key']});
+		return behind.route(url.replace('https://catalog-proxy.example.workers.dev/proxy/', ''));
+	};
+	const storage = new Map<string, string>([
+		[
+			'audiobook-catalog-proxy',
+			JSON.stringify({url: 'https://catalog-proxy.example.workers.dev', key: 'right-key'}),
+		],
+	]);
+	const {ctx, els, get} = await bootAdd('', {proxy, storage});
+	els.fillFrom.value = 'https://www.audible.com/pd/The-Lantern-Keeper-Audiobook/B0LANTERN2';
+	await ctx.fillFromCatalog();
+	assert.equal(els.bookFormError.textContent, '');
+	assert.equal(els.b0_t.value, 'The Lantern Keeper');
+	assert.equal(els.b0_a.value, 'Ann Vale');
+	assert.equal(els.b0_s.value, 'Gull Isle');
+	assert.equal(els.b0_sn.value, '2');
+	assert.equal(els.b0_g.value, 'Fantasy, Literary Fiction');
+	assert.equal(els.b0_ext_audiobookdb.value, 'LnTrnKpr2xYz');
+	assert.deepEqual(draftEditions(get), [
+		{
+			n: 'Hollis Marr, Dana Fenwick',
+			'ext:audible.com': 'B0LANTERN2',
+			'ext:audiobookdb': 'RlsLntrnUS01',
+			isbn: '9780000000019',
+			p: 'Gullwing Audio',
+			d: '2021-03-04',
+			len: '10h 12m',
+			'img:audiobookdb': 'c1'.repeat(32),
+		},
+	]);
+	assert.match(
+		els.ioStatus.textContent,
+		/^Filled in from Audible and AudiobookDB: title, authors, series, number in the series, genres, the book's id in another catalog, an edition\.$/,
+	);
+	assert.ok(
+		asked.length &&
+			asked.every(a => a.key === 'right-key' && a.url.startsWith('https://catalog-proxy.example.workers.dev/')),
+	);
+	// an ASIN the book already has fills in that edition's gaps, even where it says something else, rather than adding one
+	const again = await bootAdd('', {proxy, storage});
+	addEditionOn(again.els);
+	again.els['b0e0_more-catalog'].value = 'audible.com';
+	typeIn(again.els, 'b0e0_more', 'B0OTHERED1');
+	addEditionOn(again.els);
+	again.els['b0e1_more-catalog'].value = 'audible.com';
+	typeIn(again.els, 'b0e1_more', 'B0LANTERN2');
+	typeIn(again.els, 'b0e1_p', 'Gullwing Audio Ltd');
+	again.els.fillFrom.value = 'B0LANTERN2';
+	await again.ctx.fillFromCatalog();
+	assert.equal(again.els.bookFormError.textContent, '');
+	assert.deepEqual(draftEditions(again.get), [
+		{'ext:audible.com': 'B0OTHERED1'},
+		{
+			n: 'Hollis Marr, Dana Fenwick',
+			'ext:audible.com': 'B0LANTERN2',
+			'ext:audiobookdb': 'RlsLntrnUS01',
+			isbn: '9780000000019',
+			p: 'Gullwing Audio Ltd',
+			d: '2021-03-04',
+			len: '10h 12m',
+			'img:audiobookdb': 'c1'.repeat(32),
+		},
+	]);
+	// a title is searched on the catalogs, by the authors typed: Audible's one edition of it, then AudiobookDB by its ASIN
+	const titled = await bootAdd('', {proxy, storage, catalogs: fakeCatalogs().fetch});
+	typeIn(titled.els, 'b0_a', 'Ann Vale');
+	titled.els.fillFrom.value = 'the lantern keeper';
+	await titled.ctx.fillFromCatalog();
+	assert.equal(titled.els.bookFormError.textContent, '');
+	assert.equal(titled.els.b0_t.value, 'The Lantern Keeper');
+	assert.equal(titled.els.b0_ext_audiobookdb.value, 'LnTrnKpr2xYz');
+	assert.equal(titled.els.b0_s.value, 'Gull Isle');
+	assert.equal(draftEditions(titled.get)[0]['ext:audible.com'], 'B0LANTERN2');
+	assert.match(titled.els.ioStatus.textContent, /^Filled in from Audible and AudiobookDB: title, series/);
+	titled.els.fillFrom.value = 'The Salt Harbor';
+	await titled.ctx.fillFromCatalog();
+	assert.match(
+		titled.els.bookFormError.textContent,
+		/no catalog has a book titled The Salt Harbor by Ann Vale \(to ask Hardcover too, save your Hardcover API token/,
+	);
+	// without the proxy, AudiobookDB says how it could be asked
+	const without = await bootAdd();
+	without.els.fillFrom.value = 'https://audiobookdb.org/releases/RlsLntrnUS01';
+	await without.ctx.fillFromCatalog();
+	assert.match(
+		without.els.bookFormError.textContent,
+		/AudiobookDB can't be read from a web page; to ask it through a server of your own, save your server on the Import & sync page first\.$/,
+	);
+});
+test('a new book is filled in from another catalog: only its empty fields, and the edition', async () => {
+	const catalogs = fakeCatalogs();
+	const storage = new Map<string, string>();
+	const page = await bootAdd('', {catalogs: catalogs.fetch, storage});
+	const {ctx, els, get} = page;
+	// what was typed stays
+	typeIn(els, 'b0_t', 'My Own Title');
+	addEditionOn(els);
+	typeIn(els, 'b0e0_desc', 'UK edition');
+	els.fillFrom.value = 'https://openlibrary.org/books/OL901M/The_lantern_keeper';
+	let prevented = false;
+	els.fillFrom.dispatch('keydown', {
+		key: 'Enter',
+		preventDefault() {
+			prevented = true;
+		},
+	});
+	assert.ok(prevented, 'Enter looks it up');
+	await idle();
+	await settle();
+	await settle();
+	assert.equal(els.b0_t.value, 'My Own Title');
+	assert.equal(els.b0_a.value, 'Ann Vale');
+	assert.equal(els.b0_s.value, 'Gull Isle');
+	assert.equal(els.b0_sn.value, '2');
+	assert.equal(els.b0_ext_openlibrary.value, 'OL900W');
+	assert.deepEqual(draftEditions(get), [
+		{
+			desc: 'UK edition',
+			n: 'Hollis Marr',
+			'ext:amazon.com': 'B0LANTERN2',
+			'ext:goodreads': '5151',
+			'ext:openlibrary': 'OL901M',
+			isbn: '9780000000019',
+			p: 'Gullwing Audio',
+			d: '2021-03-04',
+		},
+	]);
+	assert.match(
+		els.ioStatus.textContent,
+		/^Filled in from Open Library: authors, series, number in the series, the book's id in another catalog, an edition\. \(to fill in narrators and length from Hardcover too/,
+	);
+	assert.equal(els.fillFrom.value, '');
+	assert.equal(els.bookFormError.textContent, '');
+	// Wikidata adds what is still missing, and its ids where the book has none
+	els.fillFrom.value = 'Q9001';
+	await ctx.fillFromCatalog();
+	assert.equal(els.bookFormError.textContent, '');
+	assert.equal(els.b0_g.value, 'fantasy');
+	assert.equal(els.b0_ext_wikidata.value, 'Q9001');
+	assert.equal(els.b0_ext_goodreads.value, '7171');
+	assert.equal(els.b0_ext_openlibrary.value, 'OL900W');
+	assert.match(els.ioStatus.textContent, /^Filled in from Wikidata: genres, the book's ids in other catalogs\.$/);
+	// again, nothing is left to fill in
+	els.fillFrom.value = 'Q9001';
+	await ctx.fillFromCatalog();
+	assert.match(els.ioStatus.textContent, /^Found on Wikidata, but the book already has all it gives\./);
+	// what can't be looked up says why, and keeps what was pasted
+	els.fillFrom.value = 'https://www.audible.com/pd/B0TIDEWAT1';
+	await ctx.fillFromCatalog();
+	assert.match(
+		els.bookFormError.textContent,
+		/^Couldn't fill in the book: Audible and AudiobookDB can't be read from a web page; to look it up on Hardcover, save your Hardcover API token/,
+	);
+	assert.equal(els.fillFrom.value, 'https://www.audible.com/pd/B0TIDEWAT1');
+	// a title is searched without an account, on Open Library and Wikidata
+	const searched = await bootAdd('', {catalogs: catalogs.fetch, storage: new Map()});
+	searched.els.fillFrom.value = 'The Lantern Keeper';
+	await searched.ctx.fillFromCatalog();
+	assert.equal(searched.els.bookFormError.textContent, '');
+	assert.equal(searched.els.b0_a.value, 'Ann Vale');
+	assert.equal(searched.els.b0_ext_openlibrary.value, 'OL900W');
+	assert.match(searched.els.ioStatus.textContent, /^Filled in from Open Library: title, authors/);
+	// saved, the book has it all
+	assert.equal(await saveEdit(page), true);
+	const added = (await kept(storage)).books.find((b: any) => b.t === 'My Own Title');
+	assert.deepEqual(added.ext, {
+		goodreads: '7171',
+		openlibrary: 'OL900W',
+		wikidata: 'Q9001',
+	});
+	assert.equal(added.e[0].isbn, '9780000000019');
+	assert.ok(catalogs.sent.length > 0);
+});
+test("a book fills in from Hardcover with the token saved, by an Audible page's ASIN", async () => {
+	const hc = fakeHardcover(hardcoverState());
+	const setTimeout = (fn: () => unknown, ms: number) => {
+		if (ms === 1000) Promise.resolve().then(fn);
+		return 0;
+	};
+	const storage = new Map<string, string>([['audiobook-catalog-hardcover-token', 'tok-123']]);
+	const {ctx, els, get} = await bootAdd('', {
+		hardcover: hc.fetch,
+		catalogs: fakeCatalogs().fetch,
+		setTimeout,
+		storage,
+	});
+	els.fillFrom.value = 'https://www.audible.com/pd/Tidewater-Audiobook/B0TIDEWAT1';
+	await ctx.fillFromCatalog();
+	assert.equal(els.b0_t.value, 'Tidewater');
+	assert.equal(els.b0_a.value, 'Ann Vale');
+	assert.equal(els.b0_ext_hardcover.value, '77');
+	assert.deepEqual(draftEditions(get), [
+		{
+			n: 'Hollis Marr',
+			'ext:audible.com': 'B0TIDEWAT1',
+			'ext:amazon.com': 'B0TIDEWAT1',
+			'ext:hardcover': '501',
+			len: '10h',
+		},
+	]);
+	assert.match(
+		els.ioStatus.textContent,
+		/^Filled in from Hardcover: title, authors, series, number in the series, the book's id in another catalog, an edition\.$/,
+	);
+});
+test("an edition's page pasted in Another id, or in its id field, becomes its id", async () => {
+	const {els, get} = await bootAdd();
+	addEditionOn(els);
+	const ids = () => get('DRAFTS[0].book.editions[0].external');
+	// Another id: the address of the edition's page on any catalog, which then has a field of its own
+	typeIn(els, 'b0e0_more', 'https://www.goodreads.com/book/show/4242-the-salt-road');
+	assert.equal(els['b0e0_ext-goodreads'].value, '4242');
+	assert.equal(els.b0e0_more.value, '');
+	typeIn(els, 'b0e0_more', 'https://hardcover.app/books/the-salt-road/editions/501');
+	typeIn(els, 'b0e0_more', 'https://www.audible.com/pd/The-Salt-Road-Audiobook/B0SALTROAD?qid=1');
+	typeIn(els, 'b0e0_more', 'https://www.amazon.co.uk/dp/B0SALTUK01');
+	typeIn(els, 'b0e0_more', 'https://audiobookdb.org/releases/Kx7UDyK3gMqj');
+	assert.deepEqual(ids(), {
+		goodreads: '4242',
+		hardcover: '501',
+		'audible.com': 'B0SALTROAD',
+		'amazon.co.uk': 'B0SALTUK01',
+		audiobookdb: 'Kx7UDyK3gMqj',
+	});
+	// an id field takes its catalog's address too, and shows the id
+	typeIn(els, 'b0e0_ext-goodreads', 'https://www.goodreads.com/book/show/4243-the-salt-road');
+	assert.equal(els['b0e0_ext-goodreads'].value, '4243');
+	assert.equal(ids().goodreads, '4243');
+	// a site the edition has an ASIN on already keeps it, and says why
+	typeIn(els, 'b0e0_more', 'https://www.amazon.co.uk/dp/B0OTHER001');
+	assert.match(
+		els['book-0-ed-0-error'].textContent,
+		/It has an id on .* already: https:\/\/www\.amazon\.co\.uk\/dp\/B0OTHER001\./,
+	);
+	assert.equal(ids()['amazon.co.uk'], 'B0SALTUK01');
+	// anything else is named
+	typeIn(els, 'b0e0_more', 'not an address');
+	assert.match(
+		els['book-0-ed-0-error'].textContent,
+		/Not an edition's address: not an address\. For a bare id, pick its catalog\./,
+	);
+});
+test('a Goodreads import adds the ISBN to the edition of books already there', async () => {
+	const mine = JSON.stringify([{t: 'Old Favorite', a: ['Ann Vale'], e: [{ext: {'audible.com': 'B1'}}], r: ['2020']}]);
+	const {els, get, readable} = await boot({page: 'import.html', files: {'books.json': mine}});
+	const csv =
+		'Title,Author,ISBN,ISBN13,Binding,Exclusive Shelf,Date Read\n' +
+		'Old Favorite,Ann Vale,"=""0306406152""","=""9780306406157""",Audible Audio,read,2023/11/04\n';
+	els.goodreadsImportBtn.listeners.click[0]();
+	await idle();
+	els.importCsvFile.listeners.change[0]({target: {files: [{name: 'goodreads.csv', text: csv}], value: ''}});
+	await idle();
+	const html = readable(els.importPreviewBody.innerHTML);
+	// the edition picked on Goodreads may not be yours: it is left out unless ticked
+	assert.match(
+		html,
+		/Goodreads has more \(1\)<\/h4>.*<span class="cmpBook">Old Favorite — Ann Vale<\/span><ul><li><label class="cmpPick"><input type="checkbox" data-pick="editions:0"> the Goodreads edition: ISBN<\/label>/,
+	);
+	// the book has a date listened already, so the other one is a difference to tick, not a gain
+	assert.match(
+		html,
+		/Different in both \(1\)<\/h4>.*data-pick="patch:0:r"> Dates listened: <span class="cmpHere">2020<\/span> here, <span class="cmpThere">2023-11-04<\/span> on Goodreads/,
+	);
+	assert.equal(els.importConfirm.style.display, 'none', 'nothing ticked');
+	const edition = els.importPreviewBody.querySelector('input[data-pick="editions:0"]')!;
+	edition.checked = true;
+	edition.dispatch('change');
+	assert.equal(els.importConfirm.textContent, 'Apply 1 change');
+	els.importConfirm.listeners.click[0]();
+	await idle();
+	assert.deepEqual(get('CATALOG.books[0].editions'), [{ext: {'audible.com': 'B1'}, isbn: '9780306406157'}]);
+	assert.deepEqual(get('CATALOG.books[0].read'), ['2020'], 'a value this catalog has is only replaced when ticked');
+	assert.match(els.ioStatus.textContent, /added ISBNs to 1 book/);
 });

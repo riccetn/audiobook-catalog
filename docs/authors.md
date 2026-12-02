@@ -1,31 +1,40 @@
 # Authors
 
-The _Authors_ page lists every author in the catalog, with how many of their books and series you
-have; the search box narrows the list by name. Click an author (or an author's name on a book in the
-catalog) to open their page (`author.html`). Its address names the author by the id the catalog keeps for them, which stays the
-same when you correct the name; an address with the name, `author.html#a=Marisol+Quenby` (an `&` in a name written `%26`, as in `publisher.html#p=Tern+%26+Finch+Press`), opens the same page,
-and so do the addresses from when the list showed each author too (`authors.html#a=…`). Their page has:
+_People_ (`people.html`) lists every author in the catalog on its first tab (`people.html#authors`), each with their
+monogram (their initials, on colors picked by their name, as no catalog gives portraits), how many of their books you
+have, and whether the same name narrates or publishes too (_1 book, narrates too_); the search box narrows the list by
+name. Click an author (or an author's name on a book in the catalog) to open their page (`author.html`). Its address
+names the author by the id the catalog keeps for them, which stays the same when you correct the name; an address with
+the name, `author.html#a=Marisol+Quenby` (an `&` in a name written `%26`, as in `publisher.html#p=Tern+%26+Finch+Press`),
+opens the same page, and so do the addresses from when their list showed each author too (`authors.html#a=…`; the
+old list, `authors.html`, opens their tab of _People_). Their page has, at its top beside their monogram:
 
+- their name, how many of their books you have, and the other kinds their name is (_Narrates too_, linking to that
+  page);
 - a short bio, if you wrote one;
-- links to their own website and their author pages on Audible, Goodreads, Hardcover, AudiobookDB, Open Library, ISFDB,
-  BookBrainz and Wikidata, if you added them;
+- a link to their own website and any other links you added;
+- their ids on Audible, Goodreads, Hardcover, AudiobookDB, Open Library, ISFDB, BookBrainz and Wikidata, if you added
+  them, each a chip with the catalog's mark, linking to their page there;
+- **Edit**, and **Edit their books**, which opens every book by them on one page, with what the other catalogs you set
+  up have for them ([Editing books and series](editing-series.md)).
+
+Under it:
+
 - their series, each with how many books you own (of the released total, when the series has release
   info), the numbers none of their books has (_missing #5–6_), and its books in order;
 - their books outside a series.
 
 The series and titles come from the books: a book is listed for each of its authors, so a book
-written by two authors is on both pages, with a link to the other one. Each title and series links back
-to it in the catalog.
+written by two authors is on both pages, with a link to the other one. Each book is a cover, with its title, authors,
+narrators and dates listened under it, and each title and series links back to it in the catalog.
 
-**Edit their books**, beside **Edit** at the end of the page, opens every book by them on one page, with what
-the other catalogs you set up have for them ([Editing books and series](editing-series.md)).
-
-**Add or edit the bio and links**: press **Edit** at the end of the author's page, after their books. The bio keeps its
+**Add or edit the bio and links**: press **Edit** at the top of the author's page, which opens the form under it. The bio keeps its
 paragraphs (leave a blank line between them). The website must start with `https://` (or `http://`).
 _Other links_ takes any other pages about them, one address per line (an interview, their publisher's page of
 them); the page shows each by its site's name after their website and catalog pages. A catalog's page typed there
 goes to its field when that is empty.
-The Audible, Amazon, Goodreads, Hardcover, AudiobookDB, Open Library, ISFDB, BookBrainz and Wikidata fields keep the author's id there: type it, or paste the
+The Audible, Amazon, Goodreads, Hardcover, AudiobookDB, Open Library, ISFDB, BookBrainz and Wikidata fields keep the author's id there
+(the form shows the field of each catalog they have an id in; **+ Add an id** shows another's): type it, or paste the
 address of their page from the browser's address bar (`https://www.audible.co.uk/author/Name/B0...` on any
 Audible store, `https://www.amazon.com/stores/author/B0...`, `https://www.goodreads.com/author/show/1234...`,
 `https://hardcover.app/authors/name` (Hardcover is asked for the author's number, see [Hardcover](hardcover.md)), `https://audiobookdb.org/people/GRNdEqe6PKeT`, `https://openlibrary.org/authors/OL789A`, `https://www.isfdb.org/cgi-bin/ea.cgi?77`,
@@ -47,10 +56,10 @@ by the name alone is listed with what tells them apart (their best known book, a
 it may be someone else of that name. Of several bios, tick the one you want. Nothing is changed by asking: **Add
 the ticked** puts those values in the form's empty fields (a field you filled in is never replaced), where you
 can still edit them, and nothing is kept until you press **Save author**. A catalog that can't be asked is named,
-with what to save on Import & export to ask it. Nothing is sent to any catalog but the questions.
+with what to save on Import & sync to ask it. Nothing is sent to any catalog but the questions.
 
 An author is an entry of their own, under the name exactly as the books write it: they stay in the catalog,
-and on _Authors_ ("no books yet"), when no book names them any more, until you remove them. The _Edit_ page
+and on _People_ ("No books yet"), when no book names them any more, until you remove them. The _Edit_ page
 says when a name you type is new (see [Everyday workflows](workflows.md)).
 
 **Rename an author**: change the **Name** in the form and save; every book that credits them gets the new

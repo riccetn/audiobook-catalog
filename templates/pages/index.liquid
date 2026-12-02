@@ -1,29 +1,15 @@
-{% layout 'layout' nav: 'index.html' script: 'series.js' %}
+{% layout 'layout' nav: 'index.html' script: 'home.js' %}
+	<div class="pageHead">
+		<h1 class="pageTitle" id="pageTitle">Home</h1>
+		<a class="addbtn" id="toggleAdd" href="edit.html#add">+ Add a book</a>
+	</div>
 	<p class="sub" id="subtitle">Loading&hellip;</p>
-	<p class="backupNudge" id="backupNudge"></p>
-
-	<div class="crumb" id="crumb">
-		<a href="index.html">&larr; All series</a>
-		<span id="crumbLabel"></span>
-	</div>
-
-	<div class="controls" id="controls">
-		<input type="text" id="q" placeholder="Search series and authors&hellip;">
-		<button type="button" id="filtersBtn" class="filtersBtn" aria-expanded="false" aria-controls="missingFilter readingFilter">Filters</button>
-		<select id="missingFilter" aria-label="Which series"><option value="">All series</option><option value="missing">Series with missing books</option></select>
-		<select id="readingFilter" aria-label="Your reading status"></select>
-	</div>
-
-	<div class="count-row">
-		<span id="resultCount"></span>
-		<div class="rowbtns">
-			<label class="coversToggle" title="Covers are fetched from other catalogs by the ids the books have there, and their ISBNs"><input type="checkbox" id="showCovers" checked> Covers</label>
-			<span class="seriesReading" id="seriesReadingBox" hidden title="Where you are with the series"><label for="seriesReading">Your reading</label><select id="seriesReading"></select></span>
-			<a class="iconbtn2" id="seriesEdit" href="edit.html" title="Edit the series and its books" hidden>Edit</a>
-			<a class="addbtn" id="toggleAdd" href="edit.html#add">+ Add a book</a>
-		</div>
-	</div>
+	<p class="homeYear" id="homeYear" hidden></p>
 	<div id="bgTask" class="bgTask" role="status" aria-live="polite"></div>
 	<p id="ioStatus" class="ioStatus" role="status"></p>
 
-	<div id="results"></div>
+	{%- comment -%}
+		data-catalogs: the catalogs Import & sync has (CatalogConnectors.panels()), whose marks an empty catalog's
+		Start your catalog shows on Bring in your library.
+	{%- endcomment %}
+	<div id="results" class="home" data-catalogs="{{ panels | map: 'catalog' | join: ' ' }}"></div>

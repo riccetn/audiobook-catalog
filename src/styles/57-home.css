@@ -1,0 +1,315 @@
+/* Home (index.html, home.js): the book you are listening to as the on-air card on its cover's colors (--tint), then
+   the next books of your series and the books missing from them side by side, then what you finished last as a
+   shelf of covers; this year's listens on a line under the heading. An empty catalog's Start your catalog: three
+   ways in, as cards. */
+@layer pages {
+	.home {
+		display: grid;
+		gap: 34px;
+	}
+	.home > .empty {
+		margin: 0;
+	}
+	/* this year's listens, a quiet link to Insights under the page's subtitle */
+	.homeYear {
+		margin: -20px 0 14px;
+		font-size: var(--text-ui);
+	}
+	.homeYear a {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 32px;
+		color: var(--ink-2);
+		text-decoration: none;
+	}
+	.homeYear a:hover {
+		color: var(--ink);
+		text-decoration: underline;
+	}
+
+	/* ---------------------------------------------------------------- an empty catalog: Start your catalog */
+	.startHead {
+		margin: 0 0 4px;
+		font: 800 28px / 1.1 var(--font-display);
+		font-stretch: 86%;
+		letter-spacing: -0.02em;
+	}
+	.startCards {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 12px;
+		margin-top: 18px;
+	}
+	.startCard {
+		display: grid;
+		align-content: start;
+		gap: 6px;
+		min-height: 44px;
+		padding: 18px;
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+		color: var(--ink);
+		text-decoration: none;
+		transition: background-color 0.15s;
+	}
+	.startCard:hover {
+		background: var(--surface-2);
+	}
+	.startTitle {
+		font: 700 18px / 1.2 var(--font-display);
+		font-stretch: 92%;
+	}
+	.startCard:hover .startTitle {
+		text-decoration: underline;
+		text-underline-offset: 0.18em;
+	}
+	.startAbout {
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		line-height: 1.4;
+	}
+	.startMarks {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin-top: 6px;
+	}
+	.startMarks .catIcon {
+		margin: 0;
+	}
+
+	/* ---------------------------------------------------------------- listening now */
+	.nowCard {
+		--tint: var(--ink-3);
+		--scrub-ground: color-mix(in oklab, var(--tint) 11%, var(--surface));
+		display: grid;
+		grid-template-columns: 176px minmax(0, 1fr);
+		align-items: center;
+		gap: 26px;
+		padding: 20px;
+		border-radius: var(--radius-xl);
+		background: var(--scrub-ground);
+		font-size: var(--text-ui);
+	}
+	.cover.nowCover {
+		width: 176px;
+		border-radius: var(--radius-md);
+		box-shadow:
+			0 20px 36px -18px rgb(0 0 0 / 0.55),
+			inset 0 0 0 1px color-mix(in oklab, var(--ink) 9%, transparent);
+	}
+	.nowText {
+		min-width: 0;
+	}
+	.nowTitle {
+		margin: 8px 0 6px;
+		font: 800 36px / 1 var(--font-display);
+		font-stretch: 86%;
+		letter-spacing: -0.025em;
+		overflow-wrap: anywhere;
+	}
+	.nowTitle a {
+		color: inherit;
+		text-decoration: none;
+	}
+	.nowTitle a:hover {
+		text-decoration: underline;
+		text-decoration-thickness: 2px;
+		text-underline-offset: 0.12em;
+	}
+	.nowMeta {
+		margin: 0;
+		color: var(--ink-2);
+		font-size: var(--text-ui);
+	}
+	.nowMeta a {
+		color: var(--ink);
+		text-decoration: underline;
+		text-decoration-color: color-mix(in oklab, var(--ink) 30%, transparent);
+		text-underline-offset: 3px;
+	}
+	.nowCard .readingControls input {
+		background: var(--card);
+	}
+	/* nothing listened to now: a quiet card */
+	.nowCard.idle {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 4px;
+		padding: 18px 20px;
+		background: var(--surface);
+	}
+	/* the on-air line on the card's tint: more ink in the accent, so it reads on the darkest tint too */
+	.nowCard .readingText {
+		color: color-mix(in oklab, var(--accent) 66%, var(--ink));
+	}
+	.nowCard.idle .readingText {
+		color: var(--ink);
+	}
+	.nowCard.idle .homeQuiet {
+		padding: 0;
+		border: 0;
+	}
+
+	/* ---------------------------------------------------------------- the parts under it */
+	.homeCols {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		align-items: start;
+		gap: 34px 32px;
+	}
+	.homeHead {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		margin: 0 0 8px;
+		font: 700 17px / 1.2 var(--font-display);
+		font-stretch: 92%;
+		letter-spacing: -0.005em;
+	}
+	.homeAll {
+		margin-left: auto;
+		color: var(--ink-2);
+		font: 500 var(--text-meta) / 1.3 var(--font-text);
+		text-decoration: none;
+	}
+	.homeAll:hover {
+		color: var(--ink);
+		text-decoration: underline;
+	}
+	.homeRows {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.homeRow {
+		display: grid;
+		grid-template-columns: 48px minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 12px;
+		padding: 9px 0;
+		border-top: 1px solid var(--line);
+	}
+	.cover.rowCover {
+		width: 48px;
+	}
+	.homeRowTitle {
+		display: block;
+		font-weight: 600;
+		line-height: 1.3;
+		overflow-wrap: anywhere;
+	}
+	.homeRowTitle a {
+		color: var(--ink);
+		text-decoration: none;
+	}
+	.homeRowTitle a:hover {
+		text-decoration: underline;
+	}
+	.homeRowMeta {
+		display: block;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.homeRowMeta a {
+		color: inherit;
+		text-decoration: none;
+	}
+	.homeRowMeta a:hover {
+		color: var(--ink);
+		text-decoration: underline;
+	}
+	/* a number you don't have, as the tracklist draws one */
+	.slot {
+		display: grid;
+		place-items: center;
+		width: 48px;
+		aspect-ratio: 1;
+		border: 1.5px dashed var(--ink-3);
+		border-radius: var(--radius-sm);
+		color: var(--ink-3);
+		font: 800 20px / 1 var(--font-display);
+		font-variant-numeric: tabular-nums;
+	}
+	.homeQuiet {
+		margin: 0;
+		padding: 10px 0;
+		border-top: 1px solid var(--line);
+		color: var(--ink-2);
+		font-size: var(--text-ui);
+	}
+
+	/* the last books you listened to: a shelf of covers, a row of five */
+	.shelf {
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		gap: 22px 16px;
+	}
+
+	@media (max-width: 960px) {
+		.homeCols {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	/* a phone: the cover small beside the title, where you are and what to do under both; three covers to a row */
+	@media (max-width: 720px) {
+		.home {
+			gap: 28px;
+		}
+		.nowCard {
+			grid-template-columns: 88px minmax(0, 1fr);
+			align-items: start;
+			gap: 6px 14px;
+			padding: 16px;
+		}
+		.nowText {
+			display: contents;
+		}
+		.nowCard > .coverLink {
+			grid-row: 1 / span 4;
+		}
+		.cover.nowCover {
+			width: 88px;
+		}
+		.nowCard .readingText,
+		.nowTitle,
+		.nowMeta {
+			grid-column: 2;
+		}
+		.nowTitle {
+			margin: 2px 0 0;
+			font-size: 25px;
+		}
+		.nowCard .scrub,
+		.nowCard .times,
+		.nowCard .readingControls {
+			grid-column: 1 / -1;
+		}
+		.nowCard .scrub {
+			margin-top: 14px;
+		}
+		.nowCard .readingControls {
+			margin-top: 10px;
+		}
+		.nowCard .readingControls label {
+			flex: 1 1 100%;
+		}
+		.nowCard .readingControls input {
+			flex: 1;
+		}
+		.nowCard.idle {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.startCards {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.shelf {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 18px 12px;
+		}
+		/* three full rows */
+		.shelf > :nth-child(n + 10) {
+			display: none;
+		}
+	}
+}

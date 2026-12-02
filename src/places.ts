@@ -1,10 +1,10 @@
-// The places page (places.html): every place in the catalog (where a book's story takes place, its setting), as a
-// tree: the worlds and places that are part of none at the top, and within each the places that are part of it
-// (place-tree.ts). A search lists the places whose name matches, each with what it is within. Each links to its own
+// The places page (places.html): every place in the catalog (where a book's story takes place, its setting), as
+// nested cards: the worlds and places that are part of none at the top, and inside each the places that are part of
+// it (place-tree.ts). A search lists the places whose name matches, each with what it is within. Each links to its own
 // page (place.html: place.ts); + Add a place opens a new place's form there (place.html#new). The list reads only
 // the places' records (each keeps how many books are set there).
 import {startPage, afterSaving, queryCatalog} from './store.js';
-import {byId, fieldById, spell, plural, buildElement, fillElement} from './dom.js';
+import {byId, fieldById, spell, plural, buildElement, fillElement, emptyCatalog} from './dom.js';
 import {Text} from './modules/text.js';
 import {PlaceTree, readPlaces} from './place-tree.js';
 import type {PlaceEntry} from './place-tree.js';
@@ -23,11 +23,13 @@ export function render() {
 	if (!LIST.length) {
 		fillElement(
 			byId('placeBody'),
-			buildElement(
-				'p',
-				{class: 'empty'},
-				spell("No places yet: add one, or type where a book's story takes place on its Edit page."),
-			),
+			TOTAL_BOOKS
+				? buildElement(
+						'p',
+						{class: 'empty'},
+						spell("No places yet: add one, or type where a book's story takes place on its Edit page."),
+					)
+				: emptyCatalog(),
 		);
 		return;
 	}
@@ -36,15 +38,15 @@ export function render() {
 		fillElement(
 			byId('placeBody'),
 			found.length
-				? found.map(x => {
-						const within = x.parentIds
-							.map(p => tree.byId.get(p)?.name)
-							.filter(Boolean)
-							.join(', ');
-						return buildElement(
-							'div',
-							{class: 'srow'},
-							tree.row(
+				? buildElement(
+						'ul',
+						{class: 'placeCards top found'},
+						found.map(x => {
+							const within = x.parentIds
+								.map(p => tree.byId.get(p)?.name)
+								.filter(Boolean)
+								.join(', ');
+							return tree.card(
 								x,
 								within
 									? [
@@ -56,10 +58,16 @@ export function render() {
 											),
 										]
 									: [],
-							),
-						);
-					})
-				: buildElement('p', {class: 'empty'}, spell('No places match your search.')),
+							);
+						}),
+					)
+				: buildElement(
+						'p',
+						{class: 'empty'},
+						spell(
+							'No places match your search. Try part of a name, or clear the search to see every place.',
+						),
+					),
 		);
 		return;
 	}

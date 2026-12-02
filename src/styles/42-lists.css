@@ -1,0 +1,269 @@
+/* The lists the pages show: places as nested cards (.placeCards), and books as cards (.book, each its cover and what tells it
+   apart) or as tiles of a cover grid (.tile), grouped under their series' headings. */
+@layer components {
+	/* ---------------------------------------------------------------- a series' heading over its books */
+	.series-group {
+		margin-bottom: 32px;
+	}
+	.series-title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 6px 10px;
+		margin: 0 0 10px;
+		color: var(--ink);
+		font-family: var(--font-display);
+		font-size: 21px;
+		font-weight: 800;
+		font-stretch: 88%;
+		letter-spacing: -0.015em;
+		line-height: 1.15;
+	}
+	.series-title a:not(.authorlink) {
+		color: inherit;
+		text-decoration: none;
+	}
+	.series-title a:not(.authorlink):hover {
+		text-decoration: underline;
+		text-decoration-thickness: 1.5px;
+		text-underline-offset: 0.18em;
+	}
+	/* the count and pills beside it are read, not titles */
+	.series-title .n {
+		color: var(--ink-2);
+		font: 400 var(--text-meta) / 1.4 var(--font-text);
+		letter-spacing: 0;
+	}
+	.series-title .status,
+	.series-title .authorlink {
+		align-self: center;
+	}
+	.series-note {
+		margin: -4px 0 12px;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+
+	/* ---------------------------------------------------------------- books as cards */
+	/* A list's books, as many side by side as fit: each its square cover, then what tells it apart, fine lines
+	   between. */
+	.cards {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+		column-gap: 28px;
+	}
+	.book {
+		display: flex;
+		align-items: flex-start;
+		gap: 14px;
+		min-width: 0;
+		padding: 12px 0;
+		border-bottom: 1px solid var(--line);
+	}
+	.book .info {
+		flex: 1;
+		min-width: 0;
+		padding-top: 2px;
+	}
+	.book .title {
+		font-size: var(--text-body);
+		font-weight: 600;
+		line-height: 1.35;
+		overflow-wrap: anywhere;
+	}
+	.book .title a {
+		color: inherit;
+		text-decoration: none;
+	}
+	.book .title a:hover {
+		text-decoration: underline;
+	}
+	.book .meta {
+		margin-top: 2px;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.book .meta a {
+		color: inherit;
+		text-decoration: none;
+	}
+	.book .meta a:hover {
+		color: var(--ink);
+		text-decoration: underline;
+	}
+	.book .read {
+		margin-top: 2px;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	/* the book you are listening to: the accent's words after its on-air dot */
+	.book .reading {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		margin-top: 3px;
+		color: var(--accent-text);
+		font-size: var(--text-meta);
+		font-weight: 600;
+	}
+	.book .reading::before {
+		content: '';
+		flex: none;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--accent);
+		translate: 0 -1px;
+		animation: on-air 1.8s ease-out infinite;
+	}
+	/* the titles a book's editions were released under besides its own */
+	.alsoTitled {
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+
+	/* ---------------------------------------------------------------- books as tiles of a cover grid */
+	/* Each its square cover, its title under it and a line or two about it (book-list.js bookTile). */
+	.tiles {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+		gap: 22px 18px;
+	}
+	.tile {
+		min-width: 0;
+	}
+	.cover.tileCover {
+		width: 100%;
+	}
+	.tileTitle {
+		display: block;
+		margin-top: 9px;
+		color: var(--ink);
+		font-size: var(--text-ui);
+		font-weight: 600;
+		line-height: 1.3;
+		text-decoration: none;
+		overflow-wrap: anywhere;
+	}
+	.tileTitle:hover {
+		text-decoration: underline;
+	}
+	.tileMeta {
+		margin-top: 2px;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		line-height: 1.35;
+		overflow-wrap: anywhere;
+	}
+	.tileMeta a {
+		color: inherit;
+		text-decoration: none;
+	}
+	.tileMeta a:hover {
+		color: var(--ink);
+		text-decoration: underline;
+	}
+	.tileMeta .live {
+		margin-right: 6px;
+		vertical-align: 1px;
+	}
+	/* the book you are listening to */
+	.tile.on .tileTitle {
+		color: var(--accent-text);
+	}
+
+	/* ---------------------------------------------------------------- places as nested cards */
+	/* A place's card holds the cards of the places within it, each a step in and a shade off its ground, so a
+	   world, its countries and their cities read as one block each. */
+	.placeCards {
+		display: grid;
+		gap: 10px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	/* the outermost: places without others within side by side, a world with places within a whole row, its
+	   countries side by side inside it */
+	.placeCards.top {
+		grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+		align-items: start;
+		gap: 12px;
+	}
+	.placeCards.top > .placeCard:has(> .placeCards) {
+		grid-column: 1 / -1;
+	}
+	.placeCards.top > .placeCard > .placeCards {
+		grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+		align-items: start;
+	}
+	.placeCard {
+		min-width: 0;
+		padding: 14px 16px;
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+	}
+	.placeCards.inner {
+		margin-top: 12px;
+	}
+	.placeCards.inner > .placeCard {
+		padding: 10px 14px;
+		border-radius: var(--radius-md);
+		background: var(--card);
+		box-shadow: var(--shadow-1);
+	}
+	.placeCards.inner .placeCards.inner > .placeCard {
+		background: var(--surface);
+		box-shadow: none;
+	}
+	.placeCardHead {
+		min-width: 0;
+	}
+	.placeName {
+		color: var(--ink);
+		font-family: var(--font-display);
+		font-size: 19px;
+		font-weight: 700;
+		font-stretch: 92%;
+		letter-spacing: -0.01em;
+		line-height: 1.2;
+		text-decoration: none;
+		overflow-wrap: anywhere;
+	}
+	.placeCards.inner .placeName {
+		font-size: 16px;
+	}
+	.placeName:hover {
+		text-decoration: underline;
+		text-decoration-thickness: 1.5px;
+		text-underline-offset: 0.18em;
+	}
+	.placeMeta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px 0;
+		margin: 3px 0 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		font-variant-numeric: tabular-nums;
+	}
+	.placeMeta > span + span::before {
+		content: '·';
+		margin: 0 7px;
+	}
+	.placeNote {
+		margin: 6px 0 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		line-height: 1.45;
+	}
+	.within {
+		color: var(--ink-2);
+		font-family: var(--font-text);
+		font-size: var(--text-meta);
+		font-weight: 400;
+		letter-spacing: 0;
+	}
+	.within a {
+		color: inherit;
+	}
+}

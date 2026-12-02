@@ -1,0 +1,11 @@
+{% layout 'layout' title: 'Insights' nav: 'insights.html' script: 'insights.js' %}
+	<h1 class="pageTitle">Insights</h1>
+	<p class="sub" id="subtitle">Loading&hellip;</p>
+	<div id="bgTask" class="bgTask" role="status" aria-live="polite"></div>
+	<p id="ioStatus" class="ioStatus" role="status"></p>
+
+	{%- comment -%}
+		Your listening (insights.js draws it): the big figures, the listens and the hours per year as bars, and the
+		narrators, authors and genres of the books you listened to.
+	{%- endcomment %}
+	<div id="results" class="insights"></div>

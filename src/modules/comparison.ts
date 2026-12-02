@@ -85,7 +85,7 @@ const BOOK_FIELDS: [BookField, string][] = [
 	['a', 'Authors'],
 	['s', 'Series'],
 	['sn', 'Number in series'],
-	['r', 'Dates read'],
+	['r', 'Dates listened'],
 ];
 const EDITION_FIELDS: [EditionField, string][] = [
 	['n', 'Narrators'],
@@ -162,7 +162,7 @@ export class Comparison {
 	}
 
 	/**
-	 * What book `after` (book `before` once imported into) gained, as short lines: the book's ("read
+	 * What book `after` (book `before` once imported into) gained, as short lines: the book's ("listened
 	 * 2024-03-01", "Hardcover id") and its editions' ("narrators", "another edition (...)"). `title` names
 	 * the book, when the lines are about several.
 	 */
@@ -171,7 +171,7 @@ export class Comparison {
 		const lines: Phrase[] = [];
 		const editions: Phrase[] = [];
 		const dates = after.read.filter(d => !before.read.includes(d));
-		if (dates.length) lines.push(P('read {dates}', {dates: dates.join(', ')}));
+		if (dates.length) lines.push(P('listened {dates}', {dates: dates.join(', ')}));
 		for (const [key] of Object.entries(after.external))
 			if (!before.idOn(key)) lines.push(P('{catalog} id', {catalog: ExternalCatalog.name(key)}));
 		after.editions.forEach((ed, i) => {

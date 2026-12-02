@@ -1,0 +1,60 @@
+/* The design tokens: colors (light and dark through light-dark(), which follows color-scheme), type, radii and
+   shadows. Nothing else names a color: a page in dark mode is the same rules with the other side of each token.
+   :root[data-theme] picks a scheme whatever the system's (the theme switch sets it). */
+@layer tokens {
+	:root {
+		color-scheme: light dark;
+
+		/* grounds */
+		--bg: light-dark(#ffffff, #0f0f11); /* the page */
+		--surface: light-dark(#f4f3ef, #18181b); /* quiet panels, bands, the nav bar */
+		--surface-2: light-dark(#e9e7e1, #26262b); /* chips, tracks, pressed */
+		--card: light-dark(#ffffff, #1e1e22); /* raised panels, inputs */
+
+		/* ink */
+		--ink: light-dark(#141414, #f2f1ec);
+		--ink-2: light-dark(#57554f, #b3b1aa); /* secondary text: the faintest color for text that is read */
+		--ink-3: light-dark(#8a8881, #7f7d77); /* placeholders, decoration, large numerals only */
+		--line: light-dark(#e3e1da, #2f2f35);
+
+		/* the one accent, vermilion, the on-air light: the main action, and the book you are listening to */
+		--accent: light-dark(#d93a22, #ff6a4d);
+		--on-accent: light-dark(#ffffff, #1a0703);
+		--accent-text: color-mix(in oklab, var(--accent) 80%, var(--ink));
+
+		/* hues for states: a series' listening status, notes, warnings */
+		--amber: light-dark(#b97f00, #f0b43a);
+		--blue: light-dark(#2f63d6, #7aa2ff);
+		--green: light-dark(#23845a, #5fcf98);
+		--slate: light-dark(#6b7280, #9aa1ad);
+		--error: light-dark(#c0392b, #ff8a7a);
+
+		/* type: Archivo (narrowed) for titles, Inter for everything read */
+		--font-display: 'Archivo', 'Arial Narrow', system-ui, sans-serif;
+		--font-text: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+		--font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+		--text-body: 15px;
+		--text-ui: 14px;
+		--text-meta: 13px;
+		--text-small: 12px; /* the smallest text there is */
+
+		/* shapes */
+		--radius-sm: 6px;
+		--radius: 8px;
+		--radius-md: 10px;
+		--radius-lg: 14px;
+		--radius-xl: 16px;
+		--shadow-1: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.06);
+		--shadow-2: 0 0 0 1px var(--line), 0 16px 36px -26px rgb(0 0 0 / 0.45);
+
+		/* the page's column */
+		--content: 1120px;
+		--gutter: clamp(16px, 3vw, 36px);
+	}
+	:root[data-theme='light'] {
+		color-scheme: light;
+	}
+	:root[data-theme='dark'] {
+		color-scheme: dark;
+	}
+}

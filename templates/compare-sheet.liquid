@@ -1,0 +1,31 @@
+{%- comment -%}
+	The full-screen comparison (compare-sheet.ts): a modal dialog over the page, with its step line (Pick, Review,
+	Apply), the title beside the mark of the catalog it is about, what is compared, and Apply and Cancel at its foot.
+	Import & sync opens an import, a shelf comparison and Merge of a backup in it (merge: true adds Merge's choice of
+	version), Tidy up the preview of Box sets. The ids are the ones the preview had when it opened under a panel. The
+	title takes the focus as it opens (autofocus), so a screen reader says what it is and Tab goes on to its ticks.
+{%- endcomment %}
+	<dialog class="compareSheet" id="importPreview" aria-labelledby="importPreviewTitle">
+		<div class="sheetTop">
+			<div class="sheetBar">
+				<ol class="steps" id="compareSteps" aria-label="Steps">
+					<li data-step="pick"><span class="stepNo" aria-hidden="true">1</span>Pick</li>
+					<li data-step="review"><span class="stepNo" aria-hidden="true">2</span>Review</li>
+					<li data-step="apply"><span class="stepNo" aria-hidden="true">3</span>Apply</li>
+				</ol>
+				<button type="button" class="btn ghost sheetClose" id="importClose" title="Close, changing nothing"><span class="icon i-x" aria-hidden="true"></span><span class="visuallyHidden">Close</span></button>
+			</div>
+			<div class="sheetHead"><span class="sheetMark" id="importPreviewMark"></span><h2 id="importPreviewTitle" tabindex="-1" autofocus></h2></div>
+		</div>
+		<div class="sheetBody">
+			{%- if merge %}
+			<p id="mergePrefer" class="mergePrefer"><label>Where both changed a book's title, author or series, or what a series or person has, keep
+				<select id="mergePreferSelect"><option value="mine">this catalog's version</option><option value="backup">the backup's version</option></select></label></p>
+			{%- endif %}
+			<div id="importPreviewBody"></div>
+		</div>
+		<div class="formbtns sheetFoot">
+			<button type="button" class="save" id="importConfirm">Apply</button>
+			<button type="button" id="importCancel">Cancel</button>
+		</div>
+	</dialog>

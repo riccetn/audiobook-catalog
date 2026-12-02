@@ -156,6 +156,38 @@ export class Text {
 	}
 
 	/**
+	 * How well `name` matches what was typed, both as norm() has them: 0 when it starts with it, 1 when a word of it
+	 * does, 2 when it holds it elsewhere, -1 when it doesn't (Search lists the best first).
+	 */
+	static matchRank(name: string, typed: string): number {
+		if (!typed) return -1;
+		if (name.startsWith(typed)) return 0;
+		if (name.includes(' ' + typed)) return 1;
+		return name.includes(typed) ? 2 : -1;
+	}
+
+	/**
+	 * `text` in parts, each with whether it is `typed` (in any case), as Search marks what matched:
+	 * matchParts('The Salt Road', 'salt') -> [['The ', false], ['Salt', true], [' Road', false]]. One part, not
+	 * matched, when it is nowhere in it.
+	 */
+	static matchParts(text: string, typed: string): [string, boolean][] {
+		const lower = text.toLowerCase(),
+			find = typed.trim().toLowerCase();
+		const out: [string, boolean][] = [];
+		let at = 0;
+		// toLowerCase() keeps the length of the latin, greek and cyrillic letters, which a name is written in here
+		if (find && lower.length === text.length)
+			for (let i = lower.indexOf(find); i >= 0; i = lower.indexOf(find, at)) {
+				if (i > at) out.push([text.slice(at, i), false]);
+				out.push([text.slice(i, i + find.length), true]);
+				at = i + find.length;
+			}
+		if (at < text.length) out.push([text.slice(at), false]);
+		return out;
+	}
+
+	/**
 	 * norm() as it was before it knew other scripts: everything but a-z and 0-9 dropped. Only for reading
 	 * "Not duplicates" marks written then (see Duplicates.pairKey).
 	 */
@@ -295,6 +327,46 @@ export class Text {
 		const daysInMonth = new Date(Date.UTC(Number(y), month, 0)).getUTCDate();
 		if (day < 1 || day > daysInMonth) return null;
 		return `${y}-${pad(month)}-${pad(day)}`;
+	}
+
+	/**
+	 * A date as the catalog keeps it, in words in the language `locales` name (Intl): "2024-02-15" as "February 15,
+	 * 2024" (or "15 February 2024", ...), and a date kept only in part as it is kept: "2024-02" as "February 2024",
+	 * "2024" as "2024". Text that is no such date is given back as it is.
+	 * @param locales the languages to write it in, best first (the browser's); an unknown one is passed over
+	 * @param month 'short' for "Feb", where room is short
+	 */
+	static dateInWords(date: string, locales: readonly string[] = [], month: 'long' | 'short' = 'long'): string {
+		const kept = Text.parseDate(date);
+		if (kept === null) return date;
+		const [y, m, d] = kept.split('-').map(Number);
+		const options: Intl.DateTimeFormatOptions = {year: 'numeric', timeZone: 'UTC'};
+		if (m !== undefined) options.month = month;
+		if (d !== undefined) options.day = 'numeric';
+		const when = new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1));
+		// a year below 100 is a year, not 1900 and something
+		when.setUTCFullYear(y);
+		return new Intl.DateTimeFormat(Text.languages(locales), options).format(when);
+	}
+
+	/**
+	 * Items as one list in the language `locales` name (Intl): "a, b and c" (or "a, b, and c", ...).
+	 */
+	static listInWords(items: string[], locales: readonly string[] = []): string {
+		return new Intl.ListFormat(Text.languages(locales), {type: 'conjunction'}).format(items);
+	}
+
+	/**
+	 * The languages of `locales` Intl can be asked for, best first: one that is no language tag at all is left out.
+	 */
+	static languages(locales: readonly string[]): string[] {
+		return locales.filter(locale => {
+			try {
+				return Intl.getCanonicalLocales(locale).length > 0;
+			} catch {
+				return false;
+			}
+		});
 	}
 
 	/**

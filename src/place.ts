@@ -18,15 +18,24 @@ import {
 	queryCatalog,
 	valueFromPageHash,
 	idFromAddress,
-	bookPageHref,
-	seriesPageHref,
 	placePageHref,
 	namedPlacePageHref,
 	hashValue,
 	authorPageHref,
 	setAddress,
 } from './store.js';
-import {showIoStatus, byId, fieldById, spell, spellParts, plural, buildElement, fillElement, joined} from './dom.js';
+import {
+	showIoStatus,
+	byId,
+	fieldById,
+	spell,
+	spellParts,
+	plural,
+	buildElement,
+	fillElement,
+	joined,
+	scrollBehavior,
+} from './dom.js';
 import {
 	externalFields,
 	fillExternalFields,
@@ -34,9 +43,11 @@ import {
 	externalLinks,
 	linksField,
 	webLinks,
+	showFilledIds,
+	idMenu,
 } from './id-fields.js';
 import {comboField} from './combo-box.js';
-import {nameLinks, authorLinks} from './book-list.js';
+import {nameLinks, listTile} from './book-list.js';
 import {PlaceTree, readPlaces} from './place-tree.js';
 import type {PlaceEntry} from './place-tree.js';
 import type {Book} from './modules/book.js';
@@ -47,6 +58,8 @@ export let SHOWN: string | null = null; // the id of the place shown (#place=...
 export let NEW_IN: string | null = null;
 let EDITING: string | null = null; // the id of the place the form is editing, or null (a new place's form: NEW_IN)
 let PLACES: PlaceEntry[] = []; // every place's record, for the tree of the places within the one shown
+/** the catalogs whose id field the form shows though it is empty (picked under + Add an id, or typed into) */
+const IDS_SHOWN: Set<string> = new Set();
 let REMOVING: string | null = null; // the place Remove was pressed for once, which a second press removes
 let JOINING: string | null = null; // the name of another place Save was pressed once to rename it to, which a second press joins
 // the names of the authors the catalog has, which the form's Created by offers as they are typed
@@ -80,50 +93,65 @@ async function loadShown() {
 	await loadRecords({books: books.flat().map(key => key as string)});
 }
 
-/**
- * A book on a place's page: its title (a link to it), its authors, and its series and number.
- */
-function bookLine(b: Book): HTMLLIElement {
-	return buildElement(
-		'li',
-		{},
-		buildElement('a', {href: bookPageHref(b.id || '')}, b.title),
-		b.authors.length > 0 && [
-			' ',
-			buildElement('span', {class: 'with'}, spellParts('by {authors}', {authors: authorLinks(b.authors)})),
-		],
-		b.series && [
-			' ',
-			buildElement(
-				'span',
-				{class: 'with'},
-				spellParts(b.number ? '{series} #{number}' : '{series}', {
-					series: buildElement('a', {href: seriesPageHref(CATALOG.idFor('series', b.series))}, b.series),
-					number: b.number || '',
-				}),
-			),
-		],
-	);
-}
-
 /** The books set in `name` (not the places within it), by title. */
 function booksSetIn(name: string): Book[] {
 	return CATALOG.books.filter(b => b.places.includes(name)).sort((x, y) => x.title.localeCompare(y.title));
 }
 
-/** A group of books on the page: its heading (a place's link, or text), how many, and the books. */
+/**
+ * A group of books on the page, as covers: under its heading (a place's link, or text) with how many, or (null)
+ * under none, the books set in the place alone.
+ */
 function bookGroup(heading: Child, books: Book[]): HTMLElement {
 	return buildElement(
 		'div',
 		{class: 'series-group'},
+		heading !== null &&
+			buildElement(
+				'p',
+				{class: 'series-title'},
+				heading,
+				' ',
+				buildElement('span', {class: 'n'}, plural(books.length, 'book')),
+			),
 		buildElement(
-			'p',
-			{class: 'series-title'},
-			heading,
-			' ',
-			buildElement('span', {class: 'n'}, plural(books.length, 'book')),
+			'div',
+			{class: 'tiles'},
+			books.map(b => listTile(b, true)),
 		),
-		buildElement('ul', {class: 'author-books'}, books.map(bookLine)),
+	);
+}
+
+/**
+ * The places `name` is within, outermost first, by the first place each is part of (a place part of several names
+ * the others in its facts).
+ */
+function placePath(name: string): string[] {
+	const path: string[] = [];
+	const seen = new Set([name]);
+	const firstParent = (n: string): string | undefined => {
+		const id = CATALOG.nameIds.places.get(n);
+		return id === undefined ? undefined : CATALOG.places.get(id)?.parents[0];
+	};
+	for (let at = firstParent(name); at !== undefined && !seen.has(at); at = firstParent(at)) {
+		path.unshift(at);
+		seen.add(at);
+	}
+	return path;
+}
+
+/**
+ * The breadcrumb over the page's heading: Places, then what the place is within, each a link, then the place.
+ * @param here what the page shows: the place's name, or "New place"
+ * @param path the places it is within, outermost first (placePath)
+ */
+function showCrumbs(here: string, path: string[]) {
+	const link = (href: string, text: string) => buildElement('li', {}, buildElement('a', {href}, text));
+	fillElement(
+		byId('crumbList'),
+		link('places.html', spell('Places')),
+		path.map(p => link(namedPlacePageHref(p), p)),
+		buildElement('li', {}, buildElement('span', {'aria-current': 'page'}, here)),
 	);
 }
 
@@ -162,30 +190,45 @@ function renderPlacePage(id: string) {
 			),
 		info.owner && buildElement('p', {class: 'place-fact'}, spell('Rights held by {owner}', {owner: info.owner})),
 	];
-	// the places within it, as a tree with this one at the top
+	// the places within it, as cards, each with the places within it inside
 	const tree = new PlaceTree(PLACES);
-	const self = tree.byId.get(id);
-	const subtree = self && (tree.children.get(id) || []).length > 0 && tree.draw([self], false);
+	const kids = tree.children.get(id) || [];
+	byId('pageTitle').textContent = name;
+	showCrumbs(name, placePath(name));
 	const out: Child[] = [
-		buildElement('div', {class: 'author-head'}, buildElement('h2', {class: 'author-name'}, name)),
-		...facts,
-		info.note && buildElement('div', {class: 'author-bio'}, buildElement('p', {}, info.note)),
-		links.length > 0 && buildElement('p', {class: 'author-links'}, joined(links, ' ')),
-		subtree &&
-			buildElement(
-				'div',
-				{class: 'series-group'},
-				buildElement('p', {class: 'series-title'}, spell('Places within it')),
-				subtree,
-			),
-		own.length > 0 && bookGroup(spell(within.length ? 'Set here' : 'Books'), own),
-		...within.map(p => bookGroup(buildElement('a', {href: namedPlacePageHref(p.name)}, p.name), p.books)),
+		buildElement(
+			'div',
+			{class: 'placeFacts'},
+			...facts,
+			info.note && buildElement('div', {class: 'author-bio'}, buildElement('p', {}, info.note)),
+			links.length > 0 && buildElement('p', {class: 'author-links'}, joined(links, ' ')),
+		),
 		buildElement(
 			'div',
 			{class: 'page-actions'},
-			buildElement('button', {type: 'button', class: 'aedit', onclick: () => openPlaceForm(id)}, spell('Edit')),
+			buildElement(
+				'button',
+				{type: 'button', class: 'btn aedit', onclick: () => openPlaceForm(id)},
+				buildElement('span', {class: 'icon i-edit', 'aria-hidden': 'true'}),
+				spell('Edit'),
+			),
 			buildElement('a', {class: 'sedit', href: '#new=' + hashValue(id)}, spell('+ Add a place within it')),
 		),
+		kids.length > 0 &&
+			buildElement(
+				'section',
+				{class: 'placePart', 'aria-labelledby': 'withinHead'},
+				buildElement('h2', {class: 'placeHead', id: 'withinHead'}, spell('Places within it')),
+				tree.draw(kids),
+			),
+		(own.length > 0 || within.length > 0) &&
+			buildElement(
+				'section',
+				{class: 'placePart', 'aria-labelledby': 'booksHead'},
+				buildElement('h2', {class: 'placeHead', id: 'booksHead'}, spell('Books set here')),
+				own.length > 0 && bookGroup(within.length ? spell('Set here') : null, own),
+				...within.map(p => bookGroup(buildElement('a', {href: namedPlacePageHref(p.name)}, p.name), p.books)),
+			),
 	];
 	fillElement(byId('placeBody'), out);
 }
@@ -193,9 +236,11 @@ function renderPlacePage(id: string) {
 /** A new place's page: only its form, open, with the place it is within (when it was added from one). */
 function renderNewPlace() {
 	document.title = spell('{page} · Audiobook Catalog', {page: spell('New place')});
+	byId('pageTitle').textContent = spell('New place');
 	byId('subtitle').textContent = NEW_IN
 		? spell('A new place within {place}', {place: NEW_IN})
 		: spell('A new place: a world, or somewhere in one');
+	showCrumbs(spell('New place'), NEW_IN ? [...placePath(NEW_IN), NEW_IN] : []);
 	fillElement(byId('placeBody'));
 }
 
@@ -219,11 +264,13 @@ export function openPlaceForm(id: string | null) {
 	fieldById('sf_owner').value = info.owner || '';
 	fieldById('sf_note').value = info.note || '';
 	fillExternalFields('sf_ext_', 'place', info.external);
+	IDS_SHOWN.clear();
+	showFilledIds('sf_ext_', 'place', IDS_SHOWN);
 	fieldById('sf_links').value = info.links.join('\n');
 	byId('placeFormError').textContent = '';
 	const form = byId('placeForm');
 	form.classList.add('open');
-	form.scrollIntoView({behavior: 'smooth', block: 'center'});
+	form.scrollIntoView({behavior: scrollBehavior(), block: 'center'});
 	if (id === null) fieldById('sf_name').focus();
 }
 
@@ -462,11 +509,15 @@ export const READY = (() => {
 		byId('sf_byBox'),
 		comboField(buildElement('input', {id: 'sf_by'}), {names: () => AUTHOR_NAMES, multiple: true}),
 	);
-	fillElement(byId('sf_ext'), externalFields('sf_ext_', 'place'));
+	// only the catalogs it has an id in show a field, and + Add an id the others', as on the Edit page
+	fillElement(byId('sf_ext'), externalFields('sf_ext_', 'place', [], {marks: true}));
+	fillElement(byId('sf_extMore'), idMenu('sf_ext_', 'place', IDS_SHOWN, byId('sf_ext')));
+	byId('sf_ext').addEventListener('focusout', () => showFilledIds('sf_ext_', 'place', IDS_SHOWN));
 	fillElement(
 		byId('sf_linksBox'),
 		linksField('sf_links', 'place', group => document.getElementById('sf_ext_' + group) as FormField | null, {
 			label: spell('Other links, one per line'),
+			onMoved: () => showFilledIds('sf_ext_', 'place', IDS_SHOWN),
 		}),
 	);
 	byId('placeForm').addEventListener('submit', e => {

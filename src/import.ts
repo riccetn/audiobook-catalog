@@ -1,10 +1,12 @@
-// The import and export page: comparing the catalog with export files (Audible's, Goodreads') and with catalogs'
-// shelves (Hardcover's, AudiobookDB's), to take books and values from them (and send books and reads to those
-// shelves), files for other catalogs' imports, and backups. It knows the external catalogs only through
-// CatalogConnectors and their base classes (FileImporter, FileExporter, ShelfSync, CatalogClient), and each
-// catalog's panel by its prefix (its CATALOG). It shows only how many books there are until an action needs
-// every book (an import, Check, Box sets, a comparison, Export, Restore or Merge), and then holds the whole
-// catalog. Loading and saving live in store.ts, syncing devices in sync.ts.
+// Import & sync (import.html): three states on top (the last backup, the last sync, your server), then a card per
+// external catalog: comparing the catalog with export files (Audible's, Goodreads') and with catalogs' shelves
+// (Hardcover's, AudiobookDB's), to take books and values from them (and send books and reads to those shelves), and
+// files for other catalogs' imports; then backups, your server, syncing devices and setting up another device. A
+// comparison (and Merge of a backup) opens full screen (compare-sheet.ts). It knows the external catalogs only
+// through CatalogConnectors and their base classes (FileImporter, FileExporter, ShelfSync, CatalogClient), and each
+// catalog's card by its prefix (its CATALOG). It shows only how many books there are until an action needs every
+// book (an import, a comparison, Export, Restore or Merge), and then holds the whole catalog. Loading and saving live
+// in store.ts, syncing devices in sync.ts; Check, Box sets and the exclusions are Tidy up's (tidy.ts).
 import {Text} from './modules/text.js';
 import type {Phrase} from './modules/text.js';
 import {Catalog} from './modules/catalog.js';
@@ -16,7 +18,6 @@ import {ExternalCatalog} from './modules/external-catalog.js';
 import {Comparison} from './modules/comparison.js';
 import {WrongPassphrase, UnrelatedCatalogs} from './modules/catalog-sync.js';
 import {DeviceSetup} from './modules/device-setup.js';
-import {Merger} from './modules/merger.js';
 import {Validator} from './modules/validator.js';
 import {
 	CATALOG,
@@ -33,6 +34,7 @@ import {
 	noteBackup,
 	backupAge,
 	backupAgeText,
+	needsBackup,
 	bookPageHref,
 } from './store.js';
 import {savedPassphrase, savePassphrase, lastSync, syncCatalog} from './sync.js';
@@ -56,6 +58,9 @@ import {
 	saveKey,
 	catalogClient,
 } from './connections.js';
+import {catalogIcon} from './id-fields.js';
+import {openSheet, closeSheet, showSheetButtons, whenSheetCloses} from './compare-sheet.js';
+import type {SheetStep} from './compare-sheet.js';
 import type {Child} from './dom.js';
 import type {Book} from './modules/book.js';
 import type {FileImporter} from './modules/file-importer.js';
@@ -77,8 +82,83 @@ function refreshPage() {
 	return afterSaving(async () => {
 		const count = await queryCatalog(r => r.count('books'));
 		byId('subtitle').textContent = spell('{count} audiobooks in the catalog', {count});
-		byId('backupState').textContent = backupAgeText(await backupAge());
+		const age = await backupAge();
+		byId('backupState').textContent = backupAgeText(age);
+		showBackupTile(age);
 	});
+}
+
+// ------------------------------------------------------------------ the three states on top
+/**
+ * How long ago something was, as a tile says it: "Just now", "2 hours ago", "Yesterday", "12 days ago".
+ * @param ms milliseconds since then
+ */
+export function agoText(ms: number): string {
+	const minutes = Math.floor(ms / 60000),
+		hours = Math.floor(minutes / 60),
+		days = Math.floor(hours / 24);
+	if (minutes < 1) return spell('Just now');
+	if (hours < 1) return spell('{time} ago', {time: plural(minutes, 'minute')});
+	if (days < 1) return spell('{time} ago', {time: plural(hours, 'hour')});
+	if (days === 1) return spell('Yesterday');
+	return spell('{days} days ago', {days});
+}
+
+/**
+ * A tile's value, and its hue: `ok` green, `due` amber (something to do), neither plain.
+ */
+function showTile(id: string, text: string, hue: 'ok' | 'due' | '' = '') {
+	const tile = byId(id);
+	tile.textContent = text;
+	tile.classList.toggle('ok', hue === 'ok');
+	tile.classList.toggle('due', hue === 'due');
+}
+
+/** The Last backup tile: how old the last backup is, amber when a new one is due (needsBackup). */
+function showBackupTile(age: {days: number | null; changes: number}) {
+	const {days} = age;
+	showTile(
+		'backupTile',
+		days === null ? spell('None yet') : days === 0 ? spell('Today') : agoText(days * 86400000),
+		needsBackup(age) ? 'due' : days === null ? '' : 'ok',
+	);
+}
+
+/**
+ * The Synced tile: when this browser last synced, with Sync now; without a server or a passphrase, Set up sync,
+ * which goes to Sync between devices.
+ */
+function showSyncTile(last: {at: string} | null) {
+	const ready = Boolean(savedServer() && savedPassphrase());
+	showTile(
+		'syncTile',
+		!ready ? spell('Not set up') : last ? agoText(Date.now() - Date.parse(last.at)) : spell('Not yet'),
+		ready && last ? 'ok' : '',
+	);
+	byId('tileSyncBtn').hidden = !ready;
+	byId('tileSyncSetup').hidden = ready;
+}
+
+/** What the page knows of your server: none saved, saved but not asked yet, or what it answered when asked. */
+export type ServerState = 'none' | 'unchecked' | 'answering' | 'old' | 'refused' | 'failed';
+let SERVER_STATE: ServerState = 'unchecked';
+
+/** The Your server tile: whether it answers, as far as the page asked it. */
+function showServerTile() {
+	const state: ServerState = savedServer() ? SERVER_STATE : 'none';
+	const texts: Record<ServerState, string> = {
+		none: 'Not saved',
+		unchecked: 'Not checked',
+		answering: 'Answering',
+		old: 'Out of date',
+		refused: 'Refused the key',
+		failed: 'Not answering',
+	};
+	showTile(
+		'serverTile',
+		spell(texts[state]),
+		state === 'answering' ? 'ok' : state === 'none' || state === 'unchecked' ? '' : 'due',
+	);
 }
 
 /**
@@ -104,51 +184,6 @@ async function holdWholeCatalog(): Promise<boolean> {
  */
 async function withWholeCatalog(task: () => void): Promise<void> {
 	if (await holdWholeCatalog()) task();
-}
-
-// ------------------------------------------------------------------ the exclusions list
-/** The exclusions list, each entry with a Remove button that lets imports add it again. */
-export function showExclusions() {
-	const entries = CATALOG.exclusions.entries;
-	fillElement(
-		byId('exclusionsList'),
-		entries.length
-			? buildElement(
-					'ul',
-					{class: 'exclusionsList'},
-					...entries.map(entry =>
-						buildElement(
-							'li',
-							{},
-							buildElement('span', {}, entry),
-							' ',
-							buildElement(
-								'button',
-								{
-									type: 'button',
-									class: 'removeExclusion',
-									'data-entry': entry,
-									onclick: () => removeExclusion(entry),
-								},
-								spell('Remove'),
-							),
-						),
-					),
-				)
-			: buildElement('p', {class: 'ioNote'}, spell('Imports skip nothing: no book or edition is excluded.')),
-	);
-}
-
-/** Take `entry` off the exclusions list, with an Undo that puts it back. */
-function removeExclusion(entry: string) {
-	if (!CATALOG.removeExclusion(entry)) return;
-	persist();
-	showExclusions();
-	showIoStatus(spell('Imports may add {entry} again.', {entry}), false, () => {
-		CATALOG.addExclusions([entry]);
-		persist();
-		showExclusions();
-	});
 }
 
 /**
@@ -448,24 +483,13 @@ function idsToSave(compare: PendingCompare): number {
 }
 
 /**
- * The preview's buttons: the confirm button, labeled `confirm`, and Cancel; only Close when `confirm` is ''.
+ * Show `body` full screen under `title`, with its buttons (showSheetButtons): a comparison, a merge, or what applying
+ * one did.
+ * @param catalog the external catalog it is about, whose mark goes beside the title
  */
-function showPreviewButtons(confirm: string) {
-	const confirmBtn = byId('importConfirm');
-	confirmBtn.style.display = confirm ? '' : 'none';
-	confirmBtn.textContent = confirm;
-	byId('importCancel').textContent = spell(confirm ? 'Cancel' : 'Close');
-}
-
-/**
- * Show `body` in the preview under `title`, with its buttons (showPreviewButtons), and open it under the
- * panel `panelId` when given (openPreview).
- */
-function showPreview(title: string, body: Child[], confirm: string, panelId?: string) {
-	byId('importPreviewTitle').textContent = title;
-	fillElement(byId('importPreviewBody'), body);
-	showPreviewButtons(confirm);
-	if (panelId) openPreview(panelId);
+function showPreview(title: string, body: Child[], confirm: string, catalog?: string, step?: SheetStep) {
+	byId('mergePrefer').classList.toggle('show', Boolean(PENDING_MERGE));
+	openSheet(title, body, confirm, {catalog, step});
 }
 
 /** @returns the comparison's Apply button's label, for the changes ticked; '' for none */
@@ -475,7 +499,7 @@ function applyLabel(): string {
 }
 
 function updateApplyButton() {
-	showPreviewButtons(applyLabel());
+	showSheetButtons(applyLabel());
 }
 
 /**
@@ -739,7 +763,7 @@ function drawCompare() {
 	) {
 		out.push(para(spell('Nothing to take or send: both have the same.')));
 	}
-	showPreview(spell('Compare with {catalog}', {catalog: name}), out, applyLabel());
+	showPreview(spell('Compare with {catalog}', {catalog: name}), out, applyLabel(), compare.source);
 }
 
 /**
@@ -752,7 +776,7 @@ function shelfSections(compare: PendingCompare, sync: ShelfSync, result: ShelfCo
 	const out: Child[] = [];
 	if (plan) {
 		const dates = (d: string[] | undefined) =>
-			d && d.length ? spell(': read {dates}', {dates: d.join(', ')}) : '';
+			d && d.length ? spell(': listened {dates}', {dates: d.join(', ')}) : '';
 		out.push(
 			compareGroup(
 				spell('Not on your {catalog} {shelf} shelf', {catalog: label, shelf: plan.name}),
@@ -763,7 +787,7 @@ function shelfSections(compare: PendingCompare, sync: ShelfSync, result: ShelfCo
 				plan.add.map((a, i) => i),
 				spell(
 					sync.kind.SENDS_READS
-						? 'Tick a book to put it on your {shelf} shelf on {catalog}, with its dates read.'
+						? 'Tick a book to put it on your {shelf} shelf on {catalog}, with its dates listened.'
 						: 'Tick a book to put it on your {shelf} shelf on {catalog}.',
 					{shelf: plan.name, catalog: label},
 				),
@@ -771,25 +795,22 @@ function shelfSections(compare: PendingCompare, sync: ShelfSync, result: ShelfCo
 		);
 		out.push(
 			compareGroup(
-				spell('Reads {catalog} lacks', {catalog: label}),
+				spell('Dates listened {catalog} lacks', {catalog: label}),
 				plan.reads.map((a, i) =>
 					pickBox('reads', i, [a.books.map(Comparison.bookLine).join('; '), dates(a.dates)]),
 				),
 				'reads',
 				plan.reads.map((a, i) => i),
-				spell('Tick a book to add these reads to it on {catalog}.', {catalog: label}),
+				spell('Tick a book to add these dates to it on {catalog}.', {catalog: label}),
 			),
 		);
 	} else if (sync.kind.CLIENT.KEY_STORAGE)
 		out.push(
 			para(
-				spell(
-					'Save your {catalog} {key} (below the buttons) to compare your shelves too, and to put books on them.',
-					{
-						catalog: label,
-						key: spell(sync.kind.CLIENT.KEY_NAME),
-					},
-				),
+				spell('Save your {catalog} {key} in its card to compare your shelves too, and to put books on them.', {
+					catalog: label,
+					key: spell(sync.kind.CLIENT.KEY_NAME),
+				}),
 			),
 		);
 	if (idsFound.length || infoIds.length) {
@@ -842,7 +863,7 @@ function shelfSections(compare: PendingCompare, sync: ShelfSync, result: ShelfCo
 		if (plan.inexact.length)
 			out.push(
 				para(
-					spell("Dates read without a day, which {catalog} can't take: {count}", {
+					spell("Dates listened without a day, which {catalog} can't take: {count}", {
 						catalog: label,
 						count: plan.inexact.length,
 					}),
@@ -955,7 +976,7 @@ function notAudioSections(notAudio: NotAudio[], label: string, picks: boolean = 
 			? n.maybe
 				? spell(': {edition} is {said}', {edition: n.edition, said: n.said})
 				: spell(': {edition} is {said} on {catalog}', {edition: n.edition, said: n.said, catalog: label})
-			: spell(': read as {said} ({edition})', {said: n.said, edition: n.edition}),
+			: spell(': on your shelf as {said} ({edition})', {said: n.said, edition: n.edition}),
 		n.url && [
 			' ',
 			buildElement(
@@ -999,19 +1020,18 @@ function notAudioSections(notAudio: NotAudio[], label: string, picks: boolean = 
 			notAudio.filter(n => !n.yours).map(row),
 			null,
 			[],
-			spell('You read these on {catalog} as something else: pick the audiobook edition there.', {catalog: label}),
+			spell('You have these on {catalog} as something else: pick the audiobook edition there.', {catalog: label}),
 		),
 	];
 }
 
 /**
- * Open a comparison in the preview, under the panel of its source.
+ * Open a comparison full screen.
  */
 function openCompare(compare: Omit<PendingCompare, 'picks'>) {
-	closeImportPreview();
+	forgetPending();
 	PENDING_COMPARE = pendingCompare(compare);
 	drawCompare();
-	openPreview(`${compare.source}Panel`);
 }
 
 /**
@@ -1096,7 +1116,7 @@ function appliedText(
 			list,
 			n => spell('filled in {ids}', {ids: plural(n, ExternalCatalog.idName(family))}),
 		]),
-		[report.datesFilled, n => spell('filled in dates read on {books}', {books: plural(n, 'book')})],
+		[report.datesFilled, n => spell('filled in dates listened on {books}', {books: plural(n, 'book')})],
 		[report.isbnsFilled, n => spell('added ISBNs to {books}', {books: plural(n, 'book')})],
 		[report.editionsAdded, n => spell('added editions to {books}', {books: plural(n, 'book')})],
 		[report.detailsFilled, n => spell('filled in edition details on {books}', {books: plural(n, 'book')})],
@@ -1198,8 +1218,8 @@ function previewMerge() {
 		para(
 			spell(
 				m.conflicts.length
-					? 'Gaining genres, dates read or editions, or the version kept below: {count}'
-					: 'Gaining genres, dates read or editions: {count}',
+					? 'Gaining genres, dates listened or editions, or the version kept below: {count}'
+					: 'Gaining genres, dates listened or editions: {count}',
 				{count: m.updated.length},
 			),
 		),
@@ -1267,8 +1287,7 @@ function previewMerge() {
 	} else if (!changes) {
 		out.push(para(spell('Nothing to merge: this catalog already has everything in the backup.')));
 	}
-	byId('mergePrefer').classList.add('show');
-	showPreview(spell('Merge a backup'), out, !errors.length && changes ? spell('Merge') : '', 'backupPanel');
+	showPreview(spell('Merge a backup'), out, !errors.length && changes ? spell('Merge') : '');
 }
 
 function applyMerge() {
@@ -1306,9 +1325,8 @@ async function mergeBackupFile(file: File) {
 		const [{text}] = await readFiles([file]);
 		const backup = Backup.read(JSON.parse(text));
 		if (backup.books.some(b => !b.title || !b.authors.length)) throw new Error('missing title/author');
-		PENDING_COMPARE = null;
+		forgetPending();
 		PENDING_MERGE = {backup, fileName: file.name};
-		PENDING_TIDY = null;
 		previewMerge();
 	} catch (exc) {
 		closeImportPreview();
@@ -1323,126 +1341,6 @@ async function mergeBackupFile(file: File) {
 			true,
 		);
 	}
-}
-
-// ------------------------------------------------------------ Check the catalog, box sets
-// The check lists errors and warnings; box sets are previewed like an import and only applied when confirmed.
-let PENDING_TIDY: 'box-sets' | null = null; // 'box-sets', while its preview is open
-
-/**
- * Show the check or the box sets in the preview; its confirm button (labeled `confirm`) shows when PENDING_TIDY is set.
- */
-function showTidyPreview(title: string, body: Child[], confirm: string) {
-	PENDING_COMPARE = null;
-	PENDING_MERGE = null;
-	byId('mergePrefer').classList.remove('show');
-	showPreview(title, body, PENDING_TIDY ? confirm : '', 'checkPanel');
-}
-
-function checkCatalog() {
-	const {errors, warnings} = Validator.check(CATALOG, {contributors: true});
-	const out: Child[] = [
-		para(
-			spell(
-				'{books} books; {series} series, {totals} with a released total; {authors}, {narrators}, {publishers}, {described} with a bio or links.',
-				{
-					books: CATALOG.books.length,
-					series: CATALOG.nameIds.series.size,
-					totals: [...CATALOG.series.values()].filter(info => info.total !== undefined).length,
-					authors: plural(CATALOG.nameIds.authors.size, 'author'),
-					narrators: plural(CATALOG.nameIds.narrators.size, 'narrator'),
-					publishers: plural(CATALOG.nameIds.publishers.size, 'publisher'),
-					described: CATALOG.authors.size + CATALOG.narrators.size + CATALOG.publishers.size,
-				},
-			),
-		),
-	];
-	if (errors.length)
-		out.push(
-			para(spell('Errors ({count}):', {count: errors.length}), 'warn'),
-			messageList(
-				errors.map(e => spell(e)),
-				100,
-			),
-		);
-	if (warnings.length)
-		out.push(
-			para(spell('Needs a look ({count}):', {count: warnings.length}), 'warn'),
-			messageList(
-				warnings.map(w => spell(w)),
-				100,
-			),
-		);
-	if (!errors.length && !warnings.length) out.push(para(spell('No problems found.')));
-	PENDING_TIDY = null;
-	showTidyPreview(spell('Check the catalog'), out, '');
-}
-
-// Keep each box set as its own book and as its titles, in a copy of the catalog (Merger.boxSets).
-function boxSetsIntoCopy() {
-	const copy = CATALOG.clone();
-	const report = Merger.boxSets(copy.books, copy.exclusions);
-	const errors = Validator.bookErrors(copy);
-	return {copy, report, errors};
-}
-
-function previewBoxSets() {
-	const {report, errors} = boxSetsIntoCopy();
-	const out: Child[] = [
-		para(spell('Box sets: {count}', {count: report.boxSets.length})),
-		messageList(
-			report.boxSets.map(b =>
-				spell('{title} \u2014 {authors}: {titles} already here', {
-					title: b.title,
-					authors: Text.namesText(b.authors),
-					titles: plural(b.titles, 'title'),
-				}),
-			),
-		),
-	];
-	if (report.excluded.length)
-		out.push(para(spell('Skipped (excluded from imports): {count}', {count: report.excluded.length})));
-	out.push(
-		para(spell('New: {count}', {count: report.added.length})),
-		messageList(report.added.map(Comparison.bookLine)),
-	);
-	if (report.boxSets.some(b => b.added)) {
-		out.push(
-			para(
-				spell(
-					'A title not in the catalog yet is named \u201CSeries, Book N\u201D until you rename it on its card.',
-				),
-			),
-		);
-	}
-	if (errors.length) {
-		out.push(
-			para(spell('Validation failed, nothing will be changed:'), 'warn'),
-			messageList(
-				errors.map(e => spell(e)),
-				10,
-			),
-		);
-	} else if (!report.added.length) {
-		out.push(para(spell('Every box set is already kept both as its own book and as its titles.')));
-	}
-	PENDING_TIDY = errors.length || !report.added.length ? null : 'box-sets';
-	showTidyPreview(spell('Box sets'), out, spell('Add {books}', {books: plural(report.added.length, 'book')}));
-}
-
-function applyTidy() {
-	closeImportPreview();
-	// applied again, in case books were edited while the preview was open
-	const {copy, report, errors} = boxSetsIntoCopy();
-	if (errors.length) {
-		showIoStatus(spell('The catalog changed and the box sets no longer validate; nothing was changed.'), true);
-		return;
-	}
-	CATALOG.books = copy.books;
-	refreshPage();
-	persist();
-	const added = report.added.length;
-	showIoStatus(spell('Added {books} for box sets.', {books: plural(added, 'book')}));
 }
 
 // ------------------------------------------------------------ the catalogs' shelves, and your keys for them
@@ -1465,6 +1363,44 @@ function showKey(Client: ClientClass) {
 			})
 		: spell(Client.KEY_HELP);
 	byId(`${prefix}KeyRemove`).style.display = saved ? '' : 'none';
+	// the field shows while the key is needed (nothing can be asked without it), else behind Add key or Change key
+	const word = spell(Client.KEY_WORD);
+	const edit = byId(`${prefix}KeyEdit`);
+	edit.hidden = !saved && Client.KEY_NEEDED;
+	edit.textContent = saved ? spell('Change {key}', {key: word}) : spell('Add {key}', {key: word});
+	showKeyField(Client, !saved && Client.KEY_NEEDED);
+	showCatalogState(Client);
+}
+
+/**
+ * Show or hide the field of your key in `Client`'s card (Add key, Change key).
+ */
+function showKeyField(Client: ClientClass, open: boolean) {
+	byId(`${Client.CATALOG}KeyRow`).hidden = !open;
+	byId(`${Client.CATALOG}KeyEdit`).setAttribute('aria-expanded', String(open));
+}
+
+/**
+ * The line under a catalog's name that says what it needs before it can be asked: your server (for a catalog
+ * asked through its proxy), your key, or that your key is saved. Catalogs that need neither keep their summary.
+ */
+function showCatalogState(Client: ClientClass) {
+	const line = document.getElementById(`${Client.CATALOG}State`);
+	if (!line || !(Client.KEY_STORAGE || Client.VIA_PROXY)) return;
+	const key = spell(Client.KEY_NAME);
+	const [text, hue] =
+		Client.VIA_PROXY && !savedServer()
+			? [spell('Needs your server'), 'due']
+			: !Client.KEY_STORAGE
+				? [spell('Asked through your server'), 'ok']
+				: savedKey(Client)
+					? [spell('{key} saved', {key}), 'ok']
+					: Client.KEY_NEEDED
+						? [spell('Needs your {key}', {key}), 'due']
+						: [spell('Without your {key}, finds your books only', {key}), 'due'];
+	line.textContent = text;
+	line.classList.toggle('ok', hue === 'ok');
+	line.classList.toggle('due', hue === 'due');
 }
 
 /**
@@ -1493,6 +1429,7 @@ function saveKeyOf(Client: ClientClass, remove: boolean) {
 		);
 	}
 	showKey(Client);
+	if (savedKey(Client)) showKeyField(Client, false);
 	showSetupPicks();
 }
 
@@ -1507,6 +1444,9 @@ function showServer() {
 			);
 	byId('serverCheck').style.display = server ? '' : 'none';
 	byId('serverRemove').style.display = server ? '' : 'none';
+	showServerTile();
+	// a catalog asked through the proxy needs it
+	for (const Sync of CatalogConnectors.SYNCS.filter(Sync => Sync.EVERY_BOOK)) showCatalogState(Sync.CLIENT);
 }
 
 /**
@@ -1528,6 +1468,7 @@ async function saveServerTyped(remove: boolean) {
 	}
 	try {
 		saveServer(remove ? null : {url: address, key: key.value});
+		SERVER_STATE = 'unchecked';
 		url.value = '';
 		key.value = '';
 	} catch {
@@ -1542,6 +1483,7 @@ async function saveServerTyped(remove: boolean) {
 		return;
 	}
 	showServer();
+	void showSync(); // the Synced tile says whether sync can be set up
 	showSetupPicks();
 	if (remove) showIoStatus(spell('Server removed.'));
 	else await checkServer(spell('Server saved'));
@@ -1560,11 +1502,14 @@ async function checkServer(saved?: string) {
 		);
 	try {
 		const res = await fetchFromServer('ping');
+		SERVER_STATE = res.ok ? 'answering' : res.status === 401 ? 'refused' : 'failed';
 		if (res.ok) {
 			const ping = (await res.json()) as {proxy?: string[]; sync?: boolean};
 			// a server from before the proxy moved under /proxy/ lists its catalogs as `catalogs`
-			if (!ping.proxy) say(spell('your server is from before this version: deploy it again.'), true);
-			else {
+			if (!ping.proxy) {
+				SERVER_STATE = 'old';
+				say(spell('your server is from before this version: deploy it again.'), true);
+			} else {
 				const catalogs = {catalogs: ping.proxy.join(', ')};
 				say(
 					saved
@@ -1591,8 +1536,10 @@ async function checkServer(saved?: string) {
 		} else if (res.status === 401) say(spell('your server refused the key.'), true);
 		else say(spell('your server answered {status}.', {status: res.status}), true);
 	} catch (e) {
+		SERVER_STATE = 'failed';
 		say(spell('{error}.', {error: Text.errorPhrase(e)}), true);
 	}
+	showServerTile();
 }
 
 // ------------------------------------------------------------ syncing devices
@@ -1607,6 +1554,7 @@ async function showSync() {
 	byId('syncState').textContent = last
 		? spell('Last synced {when}.', {when: new Date(last.at).toLocaleString()})
 		: spell('Not synced from this browser yet.');
+	showSyncTile(last);
 }
 
 /**
@@ -1770,7 +1718,7 @@ function showSetupPicks() {
 }
 
 /**
- * The Import & export page's address on the other device: this one, unless this page is on this computer only
+ * The Import & sync page's address on the other device: this one, unless this page is on this computer only
  * (make serve), when it is your server's, which serves the app too; '' when there is neither.
  */
 function setupPageAddress(): string {
@@ -1880,7 +1828,10 @@ async function saveReceivedSettings() {
 	const settings = RECEIVED_SETTINGS;
 	if (!settings) return;
 	try {
-		if (settings.server) saveServer(settings.server);
+		if (settings.server) {
+			saveServer(settings.server);
+			SERVER_STATE = 'unchecked';
+		}
 		if (settings.passphrase) savePassphrase(settings.passphrase);
 		for (const Client of CatalogConnectors.CLIENTS) {
 			const key = settings.keys?.[Client.CATALOG];
@@ -1981,7 +1932,7 @@ async function compareShelfSync(Sync: SyncClass) {
 	}
 	if (Client.KEY_NEEDED && !key) {
 		showIoStatus(
-			spell('Save your {catalog} {key} first (below the buttons).', {
+			spell('Save your {catalog} {key} first, in its card.', {
 				catalog: label,
 				key: spell(Client.KEY_NAME),
 			}),
@@ -2001,7 +1952,8 @@ async function compareShelfSync(Sync: SyncClass) {
 			spell('Compare with {catalog}', {catalog: label}),
 			[para(spell("Couldn't compare: {error}", {error: Text.errorPhrase(run.error)}), 'warn')],
 			'',
-			`${prefix}Panel`,
+			prefix,
+			'pick',
 		);
 		return;
 	}
@@ -2045,7 +1997,7 @@ async function applyShelfSync(compare: PendingCompare) {
 	if (PAGE_RUN) return;
 	if (sending && !key) {
 		showIoStatus(
-			spell('Save your {catalog} {key} first (below the buttons).', {
+			spell('Save your {catalog} {key} first, in its card.', {
 				catalog: label,
 				key: spell(Client.KEY_NAME),
 			}),
@@ -2108,7 +2060,8 @@ async function applyShelfSync(compare: PendingCompare) {
 		spell('{catalog} updated (took {time})', {catalog: label, time: minutes(run.elapsed)}),
 		[para(spell('{done} here.', {done: here})), buildElement('pre', {}, lines.join('\n'))],
 		'',
-		`${Client.CATALOG}Panel`,
+		Client.CATALOG,
+		'apply',
 	);
 	showIoStatus(
 		ok
@@ -2135,22 +2088,16 @@ function onCatalogJob(job: CatalogJob | null) {
 		(byId(`${Sync.CLIENT.CATALOG}CompareBtn`) as HTMLButtonElement).disabled = Boolean(job && job.running);
 }
 
-/**
- * Open the preview right under the panel whose button asked for it, so it is next to what it is about.
- */
-function openPreview(panelId: string) {
-	const preview = byId('importPreview');
-	byId(panelId).after(preview);
-	preview.classList.add('open');
-	preview.scrollIntoView({block: 'nearest'});
-}
-
-function closeImportPreview() {
+/** Forget the comparison or merge that was open, so a click on its buttons does nothing any more. */
+function forgetPending() {
 	PENDING_COMPARE = null;
 	PENDING_MERGE = null;
-	PENDING_TIDY = null;
-	byId('mergePrefer').classList.remove('show');
-	byId('importPreview').classList.remove('open');
+}
+
+/** Close the comparison or merge, forgetting it. */
+function closeImportPreview() {
+	forgetPending();
+	closeSheet();
 }
 
 /**
@@ -2185,6 +2132,16 @@ for (const Sync of CatalogConnectors.SYNCS) {
 	if (!Client.KEY_STORAGE) continue; // asked without a key
 	byId(`${prefix}KeySave`).addEventListener('click', () => saveKeyOf(Client, false));
 	byId(`${prefix}KeyRemove`).addEventListener('click', () => saveKeyOf(Client, true));
+	byId(`${prefix}KeyEdit`).addEventListener('click', e => {
+		const open = (e.currentTarget as HTMLElement).getAttribute('aria-expanded') !== 'true';
+		showKeyField(Client, open);
+		if (open) byId(`${prefix}Key`).focus();
+	});
+}
+// each card's mark, as its catalog's marks look elsewhere in the app (its id is `<catalog>Panel`)
+for (const card of document.querySelectorAll<HTMLElement>('.catalogCard')) {
+	const catalog = card.id.replace(/Panel$/, '');
+	fillElement(byId(`${catalog}Mark`), catalogIcon(catalog, false));
 }
 /**
  * When files are picked in the file field `id`, hand them to `take`, and empty the field, so the same file
@@ -2199,13 +2156,12 @@ function onFilesPicked(id: string, take: (files: File[]) => Promise<void>) {
 	});
 }
 onFilesPicked('importCsvFile', files => importCsv(IMPORT_KIND, files[0]));
-byId('importConfirm').addEventListener('click', () =>
-	PENDING_TIDY ? applyTidy() : PENDING_MERGE ? applyMerge() : applyCompare(),
-);
+byId('importConfirm').addEventListener('click', () => (PENDING_MERGE ? applyMerge() : applyCompare()));
+// Cancel, the sheet's close button and Esc close it, and forget what it showed
+whenSheetCloses(forgetPending);
 byId('serverSave').addEventListener('click', () => saveServerTyped(false));
 byId('serverCheck').addEventListener('click', () => checkServer());
 byId('serverRemove').addEventListener('click', () => saveServerTyped(true));
-byId('importCancel').addEventListener('click', closeImportPreview);
 byId('syncPassphraseSave').addEventListener('click', () => saveSyncPassphrase(false));
 byId('syncPassphraseRemove').addEventListener('click', () => saveSyncPassphrase(true));
 byId('syncBtn').addEventListener('click', () => runSync());
@@ -2220,10 +2176,9 @@ byId('setupReceivedSkip').addEventListener('click', () => {
 	showIoStatus(spell('Nothing saved.'));
 });
 
-byId('checkBtn').addEventListener('click', () => withWholeCatalog(checkCatalog));
-byId('exclusionsBtn').addEventListener('click', () => withWholeCatalog(showExclusions));
-byId('boxSetsBtn').addEventListener('click', () => withWholeCatalog(previewBoxSets));
 byId('exportBtn').addEventListener('click', () => withWholeCatalog(exportBackup));
+byId('tileExportBtn').addEventListener('click', () => withWholeCatalog(exportBackup));
+byId('tileSyncBtn').addEventListener('click', () => runSync());
 byId('importBtn').addEventListener('click', () => byId('importFile').click());
 byId('mergeBtn').addEventListener('click', () => byId('mergeFile').click());
 onFilesPicked('mergeFile', files => mergeBackupFile(files[0]));

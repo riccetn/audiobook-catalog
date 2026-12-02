@@ -7,7 +7,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {compiledBefore} from '../build.mjs';
+import {builtBefore} from '../build.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const site = path.join(root, 'public');
@@ -217,14 +217,24 @@ test('on this computer the network goes first, and the cache answers offline', a
 	assert.equal(await sw.get('store.js'), 'fresh /app/store.js');
 });
 
-test('make pages clears the scripts it compiled before, never the vendored library or the API docs beside them', () => {
+test('make pages clears what it built before (the scripts, the stylesheet and the fonts), never the vendored library or the API docs beside them', () => {
 	for (const file of ['store.js', 'store.js.map', 'modules/book.js', 'modules/book.js.map', 'sw.js', 'sw-app.js'])
-		assert.equal(compiledBefore(file), true, file);
+		assert.equal(builtBefore(file), true, file);
+	// the stylesheet joined from src/styles/, and the fonts copied from fonts/, so a partial or font taken out goes too
+	for (const file of ['styles.css', 'fonts/inter-latin.woff2', 'fonts/archivo-latin-ext.woff2'])
+		assert.equal(builtBefore(file), true, file);
 	// the server's workflow writes the API docs into public/api/ before its deploy builds again
 	for (const file of ['api/assets/main.js', 'api/assets/search.js', 'vendor/qrcode.mjs', 'vendor/qrcode.js'])
-		assert.equal(compiledBefore(file), false, file);
-	for (const file of ['index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon.svg'])
-		assert.equal(compiledBefore(file), false, file);
+		assert.equal(builtBefore(file), false, file);
+	for (const file of [
+		'index.html',
+		'manifest.webmanifest',
+		'icons/icon.svg',
+		'icons/ui/home.svg',
+		'fonts',
+		'api/styles.css',
+	])
+		assert.equal(builtBefore(file), false, file);
 });
 
 test('make pages writes the files to cache, every file served but the source maps and the API docs, and the version, a hash of them', () => {

@@ -30,14 +30,14 @@ switch ($Command) {
 	'help' {
 		'help          - list the available commands'
 		'check         - run everything CI runs: the tests, the type check, lint and the format check'
-		'pages         - build public/: compile src/ with TypeScript, and write the pages from the Liquid templates in templates/ (run `npm install` once first)'
+		'pages         - build public/: compile src/ with TypeScript, write the pages from the Liquid templates in templates/ and the stylesheet from src/styles/ (run `npm install` once first)'
 		'test          - run the tests: the catalog classes and the browser smoke test'
 		'typecheck     - check the types of the app (src/), the server (server/) and the tests (tests/) with TypeScript, writing nothing (run `npm install` once first)'
 		'lint          - check the code for likely mistakes with ESLint and typescript-eslint (run `npm install` once first)'
 		'format        - format the code, JSON, Markdown and YAML with Prettier (the pre-commit hook does this to what you commit)'
 		'format-check  - check that everything is formatted as Prettier would (format fixes it)'
 		'docs          - write the API documentation from the code''s doc comments into api-docs/out/ with TypeDoc (run `npm install` once first; -Out for another folder)'
-		'clean         - delete what pages and docs write: the pages, the compiled scripts, public/vendor/ and the API docs (api-docs/out/, and public/api/ from the Pages workflow)'
+		'clean         - delete what pages and docs write: the pages, the compiled scripts, the stylesheet, public/vendor/, public/fonts/ and the API docs (api-docs/out/, and public/api/ from the Pages workflow)'
 		'serve         - open the app at http://localhost:8000/ with its server: the catalog proxy and sync, kept in SQLite (-Port, -Bind 0.0.0.0 for your network)'
 		'deploy-server - deploy the app''s server to Cloudflare with its sync database, serving the pages too (npx wrangler login once first)'
 	}
@@ -98,7 +98,7 @@ switch ($Command) {
 	}
 	'clean' {
 		# What .gitignore lists as written by make pages and make docs; the committed files in public/ stay.
-		$written = @('public/*.html', 'public/*.js', 'public/*.js.map', 'public/modules', 'public/vendor', 'public/api', 'api-docs/out')
+		$written = @('public/*.html', 'public/*.js', 'public/*.js.map', 'public/styles.css', 'public/modules', 'public/vendor', 'public/fonts', 'public/api', 'api-docs/out')
 		foreach ($path in $written) {
 			if (Test-Path $path) { Remove-Item $path -Recurse -Force }
 		}

@@ -1,0 +1,1058 @@
+/* The Edit page (edit.html), the Workbench: a bar on top that stays in view (Discard, what is edited, the catalogs to
+   ask as their marks, Ask, and the changes with Review & save); below it the rail of what there is to edit beside
+   the panel of the one picked (on a narrow window, a picker above it); in a panel its fields in sections, the other
+   catalogs' values under the field they fill, and each edition a card, closed at first; Review & save a sheet over
+   the page. */
+@layer pages {
+	/* the page's column holds the bar from its very top */
+	main:has(> .wtop) {
+		padding-top: 0;
+	}
+
+	/* ---------------------------------------------------------------- the bar on top */
+	.wtop {
+		position: sticky;
+		top: 0;
+		z-index: 10;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 10px;
+		margin: 0 calc(-1 * var(--gutter)) 16px;
+		padding: calc(12px + env(safe-area-inset-top, 0px)) var(--gutter) 12px;
+		border-bottom: 1px solid var(--line);
+		background: color-mix(in oklab, var(--surface) 92%, transparent);
+		-webkit-backdrop-filter: blur(14px) saturate(1.4);
+		backdrop-filter: blur(14px) saturate(1.4);
+	}
+	.wDiscard {
+		margin-left: -8px;
+		padding-inline: 8px 12px;
+	}
+	.wDiscard .icon {
+		width: 18px;
+		height: 18px;
+	}
+	.wTitle {
+		flex: 1 1 12rem;
+		min-width: 0;
+		margin: 0;
+		overflow: hidden;
+		font-size: 20px;
+		font-weight: 800;
+		font-stretch: 88%;
+		letter-spacing: -0.01em;
+		line-height: 1.2;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.askBar {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	/* the catalogs to ask: their marks side by side in a box, each a tick; unticked, or not to be asked, dimmed */
+	.ask {
+		display: flex;
+		gap: 2px;
+		padding: 3px;
+		border-radius: 9px;
+		background: var(--card);
+		box-shadow: 0 0 0 1px var(--line);
+	}
+	.ask:empty {
+		display: none;
+	}
+	.askPick {
+		position: relative;
+		display: grid;
+		place-items: center;
+		width: 30px;
+		height: 28px;
+		border-radius: 6px;
+		cursor: pointer;
+	}
+	.askPick:hover {
+		background: var(--surface);
+	}
+	.askPick input {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		margin: 0;
+		opacity: 0;
+		cursor: inherit;
+	}
+	.askPick:has(input:focus-visible) {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.askPick .catIcon {
+		margin: 0;
+		vertical-align: 0;
+		transition:
+			opacity 0.15s,
+			filter 0.15s;
+	}
+	.askPick:has(input:not(:checked)) .catIcon {
+		opacity: 0.3;
+		filter: grayscale(1);
+	}
+	.askPick.cant {
+		cursor: not-allowed;
+	}
+	/* (the name and why one can't be asked are in its tooltip, and for a screen reader here) */
+	.askName,
+	.askPick .editWhy {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	/* the changes, and Review & save: quiet with none, in ink once there are some */
+	.cpill {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 38px;
+		padding: 3px 3px 3px 16px;
+		border-radius: 99px;
+		background: var(--surface-2);
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.cpill.has {
+		background: var(--ink);
+		color: var(--bg);
+	}
+	.cpill button.save {
+		min-height: 32px;
+		padding: 4px 14px;
+		border: 0;
+		border-radius: 99px;
+		background: var(--card);
+		color: var(--ink);
+		font-size: var(--text-meta);
+	}
+	.cpill.has button.save {
+		background: var(--accent);
+		color: var(--on-accent);
+	}
+	.cpill.has button.save:hover {
+		background: color-mix(in oklab, var(--accent) 88%, var(--ink));
+	}
+	/* what the catalogs read, and why one can't be asked: a quiet line under the bar */
+	.wNotes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px 18px;
+		margin: -6px 0 14px;
+		padding: 0;
+		list-style: none;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.wNotes:empty {
+		display: none;
+	}
+	/* before asking: how many catalogs can't be asked, and why behind Why */
+	.wCant {
+		flex-basis: 100%;
+	}
+	.wWhy > summary {
+		width: fit-content;
+		list-style: none;
+	}
+	.wWhy > summary::-webkit-details-marker {
+		display: none;
+	}
+	.wWhyLabel {
+		color: var(--ink);
+		font-weight: 600;
+		text-decoration: underline;
+		text-decoration-color: color-mix(in oklab, currentColor 30%, transparent);
+		text-underline-offset: 0.2em;
+	}
+	.wWhy[open] .wWhyLabel {
+		text-decoration-color: currentColor;
+	}
+	.wWhy > ul {
+		margin: 4px 0 0;
+		padding-left: 18px;
+	}
+	.wtop + .bgTask + .ioStatus {
+		margin-top: 0;
+	}
+
+	/* ---------------------------------------------------------------- the rail and the panel beside it */
+	.workbench {
+		display: grid;
+		gap: 16px 28px;
+		align-items: start;
+	}
+	.rail,
+	.railPicker {
+		display: none;
+	}
+	@media (min-width: 861px) {
+		.workbench.withRail {
+			grid-template-columns: 252px minmax(0, 1fr);
+		}
+		.withRail .rail {
+			position: sticky;
+			top: 84px;
+			display: block;
+			max-height: calc(100dvh - 100px);
+			overflow-y: auto;
+			padding: 10px 8px;
+			border-radius: var(--radius-lg);
+			background: var(--surface);
+			overscroll-behavior: contain;
+		}
+	}
+	@media (max-width: 860px) {
+		.withRail .railPicker {
+			display: flex;
+			gap: 8px;
+		}
+	}
+	.railPicker select {
+		flex: 1;
+		min-width: 0;
+		font-weight: 600;
+	}
+	.railPickerAdd {
+		flex: none;
+		padding-inline: 10px;
+	}
+	.railList {
+		display: grid;
+		gap: 2px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	/* the heading of the books, with how many */
+	.rail .rh {
+		padding: 12px 8px 4px;
+		color: var(--ink-2);
+		font-size: var(--text-small);
+		font-weight: 600;
+	}
+	.rl {
+		position: relative;
+		display: flex;
+		align-items: center;
+		border-radius: 9px;
+	}
+	.railPick {
+		display: grid;
+		grid-template-columns: 36px minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 10px;
+		flex: 1;
+		min-width: 0;
+		min-height: 48px;
+		padding: 6px 8px;
+		border: 0;
+		border-radius: 9px;
+		background: none;
+		color: var(--ink);
+		font-size: var(--text-meta);
+		font-weight: 400;
+		text-align: left;
+		text-decoration: none;
+	}
+	.railPick:hover {
+		background: color-mix(in oklab, var(--ink) 5%, transparent);
+	}
+	.rl.on .railPick {
+		background: var(--card);
+		box-shadow: var(--shadow-1);
+	}
+	.cover.railCover {
+		width: 36px;
+		border-radius: 5px;
+	}
+	.railSlot {
+		display: grid;
+		place-items: center;
+		width: 36px;
+		aspect-ratio: 1;
+		border: 1.5px solid var(--line);
+		border-radius: 6px;
+		color: var(--ink-2);
+		font: 800 14px / 1 var(--font-display);
+	}
+	.railSlot.ghost {
+		border-style: dashed;
+		border-color: var(--ink-3);
+	}
+	.railSlot.plain {
+		border-color: transparent;
+	}
+	.railSlot .icon {
+		width: 18px;
+		height: 18px;
+	}
+	.railText {
+		display: block;
+		min-width: 0;
+		line-height: 1.3;
+	}
+	.railText b {
+		display: block;
+		overflow: hidden;
+		font-weight: 600;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.railText small {
+		display: block;
+		overflow: hidden;
+		color: var(--ink-2);
+		font-size: var(--text-small);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.railMarks {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.railFinds {
+		display: inline-flex;
+		gap: 2px;
+	}
+	.railFinds .catIcon {
+		min-width: 14px;
+		width: 14px;
+		height: 14px;
+		margin: 0;
+		padding: 0;
+		font-size: 7px;
+		border-radius: 3px;
+	}
+	/* a dot on a book changed; on one with a field that can't be read, in the error's color */
+	.cdot {
+		display: none;
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--accent);
+	}
+	.rl.changed .cdot,
+	.rl.err .cdot {
+		display: block;
+	}
+	.rl.err .cdot {
+		background: var(--error);
+	}
+	/* a book the catalogs found that you lack: dashed, with its tick */
+	.rl.ghost .railPick {
+		padding-right: 36px;
+		box-shadow: inset 0 0 0 1px transparent;
+		outline: 1px dashed var(--line);
+		outline-offset: -1px;
+	}
+	.rl.ghost.on .railPick {
+		outline-color: var(--ink-3);
+	}
+	.railTick {
+		position: absolute;
+		right: 14px;
+	}
+	.rl.add .railPick {
+		color: var(--ink-2);
+		font-weight: 600;
+	}
+	.rl.add .railPick:hover {
+		color: var(--ink);
+	}
+
+	/* ---------------------------------------------------------------- a panel */
+	.wm {
+		display: grid;
+		gap: 16px;
+		min-width: 0;
+	}
+	.wPanel,
+	.editBook {
+		display: grid;
+		gap: 22px;
+		align-content: start;
+		min-width: 0;
+		font-size: var(--text-ui);
+	}
+	/* a new book's form within its panel */
+	.editNew .editBook {
+		flex-basis: 100%;
+		margin-top: 12px;
+		padding-top: 18px;
+		border-top: 1px solid var(--line);
+	}
+	.wh {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 8px 12px;
+	}
+	.whText {
+		flex: 1 1 16rem;
+		min-width: 0;
+	}
+	.whTitle {
+		margin: 0 0 4px;
+		font-size: clamp(26px, 3vw, 32px);
+		font-weight: 800;
+		font-stretch: 85%;
+		letter-spacing: -0.02em;
+		line-height: 1.05;
+		overflow-wrap: anywhere;
+	}
+	.whSub {
+		margin: 0;
+		color: var(--ink-2);
+		font-size: var(--text-ui);
+	}
+	.whOpen .icon {
+		width: 16px;
+		height: 16px;
+	}
+	.wh + .formError {
+		margin: -12px 0 0;
+	}
+	/* a section of a panel: a heading, and its fields three to a row where they fit */
+	.fs {
+		display: grid;
+		gap: 10px;
+		min-width: 0;
+	}
+	.fsHead {
+		margin: 0;
+		font-size: 15px;
+		font-weight: 700;
+		font-stretch: 92%;
+	}
+	.fs + .fs {
+		padding-top: 18px;
+		border-top: 1px solid var(--line);
+	}
+	.fg,
+	.idFields {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+		gap: 12px 14px;
+	}
+	.fg:empty,
+	.idFields:not(:has(> :not([hidden]))) {
+		display: none;
+	}
+	.editField.wide {
+		grid-column: 1 / -1;
+	}
+	@media (min-width: 1081px) {
+		.editField.wide {
+			grid-column: span 2;
+		}
+		.editField.wide:first-child {
+			grid-column: 1 / -1;
+		}
+	}
+	/* a field with text of its own (links), the width of the row */
+	.editField:has(> textarea) {
+		grid-column: 1 / -1;
+	}
+	.editField,
+	.idFields > div {
+		min-width: 0;
+	}
+	.editField label,
+	.idFields label,
+	.wPanel .linksField label,
+	.editBook .linksField label {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: 0 0 4px;
+		color: var(--ink-2);
+		font-size: var(--text-small);
+		font-weight: 500;
+	}
+	.idFields label .catIcon {
+		min-width: 16px;
+		height: 16px;
+		margin: 0;
+		padding: 0 2px;
+		font-size: 8px;
+		border-radius: 4px;
+		vertical-align: 0;
+	}
+	/* the Links section's heading names the field */
+	.fsLinks .linksField label,
+	.fs-links .linksField label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.editField input:not([type='checkbox'], [type='radio']),
+	.editField textarea,
+	.editField select,
+	.idFields input,
+	.wPanel .linksField textarea,
+	.editBook .linksField textarea {
+		width: 100%;
+	}
+	/* a field changed from what is saved: on the accent's tint */
+	.editField.changed input,
+	.editField.changed textarea,
+	.linksField.changed textarea {
+		background: color-mix(in oklab, var(--accent) 6%, var(--card));
+		border-color: color-mix(in oklab, var(--accent) 45%, var(--line));
+	}
+	/* one that can't be read: in the error's color */
+	.wm [aria-invalid='true'] {
+		border-color: var(--error);
+		box-shadow: 0 0 0 1px var(--error);
+	}
+	/* + Listened today, + Today: under the date */
+	.editField .editReadToday {
+		margin-top: 6px;
+	}
+	/* where the catalogs asked have the book, and which don't */
+	.editBookLinks {
+		margin: 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.editOut {
+		white-space: nowrap;
+	}
+	.editOut .catIcon {
+		margin-right: 4px;
+	}
+	.editNotFound {
+		color: var(--ink-2);
+	}
+
+	/* ---------------------------------------------------------------- the other catalogs' values under a field */
+	.editChips {
+		display: grid;
+		gap: 2px;
+		margin-top: 6px;
+	}
+	.editChip {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+		min-height: 30px;
+		padding: 3px 4px 3px 2px;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		font-weight: 400;
+		line-height: 1.3;
+		text-align: left;
+	}
+	.editChip:hover {
+		background: var(--surface);
+		color: var(--ink);
+	}
+	.editChipFrom {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+	}
+	.editChipFrom .catIcon {
+		min-width: 16px;
+		height: 16px;
+		margin: 0;
+		padding: 0 2px;
+		font-size: 8px;
+		border-radius: 4px;
+		vertical-align: 0;
+	}
+	.editChipFrom .catIcon.favicon {
+		width: 16px;
+		padding: 0;
+	}
+	.editChipText {
+		overflow-wrap: anywhere;
+	}
+	.editChipUse {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		min-height: 24px;
+		padding: 0 9px;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-sm);
+		background: var(--card);
+		color: var(--ink);
+		font-size: var(--text-small);
+		font-weight: 600;
+	}
+	.editChip.picked .editChipUse {
+		border-color: transparent;
+		background: none;
+		color: var(--accent-text);
+	}
+	.editChipUse .icon {
+		width: 14px;
+		height: 14px;
+	}
+
+	/* what a catalog would add to a book, with Take; and what may not be an audiobook, in amber */
+	.editTake,
+	.editNotAudio {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 12px;
+		margin: 0;
+		padding: 10px 12px;
+		border-radius: var(--radius-md);
+		background: color-mix(in oklab, var(--accent) 6%, var(--surface));
+		font-size: var(--text-meta);
+	}
+	.editTake > span:first-child {
+		flex: 1 1 16rem;
+		min-width: 0;
+	}
+	.editTake .catIcon,
+	.editNotAudio .catIcon {
+		margin-right: 6px;
+	}
+	.editTake > button {
+		min-height: 28px;
+		padding: 3px 12px;
+		font-size: var(--text-meta);
+	}
+	.editNotAudio {
+		background: color-mix(in oklab, var(--amber) 12%, var(--surface));
+	}
+	.editCovers {
+		display: inline-flex;
+		gap: 6px;
+	}
+	/* a cover a catalog's ids would add is only shown when it is there to see */
+	.editCovers .cover.missing {
+		display: none;
+	}
+	.editExcluded {
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.editExcluded summary {
+		width: fit-content;
+		text-decoration: underline;
+		text-decoration-color: color-mix(in oklab, currentColor 30%, transparent);
+		text-underline-offset: 0.2em;
+	}
+	.editExcluded ul {
+		margin: 6px 0 0;
+		padding-left: 20px;
+	}
+
+	/* ---------------------------------------------------------------- an edition's card */
+	.editEdition {
+		border-radius: var(--radius-md);
+		background: var(--surface);
+	}
+	.editEdition.changed {
+		box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 45%, transparent);
+	}
+	.editEdition > summary {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 2px 12px;
+		padding: 12px 14px;
+		border-radius: var(--radius-md);
+		list-style: none;
+	}
+	.editEdition > summary::-webkit-details-marker {
+		display: none;
+	}
+	.editEdition > summary > * {
+		grid-column: 1;
+	}
+	/* Open (a chevron) at the end of the line, turned down while open */
+	.editEdition > summary::after {
+		content: '';
+		grid-column: 2;
+		grid-row: 1 / span 4;
+		width: 18px;
+		height: 18px;
+		background: var(--ink-2);
+		-webkit-mask: url('icons/ui/down.svg') center / contain no-repeat;
+		mask: url('icons/ui/down.svg') center / contain no-repeat;
+		transition: rotate 0.15s;
+	}
+	.editEdition[open] > summary::after {
+		rotate: 180deg;
+	}
+	.editEdition[open] > summary {
+		border-bottom: 1px solid var(--line);
+		border-radius: var(--radius-md) var(--radius-md) 0 0;
+	}
+	.editEdName {
+		font-size: var(--text-ui);
+		font-weight: 600;
+	}
+	/* an edition named by its description, not its narrators */
+	.editEdDesc {
+		font-style: italic;
+		font-weight: 500;
+	}
+	.editEdMeta,
+	.editEdShared {
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.editEdMeta:empty {
+		display: none;
+	}
+	.editEdition > summary .editPill {
+		justify-self: start;
+		margin-top: 4px;
+	}
+	.editPill {
+		--c: var(--accent);
+	}
+	.editPill.review {
+		gap: 4px;
+	}
+	.editPill.review .catIcon {
+		min-width: 14px;
+		height: 14px;
+		margin: 0;
+		padding: 0 2px;
+		font-size: 7px;
+		border-radius: 3px;
+		vertical-align: 0;
+	}
+	.editPill.notAudio {
+		--c: var(--amber);
+	}
+	.edBody {
+		display: grid;
+		gap: 12px;
+		padding: 14px;
+	}
+	.edBody .editField input:not([type='checkbox'], [type='radio']),
+	.edBody .editField textarea,
+	.edBody .editField select {
+		background: var(--card);
+	}
+	.edHead {
+		margin: 4px 0 -4px;
+		color: var(--ink-2);
+		font: 600 var(--text-small) / 1.3 var(--font-text);
+		letter-spacing: 0;
+	}
+	/* Another id: the catalog of a bare id above the id */
+	.editAnotherId select {
+		width: 100%;
+		margin-bottom: 6px;
+	}
+	.edBody .formbtns {
+		margin-top: 4px;
+	}
+	.editInline {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		padding: 12px 14px;
+		border-radius: var(--radius-md);
+		background: var(--card);
+		box-shadow: var(--shadow-1);
+	}
+	.editInline p {
+		flex-basis: 100%;
+		margin: 0;
+		font-size: var(--text-ui);
+	}
+	.editSplitRow {
+		display: flex;
+		flex-basis: 100%;
+		justify-content: space-between;
+		gap: 10px;
+		font-size: var(--text-ui);
+	}
+	.editCheck {
+		flex-basis: 100%;
+		font-size: var(--text-ui);
+	}
+	.editAddEdition {
+		justify-self: start;
+	}
+
+	/* ---------------------------------------------------------------- a book the catalogs found that you lack */
+	.editNew {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 12px;
+		align-content: start;
+	}
+	.editNewTag {
+		flex-basis: 100%;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+		font-weight: 600;
+	}
+	.editNew > .newAdd {
+		flex-basis: auto;
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		padding: 10px 14px;
+		border: 1.5px dashed var(--ink-3);
+		border-radius: var(--radius-md);
+		font-family: var(--font-display);
+		font-size: 18px;
+		font-weight: 700;
+		font-stretch: 92%;
+	}
+	.editNew.picked > .newAdd {
+		border-style: solid;
+		border-color: color-mix(in oklab, var(--accent) 60%, transparent);
+		background: color-mix(in oklab, var(--accent) 5%, transparent);
+	}
+	.editNew > .newAdd input {
+		width: 18px;
+		height: 18px;
+	}
+	.editNew > .hint {
+		margin: 0;
+	}
+	.editNew > .newHint {
+		flex-basis: 100%;
+	}
+
+	/* ---------------------------------------------------------------- what else the catalogs found */
+	#catalogFound {
+		display: grid;
+		gap: 18px;
+	}
+	#catalogFound label {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		color: var(--ink);
+		font-size: var(--text-ui);
+	}
+	#catalogFound input {
+		flex: none;
+		translate: 0 2px;
+	}
+	.editSend {
+		display: grid;
+		gap: 6px;
+	}
+	.editSend .hint {
+		margin: 0 0 4px;
+	}
+	.editSend .hint .catIcon {
+		margin-right: 6px;
+	}
+
+	/* ---------------------------------------------------------------- one book: Fill in on top, Remove at the end */
+	.fillPanel {
+		margin: 0;
+	}
+	.fillPanel h2 {
+		font-size: 15px;
+	}
+	.fillPanel label {
+		margin-top: 4px;
+	}
+	.bookRemove {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 14px;
+		margin-top: 8px;
+		padding-top: 18px;
+		border-top: 1px solid var(--line);
+	}
+	.bookRemove .formError {
+		flex: 1 1 20rem;
+		margin: 0;
+	}
+	.seriesEntry .panelbtns {
+		margin-top: 0;
+	}
+
+	/* ---------------------------------------------------------------- Review & save: a sheet over the page */
+	.editReview {
+		width: min(640px, calc(100% - 32px));
+		max-width: none;
+		max-height: min(640px, 82dvh);
+		padding: 22px 24px 18px;
+		border: 0;
+		border-radius: var(--radius-lg);
+		background: var(--card);
+		color: var(--ink);
+		box-shadow:
+			0 0 0 1px var(--line),
+			0 28px 60px -26px rgb(0 0 0 / 0.55);
+	}
+	.editReview[open] {
+		display: flex;
+		flex-direction: column;
+	}
+	.editReview::backdrop {
+		background: rgb(0 0 0 / 0.38);
+	}
+	.editReview h2 {
+		margin: 0 0 12px;
+		font-size: 22px;
+		font-weight: 800;
+		font-stretch: 88%;
+	}
+	.reviewList {
+		flex: 1 1 auto;
+		min-height: 0;
+		margin: 0;
+		padding: 0 4px 0 20px;
+		overflow-y: auto;
+		font-size: var(--text-ui);
+	}
+	.reviewList li + li {
+		margin-top: 6px;
+	}
+	.reviewBtns {
+		flex: none;
+		margin-top: 16px;
+		padding-top: 14px;
+		border-top: 1px solid var(--line);
+	}
+
+	/* Fill in from other catalogs (entry-fill.ts): what each catalog has that the form lacks, to tick */
+	.entryFill {
+		margin: 0;
+	}
+	.entryFill:empty {
+		display: none;
+	}
+	.entryAnswer {
+		margin: 10px 0;
+		padding: 12px 14px;
+		border-radius: var(--radius-md);
+		background: var(--surface);
+		box-shadow: inset 3px 0 0 color-mix(in oklab, var(--accent) 70%, transparent);
+		font-size: var(--text-ui);
+	}
+	.creditForm .entryAnswer {
+		background: var(--card);
+	}
+	/* found by name alone: it may be another of that name */
+	.entryAnswer.unsure {
+		box-shadow: inset 3px 0 0 var(--amber);
+	}
+	.entryFrom {
+		margin: 0 0 4px;
+		font-weight: 600;
+	}
+	.entryAnswer .hint {
+		margin: 0 0 6px;
+	}
+	.creditForm .entryFill label.entryOffer,
+	.wPanel .entryFill label.entryOffer {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		margin: 6px 0;
+		color: var(--ink);
+		font-size: var(--text-ui);
+	}
+	.creditForm .entryFill input,
+	.wPanel .entryFill input {
+		flex: none;
+		width: auto;
+		translate: 0 2px;
+	}
+	.entryOffer span {
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+	.entryFill .editNotes {
+		margin: 10px 0 0;
+		padding-left: 20px;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+
+	/* ---------------------------------------------------------------- a phone */
+	@media (max-width: 720px) {
+		/* the bar scrolls away with the page, but for the changes, which stay above the tab bar */
+		.wtop {
+			position: static;
+			margin-bottom: 12px;
+			padding-top: calc(10px + env(safe-area-inset-top, 0px));
+			-webkit-backdrop-filter: none;
+			backdrop-filter: none;
+			background: var(--surface);
+		}
+		.wTitle {
+			flex-basis: calc(100% - 120px);
+			font-size: 18px;
+			white-space: normal;
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+		}
+		.askBar {
+			flex: 1 1 100%;
+		}
+		.cpill {
+			position: fixed;
+			z-index: 20;
+			left: max(12px, env(safe-area-inset-left, 0px));
+			right: max(12px, env(safe-area-inset-right, 0px));
+			bottom: calc(var(--tabbar) + 10px);
+			justify-content: space-between;
+			min-height: 50px;
+			padding: 5px 5px 5px 18px;
+			background: color-mix(in oklab, var(--card) 92%, transparent);
+			color: var(--ink);
+			-webkit-backdrop-filter: blur(14px) saturate(1.4);
+			backdrop-filter: blur(14px) saturate(1.4);
+			box-shadow: var(--shadow-2);
+		}
+		.cpill button.save {
+			min-height: 40px;
+			padding-inline: 18px;
+			background: var(--surface-2);
+		}
+		main:has(> .wtop) {
+			padding-bottom: calc(var(--tabbar) + 96px);
+		}
+		.editReview {
+			width: 100%;
+			max-height: 86dvh;
+			margin: auto 0 0;
+			padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+			border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+		}
+		.fsHead {
+			font-size: 16px;
+		}
+	}
+}

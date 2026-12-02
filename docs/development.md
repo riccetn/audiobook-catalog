@@ -4,35 +4,62 @@
 
 ```
 templates/            the pages' HTML as Liquid templates, which make pages (build.mjs) writes into public/
-  layout.liquid, nav-link.liquid    what every page shares: the <head>, the title and the nav bar
-  pages/              one template per page (books.liquid becomes public/books.html)
+  layout.liquid, nav-link.liquid    what every page shares: the <head>, the title, and the app's shell (the sidebar
+                        with the nav, the phone's tab bar), whose links build.mjs's NAV lists
+  pages/              one template per page (library.liquid becomes public/library.html); a page that moved
+                        (books, authors, narrators, publishers) is moved-page.liquid, sending its address on (moved.ts)
 src/                  the app's TypeScript, which make pages compiles into public/ (series.ts becomes public/series.js)
-  series.ts           Series (index.html): every series, and a series' own page (its books, and its form)
-  books.ts            Books: every book, searched, filtered and sorted
-  book.ts             a book's page: everything about it, Read today, Merge, and Edit (the Edit page)
+  home.ts             Home (index.html): the book you are listening to, the next books of your series, the books
+                        missing from them, what you finished last and this year's listens; it reads only what it
+                        shows; an empty catalog's Start your catalog
+  insights.ts         Insights (insights.html): your listens and hours by year, and the narrators, authors and genres
+                        you listened to (modules/catalog-stats.ts sums them from the indexes and the dated books)
+  library.ts          the Library (library.html): the series as cards (or rows) and the books as a cover grid (or
+                        cards), searched, filtered and sorted
+  listening.ts        the book you are listening to, as its page and Home show it: the bar, Save place, Finished
+                        today, Stop listening, + Start listening
+  series.ts           a series' page (series.html): its band (covers fanned, where you are with it, Edit) and its
+                        books as a tracklist, with the numbers it lacks; #standalone the books in no series
+  book.ts             a book's page, as a sleeve: its cover, facts, Listened today, listening now, liner notes
+                        (credits, dates listened, other catalogs), its editions as a table, Merge, and Edit (the Edit page)
   combo-box.ts        the Edit page's search combo boxes: the author, series, narrator and publisher names the catalog has, as they are typed
-  book-list.ts        what those three share: book cards, covers, the lists grouped by series, the address helpers
-  edit.ts             the Edit page: a series and its books, an author's books, one book or a new one, edited in place,
+  book-list.ts        what the pages of books share: book cards and tiles, the drawn covers (modules/cover.ts draws
+                        them) with the fetched ones over them, the lists grouped by series, the series' pills
+  edit.ts             the Edit page, the Workbench: a series and its books, an author's books, one book or a new one, edited in place,
                         with what the other catalogs have (edit-catalogs.ts, loaded when asked) and Fill in
-  import.ts           export file imports (Audible, Goodreads) and exports (Goodreads), catalogs' shelves (Hardcover, AudiobookDB), Check / Box sets, backups (Export / Restore / Merge)
-  sync.ts             Import & export's Sync between devices: the passphrase, and syncing with the copy on your server
-  duplicates.ts       find and merge books entered twice
-  stats.ts            how complete the catalog is: what lacks each value, and ids per external catalog (modules/catalog-stats.ts counts)
-  credits.ts          the lists of authors, narrators and publishers
-                        (authors.ts, narrators.ts and publishers.ts start credits.ts with their kind)
-  credit.ts           one author's, narrator's or publisher's page: bio, links, series and titles, and the form
+  import.ts           Import & sync: the last backup, sync and your server on top; a card per catalog: export file
+                        imports (Audible, Goodreads) and exports (Goodreads), catalogs' shelves (Hardcover,
+                        AudiobookDB); backups (Export / Restore / Merge), your server, Set up another device
+  compare-sheet.ts    the comparison's sheet (full screen on a phone) (Import & sync's, and Tidy up's Box sets): its steps, title, buttons
+  sync.ts             Import & sync's Sync between devices: the passphrase, and syncing with the copy on your server
+  tidy.ts             Tidy up: the summary of what to look at, then its sections:
+  tidy-duplicates.ts    find and merge books entered twice (tidy.html#merge=<id>,<id> from a book's Merge)
+  tidy-checks.ts        Check, Box sets and the exclusions list
+  tidy-gaps.ts          how complete the catalog is: what has each value, as bars, and ids per external catalog
+                        (modules/catalog-stats.ts counts)
+  places.ts, place.ts Places (places.html) as nested cards, and a place's page (place.html) with its breadcrumb, the
+                        places within it and the books set there (place-tree.ts draws the cards)
+  people.ts           People (people.html): the authors, narrators and publishers, a tab each, with their monograms
+  credit.ts           one author's, narrator's or publisher's page: their monogram, bio, links, ids, the other kinds
+                        they are, their books by series as covers, and the form behind Edit
                         (author.ts, narrator.ts and publisher.ts start credit.ts with their kind; credit-kinds.ts holds
                         what differs between the kinds)
   store.ts            shared by the pages: loads from IndexedDB what the page shows, and saves every edit there
-  dom.ts              what every page draws with: elements, the page's own spelling, the status line
-  id-fields.ts        the forms' fields for external ids and links
+  dom.ts              what every page draws with: elements, the page's own spelling, the status line; and the shell:
+                        the theme switch, the phone's More sheet, Search's keys
+  search.ts           Search, on every page (loaded when it is first opened): books, series, people, places and
+                        actions, found through the catalog's indexes
+  id-fields.ts        the forms' fields for external ids and links, and a catalog's icon (its mark, or its favicon)
   connections.ts      your keys for the catalogs and their clients, and your server
   sw.ts               the service worker, which makes the app installable (on a phone) and usable offline
+  styles/             the stylesheet as partials in cascade layers, which make pages joins into public/styles.css (see Styles)
   modules/            the pipeline as classes, one per module: Catalog, Book, Edition, Series, Contributor, the external
                         catalogs (see below), merge, validation (no browser APIs, so the tests run them in Node)
   vendor/qrcode.d.mts the types of the QR code library make pages copies into public/vendor/
-public/               the app, and all that a static server serves (make serve, GitHub Pages): the pages and scripts
-                        make pages writes (not committed), styles.css, manifest.webmanifest and icons/
+public/               the app, and all that a static server serves (make serve, GitHub Pages): the pages, scripts, styles.css
+                        and fonts/ make pages writes (not committed), manifest.webmanifest and icons/ (icons/ui/: the
+                        UI's icons)
+fonts/                the app's fonts (Archivo and Inter, woff2) with their licenses, which make pages copies into public/fonts/
 package.json          "type": "module" (every .js and .mjs file is an ES module), the tests' #app/ imports, Liquid
                         (the pages), TypeScript with Node's types (@types/node, for the tests), ESLint with
                         typescript-eslint, Prettier and TypeDoc
@@ -49,10 +76,11 @@ tests/                node:test suites (*.test.ts), including the browser smoke 
 ## Pages
 
 The pages' HTML is written from Liquid templates (`liquidjs`, a development dependency with one dependency of its
-own), so the `<head>` and the nav bar are written once. `make pages` (`node build.mjs`) first compiles `src/`
+own), so the `<head>` and the app's shell are written once. `make pages` (`node build.mjs`) first compiles `src/`
 into `public/` (see [Types](#types)), then renders each `templates/pages/<name>.liquid` into `public/<name>.html`;
-`make test` and `make serve` run it first, and so do both workflows. The written pages and scripts are in
-`.gitignore`: edit the template or the TypeScript, never what is in `public/`. Last it writes
+`make test` and `make serve` run it first, and so do both workflows. It also joins the stylesheet's partials into
+`public/styles.css` and copies the fonts into `public/fonts/` (see [Styles](#styles)). The written pages, scripts and
+stylesheet are in `.gitignore`: edit the template, the TypeScript or the partial, never what is in `public/`. Last it writes
 `public/sw-app.js` (git-ignored too): every file in `public/` (but `sw.js`, the source maps and the API docs), which the service worker
 caches, and a hash of them, which it names its cache by. A file added to `public/` or taken out needs nothing more. It
 serves the app from that cache, so a deploy is picked up because this file changes; the hash is put in `sw.js` too
@@ -64,19 +92,72 @@ network first, so an edit shows on reload.
 A page's template starts by naming the layout and what it fills in, then holds the page's own HTML:
 
 ```liquid
-{% layout 'layout' title: 'Books' nav: 'books.html' script: 'books.js' %}
+{% layout 'layout' title: 'Library' nav: 'library.html' script: 'library.js' %}
 	<p class="sub" id="subtitle">Loading&hellip;</p>
 	...
 ```
 
-`title` goes before "· Audiobook Catalog" in the tab (left out on the Series page), `nav` is the nav bar link
-marked current (a book's page marks Books), and `script` is the page's module. The nav bar's links are in
-`layout.liquid`; a new page in it is a line there, and a template in `pages/`. The layout puts the title and nav bar
-in a `<header>` and the page's own content in `<main id="main">`, after a _Skip to content_ link for the keyboard
-(`dom.js` moves the focus there without changing the address, whose hash says what a page shows); `dom.js` also
-scrolls a phone's nav bar to the current page's link (`fitNav`).
+`title` goes before "· Audiobook Catalog" in the tab (left out on Home and a series' page), `nav` is the nav link
+marked current (a series', a book's and the Edit page mark the Library, a person's People), and `script` is the page's module. The page's own heading is in its
+template (`<h1 class="pageTitle">Library</h1>`, then the `.sub` line), or drawn by its script where it is a name (a
+series', a book's, a person's, a place's).
+
+The layout is the app's shell: a sidebar (`<aside class="side">`: the app's mark and name, **Search**, the nav and a
+foot with the last backup's age and the theme switch) beside the page's own content in `<main id="main">`, after a
+_Skip to content_ link for the keyboard (`dom.js` moves the focus there without changing the address, whose hash
+says what a page shows). Between 721 and 1080px wide the sidebar is an icon rail (each link's label its `title`);
+at 720px and less it is hidden, and a tab bar at the bottom (`nav.tabBar`: Home, Library, Search, People, More)
+takes its place, whose More opens the sidebar as a sheet with the pages the tab bar has no tab for. The nav is one
+list, `NAV` in `build.mjs` (groups of links, each with its icon; `TABS` the tab bar's), which `navData()` hands the
+layout: a page added to the nav is a line there, and a template in `pages/`. `dom.js` keeps the theme switch
+(System, Light or Dark, localStorage `audiobook-catalog-theme`, which a small script in the `<head>` puts on `<html
+data-theme>` before the page is first drawn), the More sheet (`showSheet`), the current link (`markNav`, which the
+Edit page calls) and Search's keys (`/` outside a field, Ctrl K or ⌘K), which load `search.js` with `import()`.
+`store.js` fills in Tidy up's badge (the possible duplicates) and the backup's age. Pages cross-fade into each other (CSS view
+transitions), unless less motion is asked for.
 The build is strict, so a misspelled variable fails it. Nothing is rendered in the browser: Liquid never reaches
 `public/`.
+
+## Styles
+
+The stylesheet is written in partials, `src/styles/*.css`, which `make pages` joins in name order into
+`public/styles.css` (`stylesheet()` in `build.mjs`, each after a comment naming it), clearing the one it wrote before.
+The first, `00-layers.css`, names the cascade layers in their order, and every rule of every partial is inside one of
+them (a smoke test checks both):
+
+```css
+@layer tokens, base, layout, components, pages, utilities;
+```
+
+A rule in a later layer wins over one in an earlier layer whatever its selector, so a page's own rules (`pages`) change
+a component's without longer selectors, and the utilities (`[hidden]`, reduced motion) win over all.
+
+| Partial                            | Layer      | What it holds                                                                          |
+| ---------------------------------- | ---------- | -------------------------------------------------------------------------------------- |
+| `10-tokens.css`                    | tokens     | the colors, type, radii and shadows as custom properties                               |
+| `20-fonts.css`                     | tokens     | `@font-face` for Archivo and Inter                                                     |
+| `30-base.css`                      | base       | elements: the page's ground and type, links, headings, form controls, `<button>`       |
+| `35-layout.css`                    | layout     | the shell: sidebar, icon rail, tab bar and More sheet; the column, the page's heading  |
+| `40-components.css`                | components | buttons, pills, chips, panels, notes, the search box and filters, fields, drawn covers |
+| `42-lists.css`                     | components | the cards of series, people and places, series headings, books' cards, the place tree  |
+| `45-icons.css`                     | components | `.icon` and `.i-<name>`                                                                |
+| `47-search.css`                    | components | Search's dialog                                                                        |
+| `48-compare-sheet.css`             | components | the full-screen comparison, and the ticks and groups of a comparison                   |
+| `50-book.css` ... `58-library.css` | pages      | a page's own: the book, a series, Edit, Import & sync, Tidy up, people, Home, Library  |
+| `90-utilities.css`                 | utilities  | `[hidden]`, `.visuallyHidden`, less motion                                             |
+
+Colors come only from the tokens, each written `light-dark(<light>, <dark>)`, so the dark theme is the same rules: it
+follows the system's setting (`color-scheme: light dark`), and `<html data-theme="light">` or `"dark"` picks one. The
+accent (vermilion) is for the main action and the book you are listening to; everything else is ink on quiet grounds.
+Archivo, narrowed, sets titles; Inter everything read, nothing below 12px. The classes the pages have drawn with keep
+their names and take this look; the design's own (`.btn`, `.pill`, `.chip`, `.seg`, `.icon`) share their rules.
+
+The fonts are served with the app: `fonts/` holds the woff2 files (latin and latin-ext, each a variable font) with
+their OFL licenses and a README naming where they come from, and `make pages` copies the woff2 files into
+`public/fonts/`. The icons are SVG files in `public/icons/ui/` (24×24, a 1.8 stroke with round ends), drawn as a mask
+over the text's color: `<span class="icon i-search" aria-hidden="true"></span>` takes the size and color of the text
+it sits in. Both are app files the service worker caches; the smoke test counts a file the stylesheet names with
+`url()` as used, so one no rule names any more fails it.
 
 ## External catalogs
 
@@ -112,14 +193,16 @@ and whether it is asked through the catalog proxy (`VIA_PROXY`); `connections.ts
 
 - its ids and addresses go in `ExternalCatalog` (`external-catalog.ts`), with what its ids can do (below), and a
   proxied API's route in `server/proxy.ts`;
-- its panel on Import & export is written by `make pages` from the classes themselves (`CatalogConnectors.panels()`,
-  which `build.mjs` hands `templates/pages/import.liquid`): an importer's `SITES`, `PANEL_TITLE` and `PANEL_NOTE`, an
-  exporter's `PANEL_TITLE` and `PANEL_NOTE`, a shelf sync's `PANEL_NOTE`, its client's `KEY_NAME` and `KEY_WORD`. The
-  panel's ids start with the class's `CATALOG` (`<catalog>ImportBtn`, `<catalog>ExportBtn`, `<catalog>CompareBtn`),
-  which is how `import.ts` finds them. No template names a catalog.
+- its card on Import & sync is written by `make pages` from the classes themselves (`CatalogConnectors.panels()`,
+  which `build.mjs` hands `templates/pages/import.liquid`): an importer's `SITES`, `VIA`, `PANEL_TITLE` and
+  `PANEL_NOTE`, an exporter's `FORMAT`, `PANEL_TITLE` and `PANEL_NOTE`, a shelf sync's `PANEL_NOTE`, its client's
+  `KEY_NAME` and `KEY_WORD` (the notes go behind the card's _How this works_; its one line, `summary`, is worked out
+  from what it has). The card's ids start with the class's `CATALOG` (`<catalog>ImportBtn`, `<catalog>ExportBtn`,
+  `<catalog>CompareBtn`, `<catalog>Key`, `<catalog>State`), which is how `import.ts` finds them; its mark is
+  `catalogIcon` of its `CATALOG`. No template names a catalog.
 - a catalog without shelves of yours can still compare a series: `AudibleSync` plans nothing (`plan` is null), its
   client has no `KEY_STORAGE` (so `CatalogConnectors.CLIENTS` leaves it out), `PARTS` says it compares only
-  series, and `EVERY_BOOK` is false, so its panel on Import & export has no Compare row.
+  series, and `EVERY_BOOK` is false, so its card on Import & sync has no Compare shelves.
 - a shelf sync listed in `SYNCS` is also asked by the Edit series page for each kind in its `PARTS`
   (`edit-catalogs.ts`, `BookReview`), with nothing more to write.
 
@@ -168,7 +251,7 @@ so it can be dropped whole. The server's proxy routes (`server/proxy.ts`) are it
   as stored, and `!` where a test reads what it expects to be there (an element on the page, a book it saved): if it
   isn't, the test fails.
 - `.github/workflows/ci.yml` runs the same on GitHub Actions. The smoke test also fails when `public/`
-  holds a file no page uses (a page, a module one imports, or what their `<head>` or the manifest names), as the
+  holds a file no page uses (a page, a module one imports, or what their `<head>`, their stylesheet's `url()`s or the manifest names), as the
   service worker caches all of it, so nothing ends up served by accident.
 - `.github/workflows/pages.yml` publishes `public/` to GitHub Pages on pushes to `main`, and `.github/workflows/server.yml`
   deploys the server with `public/` as its static assets (`make deploy-server`), once the repository has its Cloudflare secrets.

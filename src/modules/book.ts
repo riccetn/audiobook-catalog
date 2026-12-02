@@ -19,9 +19,9 @@ export interface BookInit {
 	genres?: string[];
 	/** where its story takes place: the names of its places (a world, or a place in one) */
 	places?: string[];
-	/** dates read, oldest first: "2024-03-15", "2024-03" or "2024"; none means unknown, not unread */
+	/** dates listened, oldest first: "2024-03-15", "2024-03" or "2024"; none means unknown, not never */
 	read?: string[];
-	/** whether you are reading it now, and how far you have come; none: you aren't */
+	/** whether you are listening to it now, and how far you have come; none: you aren't */
 	reading?: Reading;
 	/** its ids by external catalog: {"hardcover": "77", "goodreads": "1234"} */
 	external?: Record<string, string>;
@@ -33,7 +33,7 @@ export interface BookInit {
 }
 
 /**
- * A book you are reading now (listening to): since when, and where in it you are. Either may be unknown, not both.
+ * A book you are listening to now: since when, and where in it you are. Either may be unknown, not both.
  */
 export interface Reading {
 	/** the date you started: "2024-03-15", "2024-03" or "2024" */
@@ -104,9 +104,9 @@ export class Book {
 	genres: string[];
 	/** where its story takes place: its places' names (a place in a world implies the world, Catalog.placeAncestors) */
 	places: string[];
-	/** none means the date is unknown, not that it is unread */
+	/** dates listened; none means the date is unknown, not that you never listened to it */
 	read: string[];
-	/** whether you are reading it now (again, when it has dates read), and where in it you are */
+	/** whether you are listening to it now (again, when it has dates listened), and where in it you are */
 	reading: Reading | undefined;
 	/** its ids by external catalog */
 	external: Record<string, string>;
@@ -359,15 +359,28 @@ export class Book {
 	}
 
 	/**
-	 * How far into the book you are, from 0 to 1, by its length: known only when its editions with a length all
-	 * have the same one (two narrations of different lengths would each give another answer); else null.
+	 * A book's length in minutes from its editions' lengths: known only when its editions with a length all have
+	 * the same one (two narrations of different lengths would each give another answer); else null.
+	 * @param minutes its editions' lengths, undefined where an edition has none
+	 */
+	static oneLength(minutes: (number | undefined)[]): number | null {
+		const lengths = [...new Set(minutes.filter(m => m !== undefined && m > 0))];
+		return lengths.length === 1 ? (lengths[0] as number) : null;
+	}
+
+	/** Its length in minutes, when its editions agree on one (Book.oneLength); else null. */
+	oneLength(): number | null {
+		return Book.oneLength(this.editions.map(ed => ed.minutes));
+	}
+
+	/**
+	 * How far into the book you are, from 0 to 1, by its length (oneLength()); null when that isn't known.
 	 */
 	progress(): number | null {
 		const at = this.reading?.at;
-		if (at === undefined) return null;
-		const lengths = [...new Set(this.editions.map(ed => ed.minutes).filter(m => m !== undefined && m > 0))];
-		if (lengths.length !== 1) return null;
-		return Math.min(1, at / ((lengths[0] as number) * 60));
+		const length = this.oneLength();
+		if (at === undefined || length === null) return null;
+		return Math.min(1, at / (length * 60));
 	}
 
 	/**

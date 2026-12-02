@@ -1,5 +1,5 @@
 // A series: what you keep about it (its series info: how many books are out, whether it is complete, where you
-// are with it (reading it now, waiting for the next book, ...), a note, its ids in external catalogs and links to other pages about it), and what goes for every series: names that are spelled differently but are one
+// are with it (listening now, waiting for the next book, ...), a note, its ids in external catalogs and links to other pages about it), and what goes for every series: names that are spelled differently but are one
 // series, numbers and box sets' ranges ("4-6"), and a series written into a title ("Title (Series, #3)").
 import {Text, PhraseError} from './text.js';
 import {ExternalCatalog} from './external-catalog.js';
@@ -9,7 +9,7 @@ import type {Unchecked} from './text.js';
 
 export type SeriesStatus = 'ongoing' | 'complete';
 /**
- * Where you are with a series (its `status` is whether its author means to write more): reading it now, waiting
+ * Where you are with a series (its `status` is whether its author means to write more): listening now, waiting
  * for its next book, paused (to come back to it), meaning to start it, finished with it, or dropped.
  */
 export type SeriesReading = 'reading' | 'waiting' | 'paused' | 'planned' | 'finished' | 'dropped';
@@ -292,6 +292,13 @@ export class Series {
 			else runs.push([n, n]);
 		});
 		return runs.map(([a, b]) => (a === b ? `#${a}` : `#${a}–${b}`)).join(', ');
+	}
+
+	/**
+	 * Series numbers as words read them, runs joined: "5", "5, 7–9" (numberList without its #s).
+	 */
+	static numbersText(nums: number[]): string {
+		return Series.numberList(nums).replace(/#/g, '');
 	}
 
 	/**

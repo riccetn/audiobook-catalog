@@ -1,9 +1,9 @@
-// The fields for external ids and links in the forms (the Edit page's, a series' and a person's), and the links to
-// an entry's pages elsewhere.
+// The fields for external ids and links in the forms (the Edit page's, a series' and a person's), the links to an
+// entry's pages elsewhere, and a catalog's icon (its mark, or its site's favicon) beside them.
 import {Text} from './modules/text.js';
 import {ExternalCatalog} from './modules/external-catalog.js';
 import type {ExternalKind, ExternalId} from './modules/external-catalog.js';
-import {buildElement, fieldById, showIoStatus, spell} from './dom.js';
+import {buildElement, fillElement, fieldById, showIoStatus, spell} from './dom.js';
 import type {FormField} from './dom.js';
 import {lookupIdField} from './connections.js';
 
@@ -12,9 +12,15 @@ import {lookupIdField} from './connections.js';
 
 /**
  * The fields for the external ids of a kind of thing, each a <div> with a label and an input whose id is
- * `prefix` and the group ("sf_ext_goodreads"); `except` leaves groups out (a field of their own elsewhere).
+ * `prefix` and the group ("sf_ext_goodreads"); `except` leaves groups out (a field of their own elsewhere). With
+ * `marks`, each label starts with its catalog's mark.
  */
-export function externalFields(prefix: string, kind: ExternalKind, except: string[] = []): HTMLDivElement[] {
+export function externalFields(
+	prefix: string,
+	kind: ExternalKind,
+	except: string[] = [],
+	{marks = false}: {marks?: boolean} = {},
+): HTMLDivElement[] {
 	return ExternalCatalog.groupsFor(kind)
 		.filter(g => !except.includes(g.key))
 		.map(g => {
@@ -39,7 +45,7 @@ export function externalFields(prefix: string, kind: ExternalKind, except: strin
 			return buildElement(
 				'div',
 				{},
-				buildElement('label', {for: prefix + g.key}, g.name),
+				buildElement('label', {for: prefix + g.key}, marks ? catalogIcon(g.key, false) : null, g.name),
 				buildElement('input', {
 					id: prefix + g.key,
 					'data-group': g.key,
@@ -173,6 +179,58 @@ export function webLinks(links: string[], cls: string = 'authorlink'): HTMLAncho
 }
 
 /**
+ * A small icon for an external catalog (`catalog`, its key or any of its sites'): its site's favicon (the one its
+ * group names, where the site's own is broken), else (when that can't be loaded, or without `favicon`) its
+ * group's mark in its color (any site of a group has the group's), which CSS draws. The Edit page's catalogs show
+ * their favicons; a book's page shows only the marks, so viewing a book asks no other site for anything.
+ */
+export function catalogIcon(catalog: string, favicon: boolean = true): HTMLElement {
+	// a site's group, or the group itself ('audible', which is no site's key)
+	const of = ExternalCatalog.groupOf(catalog) || ExternalCatalog.GROUPS.find(g => g.key === catalog) || null;
+	const group = of?.key || catalog;
+	const home = ExternalCatalog.home(catalog);
+	const src = favicon && (of?.favicon || (home && `${home}/favicon.ico`));
+	const icon = buildElement('span', {
+		class: src ? `catIcon cat-${group} favicon` : `catIcon cat-${group}`,
+		'data-mark': of?.mark || group.slice(0, 2),
+		...(of ? {style: `--cat: ${of.color}`} : {}),
+		'aria-hidden': 'true',
+	});
+	if (src)
+		fillElement(
+			icon,
+			buildElement('img', {
+				src,
+				alt: '',
+				referrerpolicy: 'no-referrer',
+				decoding: 'async',
+				onerror: () => {
+					icon.classList.remove('favicon');
+					fillElement(icon);
+				},
+			}),
+		);
+	return icon;
+}
+
+/**
+ * An id in an external catalog as a chip: the catalog's mark (only the mark: viewing a page asks no other site for
+ * anything), its name (or `label`) and the id, linking to its page there when there is one.
+ * @param catalog the catalog's key (or a site's)
+ * @param kind what the id is of
+ */
+export function catalogChip(catalog: string, kind: ExternalKind, id: string, label?: string): HTMLElement {
+	const url = ExternalCatalog.url(catalog, kind, id);
+	const inner = [
+		catalogIcon(catalog, false),
+		buildElement('span', {}, buildElement('b', {}, label ?? ExternalCatalog.name(catalog)), ' ', id),
+	];
+	return url
+		? buildElement('a', {class: 'cat', href: url, target: '_blank', rel: 'noopener'}, inner)
+		: buildElement('span', {class: 'cat'}, inner);
+}
+
+/**
  * Put an entry's external ids in the fields externalFields() made.
  */
 export function fillExternalFields(prefix: string, kind: ExternalKind, ids: Record<string, string>) {
@@ -180,6 +238,72 @@ export function fillExternalFields(prefix: string, kind: ExternalKind, ids: Reco
 		const field = document.getElementById(prefix + g.key);
 		if (field) (field as HTMLInputElement).value = ExternalCatalog.fieldText(ids, kind, g.key);
 	}
+}
+
+/**
+ * Show only the id fields externalFields() made that hold something, or that `shown` names (the groups revealed with
+ * Add an id, or typed into: the page keeps them as it draws the fields again), and in the menu idMenu() made only the
+ * catalogs whose field is hidden (the menu itself only while there is one).
+ */
+export function showFilledIds(prefix: string, kind: ExternalKind, shown: Set<string>) {
+	let hidden = 0;
+	for (const g of ExternalCatalog.groupsFor(kind)) {
+		const field = document.getElementById(prefix + g.key) as HTMLInputElement | null;
+		if (!field || !field.parentElement) continue;
+		const show = shown.has(g.key) || Text.tidy(field.value) !== '';
+		field.parentElement.hidden = !show;
+		const pick = document.getElementById(`${prefix}add-${g.key}`);
+		if (pick) pick.hidden = show;
+		if (!show) hidden++;
+	}
+	const menu = document.getElementById(`${prefix}add`);
+	if (menu) menu.hidden = !hidden;
+}
+
+/**
+ * Add an id: a menu of the catalogs whose id field showFilledIds() hides, each showing its field (the group is
+ * added to `shown`) and putting the cursor in it. A field typed into is added to `shown` too, so it stays when
+ * emptied.
+ * @param box what holds the fields, whose typing is watched
+ */
+export function idMenu(prefix: string, kind: ExternalKind, shown: Set<string>, box: HTMLElement): HTMLElement {
+	box.addEventListener('input', e => {
+		const group = (e.target as Element | null)?.getAttribute('data-group');
+		if (group) shown.add(group);
+	});
+	const menu = buildElement(
+		'details',
+		{class: 'addId', id: `${prefix}add`},
+		buildElement(
+			'summary',
+			{class: 'btn small ghost'},
+			buildElement('span', {class: 'icon i-plus', 'aria-hidden': 'true'}),
+			spell('Add an id'),
+		),
+		buildElement(
+			'div',
+			{class: 'addIdMenu'},
+			...ExternalCatalog.groupsFor(kind).map(g =>
+				buildElement(
+					'button',
+					{
+						type: 'button',
+						class: 'addIdPick',
+						id: `${prefix}add-${g.key}`,
+						onclick: () => {
+							shown.add(g.key);
+							menu.removeAttribute('open');
+							showFilledIds(prefix, kind, shown);
+							document.getElementById(prefix + g.key)?.focus();
+						},
+					},
+					catalogIcon(g.key, false),
+					g.name,
+				),
+			),
+		),
+	);
+	return menu;
 }
 
 /**

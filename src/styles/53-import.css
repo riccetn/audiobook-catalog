@@ -1,0 +1,231 @@
+/* Import & sync (import.html): three states on top, each with its one action; a card per external catalog, a row
+   with its mark, its name and the state of your key or server, and only its actions; then the panels for backups,
+   your server, syncing devices and setting up another device. A comparison opens full screen (48-compare-sheet.css). */
+@layer pages {
+	/* ---------------------------------------------------------------- the three states */
+	.statusTiles {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 12px;
+		margin: 4px 0 0;
+	}
+	.statusTile {
+		display: grid;
+		align-content: start;
+		gap: 2px;
+		padding: 14px 16px;
+		border-radius: var(--radius-md);
+		background: var(--surface);
+	}
+	.tileName {
+		margin: 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.tileValue {
+		margin: 0 0 10px;
+		font: 700 19px / 1.2 var(--font-display);
+		font-stretch: 92%;
+		letter-spacing: -0.01em;
+	}
+	.tileValue.ok,
+	.catalogState.ok {
+		color: color-mix(in oklab, var(--green) 75%, var(--ink));
+	}
+	.tileValue.due,
+	.catalogState.due {
+		color: color-mix(in oklab, var(--amber) 60%, var(--ink));
+	}
+	.statusTile .btn {
+		justify-self: start;
+	}
+
+	/* ---------------------------------------------------------------- the catalogs */
+	.pageSection + .lede {
+		margin-bottom: 2px;
+	}
+	.catalogCards {
+		margin-top: 14px;
+		border-bottom: 1px solid var(--line);
+	}
+	.catalogCard {
+		padding: 12px 0;
+		border-top: 1px solid var(--line);
+	}
+	.catalogRow {
+		display: grid;
+		grid-template-columns: 32px minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 14px;
+	}
+	.catalogMark .catIcon {
+		width: 32px;
+		height: 32px;
+		margin: 0;
+		border-radius: 8px;
+		font-size: 12px;
+		vertical-align: middle;
+	}
+	.catalogName {
+		margin: 0;
+		font: 600 15px / 1.3 var(--font-text);
+	}
+	.catalogState {
+		margin: 1px 0 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.catalogActions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		align-items: center;
+		gap: 8px;
+	}
+	.sitePick {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.sitePick select {
+		min-height: 28px;
+		padding-block: 2px;
+		font-size: var(--text-meta);
+	}
+	/* the field of your key, under the card's row, in line with its name */
+	.keyRow {
+		margin: 10px 0 0 46px;
+		padding: 12px 14px;
+		border-radius: var(--radius-md);
+		background: var(--surface);
+	}
+	.keyState {
+		margin: 8px 0 0;
+		color: var(--ink-2);
+		font-size: var(--text-meta);
+	}
+	.keyState:empty {
+		display: none;
+	}
+	.catalogCard details.more {
+		margin-left: 46px;
+	}
+
+	/* ---------------------------------------------------------------- backups, your server, sync, another device */
+	.ioPanel h3 {
+		margin: 0 0 4px;
+		font: 700 17px / 1.25 var(--font-display);
+		font-stretch: 92%;
+	}
+	/* what a panel goes through (a file, your server), as a plain pill beside its title */
+	.ioPanel .via {
+		margin-left: 8px;
+		padding: 1px 9px;
+		border-radius: 99px;
+		background: var(--surface-2);
+		color: var(--ink-2);
+		font: 600 var(--text-small) / 1.5 var(--font-text);
+		letter-spacing: 0;
+		vertical-align: 0.15em;
+		white-space: nowrap;
+	}
+	.ioPanel .rowbtns,
+	.fieldRow {
+		margin-top: 12px;
+	}
+	.fieldRow {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.fieldRow input {
+		flex: 1 1 14rem;
+		min-width: 0;
+	}
+	.ioPanel .backupState {
+		color: var(--ink);
+		font-weight: 600;
+	}
+	.syncChoice {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+	.syncChoice span {
+		flex-basis: 100%;
+	}
+	/* a link from another device brought settings: the page asks before saving them */
+	.setupReceived {
+		background: color-mix(in oklab, var(--accent) 7%, var(--surface));
+		box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 35%, transparent);
+	}
+	.setupReceived ul {
+		margin: 0 0 14px;
+		padding-left: 20px;
+	}
+	/* Set up another device: the settings to hand over, and the QR code (at its own size, so its modules stay even) */
+	.setupPicks {
+		margin-top: 12px;
+	}
+	.setupPicks:empty {
+		display: none;
+	}
+	.setupPicks label {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 6px;
+		color: var(--ink);
+	}
+	.setupCode {
+		margin-top: 12px;
+	}
+	.setupCode img {
+		display: block;
+		max-width: 100%;
+		height: auto;
+		padding: 8px;
+		border-radius: var(--radius-md);
+		background: #fff;
+		image-rendering: pixelated;
+	}
+
+	/* ---------------------------------------------------------------- a phone */
+	@media (max-width: 600px) {
+		/* the states one under another, each a line with its action at its end */
+		.statusTiles {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 8px;
+		}
+		.statusTile {
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: center;
+			column-gap: 12px;
+			padding: 10px 14px;
+		}
+		.tileName {
+			grid-column: 1;
+		}
+		.tileValue {
+			grid-column: 1;
+			margin: 0;
+			font-size: 17px;
+		}
+		.statusTile .btn {
+			grid-column: 2;
+			grid-row: 1 / span 2;
+		}
+		/* a card's actions go under its name */
+		.catalogRow {
+			grid-template-columns: 32px minmax(0, 1fr);
+			row-gap: 10px;
+		}
+		.catalogActions {
+			grid-column: 2;
+			justify-content: flex-start;
+		}
+	}
+}

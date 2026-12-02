@@ -2,21 +2,35 @@
 	The page of one author, narrator or publisher (credit.ts), whose template only names the kind: author.liquid,
 	narrator.liquid and publisher.liquid. kind: "author", "narrator" or "publisher".
 {%- endcomment %}
-	<p class="sub" id="subtitle">Loading&hellip;</p>
-
 	<div class="crumb show" id="crumb">
-		<a href="{{ kind }}s.html">&larr; All {{ kind }}s</a>
+		<a href="people.html#{{ kind }}s">&larr; People</a>
 	</div>
+	<header class="personHead" id="personHead">
+		<div class="personPic" id="personAvatar"></div>
+		<div class="personText">
+			<h1 class="pageTitle author-name" id="pageTitle">{{ kind | capitalize }}</h1>
+			<p class="sub" id="subtitle">Loading&hellip;</p>
+			<p class="personRoles" id="personRoles" hidden></p>
+			<div class="author-bio" id="personBio" hidden></div>
+			<p class="author-links" id="personLinks" hidden></p>
+			<div class="cats" id="personCatalogs" hidden></div>
+			<div class="personActions">
+				<button type="button" class="btn aedit" id="creditEditBtn" hidden><span class="icon i-edit" aria-hidden="true"></span>Edit</button>
+				<a class="btn sedit" id="creditBooksEdit" href="edit.html" hidden>Edit their books</a>
+			</div>
+		</div>
+	</header>
 
 	<div id="bgTask" class="bgTask" role="status" aria-live="polite"></div>
 	<p id="ioStatus" class="ioStatus" role="status"></p>
 
 	<form id="creditForm" class="creditForm">
-		<h3 id="creditFormTitle">Edit {{ kind }}</h3>
+		<h2 id="creditFormTitle">Edit {{ kind }}</h2>
 		<div><label for="cf_name">Name (renames them on every book that credits them)</label><input id="cf_name"></div>
 		<div><label for="cf_bio">Short bio</label><textarea id="cf_bio" rows="4"></textarea></div>
 		<div><label for="cf_url" id="cf_url_label">Website</label><input id="cf_url" placeholder="https://"></div>
 		<div class="formrow extFields" id="cf_ext"></div>
+		<div class="idMore" id="cf_extMore"></div>
 		<div id="cf_linksBox"></div>
 		<div class="formbtns"><button type="button" id="creditFillBtn" title="Ask the other catalogs what they have about them; you pick what to add, and nothing is kept until you save">Fill in from other catalogs</button></div>
 		<div id="cf_fill" class="entryFill"></div>

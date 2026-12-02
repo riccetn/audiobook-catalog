@@ -4,34 +4,75 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{% if title != '' %}{{ title }} · {% endif %}Audiobook Catalog</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<meta name="theme-color" content="#3F5D4B">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0f11" media="(prefers-color-scheme: dark)">
+{%- comment -%}
+	The theme picked with the sidebar's switch (dom.ts keeps it under the same key), put on the page before it is first
+	drawn, so it never flashes in the system's: data-theme on <html>, and the browser's bar in its color.
+{%- endcomment %}
+<script>
+	try {
+		var theme = localStorage.getItem('audiobook-catalog-theme');
+		if (theme === 'light' || theme === 'dark') {
+			document.documentElement.setAttribute('data-theme', theme);
+			document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
+				meta.setAttribute('content', theme === 'dark' ? '#0f0f11' : '#ffffff');
+			});
+		}
+	} catch (e) {}
+</script>
 </head>
 <body>
-<div class="wrap">
-	<a class="skipLink" href="#main">Skip to content</a>
-	<header>
-		<h1>Audiobook Catalog</h1>
-		<nav class="pages">
-			{% include 'nav-link', href: 'index.html', label: 'Series' %}
-			{% include 'nav-link', href: 'books.html', label: 'Books' %}
-			{% include 'nav-link', href: 'authors.html', label: 'Authors' %}
-			{% include 'nav-link', href: 'narrators.html', label: 'Narrators' %}
-			{% include 'nav-link', href: 'publishers.html', label: 'Publishers' %}
-			{% include 'nav-link', href: 'places.html', label: 'Places' %}
-			{% include 'nav-link', href: 'import.html', label: 'Import &amp; export' %}
-			{% include 'nav-link', href: 'duplicates.html', label: 'Duplicates<span id="dupCount"></span>' %}
-			{% include 'nav-link', href: 'stats.html', label: 'Stats' %}
+<a class="skipLink" href="#main">Skip to content</a>
+<div class="shell">
+	<aside class="side" id="side" aria-label="The app">
+		<a class="brand" href="index.html"><span class="mark" aria-hidden="true"></span><span class="brandName">Audiobook Catalog</span></a>
+		<button type="button" class="find openSearch" title="Search (/ or Ctrl K)" aria-keyshortcuts="/ Control+K Meta+K"><span class="icon i-search" aria-hidden="true"></span><span class="navLabel">Search</span><kbd aria-hidden="true">/</kbd></button>
+		<nav class="pages" aria-label="Pages">
+			{%- for group in nav_groups %}
+			{%- if group.label != '' %}
+			<p class="navHead" id="navGroup{{ forloop.index }}">{{ group.label }}</p>
+			<ul class="navList" aria-labelledby="navGroup{{ forloop.index }}">
+			{%- else %}
+			<ul class="navList">
+			{%- endif %}
+				{%- for link in group.links %}
+				<li{% if link.tab %} class="inTabs"{% endif %}>{% include 'nav-link', link: link %}</li>
+				{%- endfor %}
+			</ul>
+			{%- endfor %}
 		</nav>
-	</header>
+		<div class="sideFoot">
+			<a class="backupAge" id="backupAge" href="import.html#backupPanel"><span class="dot" aria-hidden="true"></span><span class="backupText" id="backupAgeText">Backups</span></a>
+			<div class="themeRow">
+				<span class="themeLabel" id="themeLabel">Theme</span>
+				<div class="themeSwitch" role="group" aria-labelledby="themeLabel">
+					<button type="button" data-pick="system" aria-pressed="true" title="System: as the device is set"><span class="icon i-monitor" aria-hidden="true"></span><span class="themeName">System</span></button>
+					<button type="button" data-pick="light" aria-pressed="false" title="Light"><span class="icon i-sun" aria-hidden="true"></span><span class="themeName">Light</span></button>
+					<button type="button" data-pick="dark" aria-pressed="false" title="Dark"><span class="icon i-moon" aria-hidden="true"></span><span class="themeName">Dark</span></button>
+				</div>
+			</div>
+		</div>
+	</aside>
 	<main id="main" tabindex="-1">{% block %}{% endblock %}</main>
 </div>
+{%- assign nav_in_tabs = false %}
+{%- for tab in tab_bar %}{% if tab.href == nav %}{% assign nav_in_tabs = true %}{% endif %}{% endfor %}
+<nav class="tabBar" aria-label="Pages">
+	{%- for tab in tab_bar %}
+	{%- if tab.search %}
+	<button type="button" class="tab openSearch"><span class="icon i-search" aria-hidden="true"></span><span class="tabLabel">Search</span></button>
+	{%- else %}
+	<a class="tab{% if tab.href == nav %} current{% endif %}" href="{{ tab.href }}"{% if tab.href == page %} aria-current="page"{% endif %}><span class="icon i-{{ tab.icon }}" aria-hidden="true"></span><span class="tabLabel">{{ tab.label | escape }}</span></a>
+	{%- endif %}
+	{%- endfor %}
+	<button type="button" class="tab moreTab{% unless nav_in_tabs %} current{% endunless %}" id="moreBtn" aria-expanded="false" aria-controls="side"><span class="icon i-more" aria-hidden="true"></span><span class="tabLabel">More</span></button>
+</nav>
+<div class="sheetShade" id="sheetShade" hidden></div>
 
 <script type="module" src="{{ script }}"></script>
 </body>

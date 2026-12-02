@@ -1,10 +1,11 @@
 // An author's, a narrator's or a publisher's page (author.html#a=id, narrator.html#n=id, publisher.html#p=id,
-// by the id they are stored under; a name there, from a link of before, works too) with what you keep about
-// them (CATALOG.authors, .narrators, .publishers: a short bio, their own site, their ids on Audible, Amazon,
-// Goodreads and Hardcover, which link to their pages there, and other links), the series and titles of theirs
-// you have, worked out from the books, and the form that edits or removes them. Each page's own script (author.ts, narrator.ts,
-// publisher.ts) starts this one with its kind; the lists of them are credits.ts's. The page loads their
-// record and their books. Loading and saving live in store.ts.
+// by the id they are stored under; a name there, from a link of before, works too): a header with their monogram,
+// their name, the other kinds the same name is (linking to those pages), what you keep about them (CATALOG.authors,
+// .narrators, .publishers: a short bio, their own site and other links, and their ids in other catalogs as chips
+// that link to their pages there), Edit (the form that edits or removes them) and an author's Edit their books;
+// then the books of theirs you have, as covers under their series, worked out from the books. Each page's own script
+// (author.ts, narrator.ts, publisher.ts) starts this one with its kind; their lists are People's (people.ts). The page
+// loads their record and their books. Loading and saving live in store.ts.
 import {Text} from './modules/text.js';
 import {Contributor} from './modules/contributor.js';
 import {Series} from './modules/series.js';
@@ -20,22 +21,36 @@ import {
 	valueFromPageHash,
 	idFromAddress,
 	editPageHref,
-	bookPageHref,
 	seriesPageHref,
+	creditPageHref,
 	setAddress,
 } from './store.js';
-import {showIoStatus, byId, fieldById, spell, spellParts, plural, buildElement, fillElement, joined} from './dom.js';
+import {
+	showIoStatus,
+	byId,
+	fieldById,
+	spell,
+	spellParts,
+	plural,
+	buildElement,
+	fillElement,
+	joined,
+	scrollBehavior,
+} from './dom.js';
 import {
 	externalFields,
 	fillExternalFields,
 	readExternalFields,
-	externalLinks,
 	linksField,
 	webLinks,
+	catalogChip,
+	showFilledIds,
+	idMenu,
 } from './id-fields.js';
 import {lookupIdFields} from './connections.js';
-import {CREDIT_KINDS} from './credit-kinds.js';
-import {nameLinks, authorLinks, statusTag, totalText} from './book-list.js';
+import {CREDIT_KINDS, avatar} from './credit-kinds.js';
+import {bookTile, byLine, listenedLine, statusTag, totalText} from './book-list.js';
+import {ExternalCatalog} from './modules/external-catalog.js';
 import type {CreditKind} from './credit-kinds.js';
 import type {Book} from './modules/book.js';
 import type {Child, FormField} from './dom.js';
@@ -44,10 +59,13 @@ import type {EntryInfo} from './modules/book-source.js';
 let KIND: CreditKind = CREDIT_KINDS.author;
 export let SHOWN: string | null = null; // the id of the author, narrator or publisher shown (#a=...); null until the address is read
 let EDITING: string | null = null; // the id of whom the form is editing, or null
+/** the catalogs whose id field the form shows though it is empty (picked under + Add an id, or typed into) */
+const IDS_SHOWN: Set<string> = new Set();
 let REMOVING: string | null = null; // whom Remove was pressed for once, which a second press removes
 let JOINING: string | null = null; // the name of another one Save was pressed once to rename them to, which a second press joins
+/** the other kinds the name shown is too: each kind and the id it is stored under as that */
+let ROLES: {kind: CreditKind; id: string}[] = [];
 
-const bookHref = (b: Book) => bookPageHref(b.id || '');
 const seriesHref = (name: string) => seriesPageHref(CATALOG.idFor('series', name));
 /** @returns what the catalog keeps about the page's kind, by id */
 const kept = (): Map<string, Contributor> => CATALOG[KIND.infoKey];
@@ -94,37 +112,23 @@ async function loadShown() {
 	const named = valueFromPageHash(location.hash, KIND.hashKey);
 	if (CATALOG.nameOf(KIND.infoKey, id) === undefined && named !== null && idFromAddress(KIND.infoKey, named) === null)
 		SHOWN = CATALOG.idFor(KIND.infoKey, named);
+	await loadRoles();
 }
 
-/**
- * A book on someone's page: its number in the series, its title (a link to it in the catalog), and on an
- * author's page who else wrote it; on a narrator's or publisher's page its authors, and for a narrator who
- * else reads the editions they read.
- */
-function creditBookLine(b: Book, name: string): HTMLLIElement {
-	const isAuthor = KIND === CREDIT_KINDS.author;
-	const others = isAuthor
-		? b.authors.filter(x => x !== name)
-		: KIND === CREDIT_KINDS.narrator
-			? [...new Set(b.editions.filter(ed => ed.narrators.includes(name)).flatMap(ed => ed.narrators))].filter(
-					x => x !== name,
-				)
-			: [];
-	return buildElement(
-		'li',
-		{},
-		b.number && [buildElement('span', {class: 'num'}, '#' + b.number), ' '],
-		buildElement('a', {href: bookHref(b)}, b.title),
-		!isAuthor &&
-			b.authors.length > 0 && [
-				' ',
-				buildElement('span', {class: 'with'}, spellParts('by {authors}', {authors: authorLinks(b.authors)})),
-			],
-		others.length > 0 && [
-			' ',
-			buildElement('span', {class: 'with'}, spellParts('with {others}', {others: nameLinks(others, KIND.href)})),
-		],
-	);
+/** The other kinds the name shown is too (ROLES), by the names their index keeps. */
+async function loadRoles() {
+	const name = SHOWN === null ? '' : nameOf(SHOWN);
+	const others = Object.values(CREDIT_KINDS).filter(k => k !== KIND);
+	ROLES = name
+		? await queryCatalog(async r => {
+				const found: {kind: CreditKind; id: string}[] = [];
+				for (const kind of others) {
+					const [rec] = await r.all('contributors', 'kindName', [kind.one, name]);
+					if (rec) found.push({kind, id: rec.id});
+				}
+				return found;
+			})
+		: [];
 }
 
 /** How many books: "3 books", with the box sets kept beside their titles apart, "3 books + 1 box set". */
@@ -207,30 +211,10 @@ function renderCreditPage(id: string) {
 					sets: plural(sets, 'box set'),
 				})
 			: spell(KIND.none);
-	const link: (href: string, text: string) => HTMLAnchorElement = (href, text) =>
-		buildElement(
-			'a',
-			{class: 'authorlink', href, target: '_blank', rel: 'noopener'},
-			spell('{site} ↗', {site: text}),
-		);
-	// their own site, their pages in external catalogs, then any other link (by its site's name)
-	const links = [
-		info.url && link(info.url, spell('Website')),
-		...externalLinks(info.external, KIND.one),
-		...webLinks(info.links),
-	].filter(x => !!x);
-	const out: Child[] = [
-		buildElement('div', {class: 'author-head'}, buildElement('h2', {class: 'author-name'}, name)),
-		info.bio && buildElement('div', {class: 'author-bio'}, bioParagraphs(info.bio)),
-		links.length > 0 && buildElement('p', {class: 'author-links'}, joined(links, ' ')),
-		!info.bio &&
-			!links.length &&
-			buildElement(
-				'p',
-				{class: 'hint'},
-				spell('No bio or links yet: add them with Edit, at the end of the page.'),
-			),
-	];
+	byId('pageTitle').textContent = name;
+	fillElement(byId('personAvatar'), avatar(name, 'large'));
+	renderHeader(id, info, count > 0);
+	const out: Child[] = [];
 	series.forEach(s =>
 		out.push(
 			buildElement(
@@ -239,9 +223,9 @@ function renderCreditPage(id: string) {
 				seriesHeading(s),
 				missingNote(s),
 				buildElement(
-					'ul',
-					{class: 'author-books'},
-					s.books.map(b => creditBookLine(b, name)),
+					'div',
+					{class: 'tiles'},
+					s.books.map(b => workTile(b)),
 				),
 			),
 		),
@@ -259,25 +243,64 @@ function renderCreditPage(id: string) {
 					buildElement('span', {class: 'n'}, booksText(titles)),
 				),
 				buildElement(
-					'ul',
-					{class: 'author-books'},
-					titles.map(b => creditBookLine(b, name)),
+					'div',
+					{class: 'tiles'},
+					titles.map(b => workTile(b)),
 				),
 			),
 		);
 	}
-	// viewing them comes first, so editing them comes after their books
-	out.push(
-		buildElement(
-			'div',
-			{class: 'page-actions'},
-			buildElement('button', {type: 'button', class: 'aedit', onclick: () => openCreditForm(id)}, spell('Edit')),
-			...(KIND === CREDIT_KINDS.author && count > 0
-				? [buildElement('a', {class: 'sedit', href: editPageHref(id, 'author')}, spell('Edit their books'))]
-				: []),
+	fillElement(byId('creditBody'), out);
+}
+
+/**
+ * A book of theirs as a tile: its cover, its title, who wrote and narrates it, and when you listened to it.
+ */
+const workTile = (b: Book): HTMLElement => bookTile(b, [byLine(b), listenedLine(b)]);
+
+/**
+ * The header's part about them: the other kinds the same name is, linking to those pages ("Narrates too"), their
+ * bio, their own site and other links, their ids in other catalogs as chips, and Edit (with an author's Edit their
+ * books, when they have some).
+ * @param id the id they are stored under
+ * @param books whether they have books
+ */
+function renderHeader(id: string, info: Contributor, books: boolean) {
+	const show = (el: string, children: Child[]) => {
+		fillElement(byId(el), children);
+		byId(el).hidden = !children.length;
+	};
+	show(
+		'personRoles',
+		ROLES.map(role =>
+			buildElement('a', {class: 'pill', href: creditPageHref(role.kind.infoKey, role.id)}, spell(role.kind.too)),
 		),
 	);
-	fillElement(byId('creditBody'), out);
+	const link: (href: string, text: string) => HTMLAnchorElement = (href, text) =>
+		buildElement(
+			'a',
+			{class: 'authorlink', href, target: '_blank', rel: 'noopener'},
+			spell('{site} ↗', {site: text}),
+		);
+	// their own site, then any other link (by its site's name); their pages in other catalogs are chips
+	const links = [info.url && link(info.url, spell('Website')), ...webLinks(info.links)].filter(x => !!x);
+	const chips = Object.entries(ExternalCatalog.order(info.external) || {}).map(([key, value]) =>
+		catalogChip(key, KIND.one, value),
+	);
+	show(
+		'personBio',
+		info.bio
+			? bioParagraphs(info.bio)
+			: !links.length && !chips.length
+				? [buildElement('p', {class: 'hint'}, spell('No bio or links yet: add them with Edit.'))]
+				: [],
+	);
+	show('personLinks', links.length ? joined(links, ' ') : []);
+	show('personCatalogs', chips);
+	byId('creditEditBtn').hidden = false;
+	const edit = byId('creditBooksEdit');
+	edit.hidden = !(KIND === CREDIT_KINDS.author && books);
+	edit.setAttribute('href', editPageHref(id, 'author'));
 }
 
 // ------------------------------------------------------------------ the form
@@ -297,6 +320,8 @@ function openCreditForm(id: string) {
 	fieldById('cf_bio').value = info.bio || '';
 	fieldById('cf_url').value = info.url || '';
 	fillExternalFields('cf_ext_', KIND.one, info.external);
+	IDS_SHOWN.clear();
+	showFilledIds('cf_ext_', KIND.one, IDS_SHOWN);
 	fieldById('cf_links').value = info.links.join('\n');
 	byId('creditFormError').textContent = '';
 	fillElement(byId('cf_fill'));
@@ -304,7 +329,7 @@ function openCreditForm(id: string) {
 	byId('creditRemoveBtn').textContent = spell(KIND.texts.remove);
 	const form = byId('creditForm');
 	form.classList.add('open');
-	form.scrollIntoView({behavior: 'smooth', block: 'center'});
+	form.scrollIntoView({behavior: scrollBehavior(), block: 'center'});
 }
 
 function closeCreditForm() {
@@ -348,6 +373,7 @@ export async function fillCredit(): Promise<void> {
 			fieldById('cf_bio').value = info.bio || '';
 			fieldById('cf_url').value = info.url || '';
 			fillExternalFields('cf_ext_', KIND.one, info.external);
+			showFilledIds('cf_ext_', KIND.one, IDS_SHOWN);
 			fieldById('cf_links').value = info.links.join('\n');
 			showIoStatus(addedText(added));
 		},
@@ -439,6 +465,12 @@ async function saveCreditForm() {
 	}
 	render();
 	persist();
+	// the other kinds the new name is
+	if (renamed)
+		void afterSaving(async () => {
+			await loadRoles();
+			if (SHOWN === newId) render();
+		});
 	const saved = renamed
 		? spell('Renamed {name} to {newName} on {books}.', {name, newName, books: plural(count, 'book')})
 		: spell('Saved {name}.', {name: newName});
@@ -471,6 +503,8 @@ function removeCredit() {
 	persist();
 	// their page is gone: it says so, with the way back to the list
 	byId('subtitle').textContent = '';
+	for (const el of ['personRoles', 'personBio', 'personLinks', 'personCatalogs', 'creditEditBtn', 'creditBooksEdit'])
+		byId(el).hidden = true;
 	fillElement(
 		byId('creditBody'),
 		buildElement(
@@ -545,16 +579,24 @@ export function startCreditPage(kind: 'author' | 'narrator' | 'publisher'): Prom
 	}
 	byId('cf_url_label').textContent = spell(KIND.site[0]);
 	byId('cf_url').setAttribute('placeholder', KIND.site[1]);
-	fillElement(byId('cf_ext'), externalFields('cf_ext_', KIND.one));
+	// only the catalogs they have an id in show a field, and + Add an id the others', as on the Edit page
+	fillElement(byId('cf_ext'), externalFields('cf_ext_', KIND.one, [], {marks: true}));
+	fillElement(byId('cf_extMore'), idMenu('cf_ext_', KIND.one, IDS_SHOWN, byId('cf_ext')));
+	// an address left in another catalog's field moves to that one's, which then shows
+	byId('cf_ext').addEventListener('focusout', () => showFilledIds('cf_ext_', KIND.one, IDS_SHOWN));
 	fillElement(
 		byId('cf_linksBox'),
 		linksField('cf_links', KIND.one, group => document.getElementById('cf_ext_' + group) as FormField | null, {
 			label: spell('Other links, one per line'),
+			onMoved: () => showFilledIds('cf_ext_', KIND.one, IDS_SHOWN),
 		}),
 	);
 	byId('creditForm').addEventListener('submit', e => {
 		e.preventDefault();
 		return saveCreditForm();
+	});
+	byId('creditEditBtn').addEventListener('click', () => {
+		if (SHOWN !== null) openCreditForm(SHOWN);
 	});
 	byId('creditRemoveBtn').addEventListener('click', removeCredit);
 	byId('creditFillBtn').addEventListener('click', () => void fillCredit());

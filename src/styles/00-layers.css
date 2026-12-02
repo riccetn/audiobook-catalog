@@ -1,0 +1,5 @@
+/* The stylesheet is these partials, joined in name order by make pages (build.mjs) into public/styles.css.
+   Every rule sits in one of these cascade layers, named here first so their order is fixed: a rule in a later layer
+   wins over one in an earlier layer whatever its selector, so a page's own rules (pages) need no extra specificity to
+   change a component's, and the utilities win over all. */
+@layer tokens, base, layout, components, pages, utilities;

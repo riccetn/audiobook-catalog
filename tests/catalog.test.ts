@@ -54,7 +54,7 @@ import {AudibleSource} from '#app/modules/audible-source.js';
 import {AudibleClient} from '#app/modules/audible-client.js';
 import {AudibleSync} from '#app/modules/audible-sync.js';
 import {AudiobookdbSource} from '#app/modules/audiobookdb-source.js';
-import {CatalogDatabase, CatalogConflict} from '#app/modules/catalog-database.js';
+import {CatalogDatabase, CatalogConflict, MemoryReader} from '#app/modules/catalog-database.js';
 import type {NameIds} from '#app/modules/catalog.js';
 import type {ShelfComparison} from '#app/modules/shelf-sync.js';
 import type {DifferenceOptions} from '#app/modules/comparison.js';
@@ -453,6 +453,34 @@ test('filling in an edition leaves ids that were kept aside as they are, for the
 	assert.deepEqual(json(fine), {ext: {'audible.com': 'B0BBBBBBBB', goodreads: '5'}});
 });
 
+test("Search's matching: a name that starts with what was typed first, then a word that does, then anywhere; the parts marked", () => {
+	assert.equal(Text.matchRank('salt road', 'salt'), 0);
+	assert.equal(Text.matchRank('murder at the marmalade fair', 'mar'), 1);
+	assert.equal(Text.matchRank('hollis marr', 'arr'), 2);
+	assert.equal(Text.matchRank('hollis marr', 'quenby'), -1);
+	assert.equal(Text.matchRank('hollis marr', ''), -1, 'nothing typed matches nothing');
+	assert.deepEqual(Text.matchParts('The Salt Road', 'salt'), [
+		['The ', false],
+		['Salt', true],
+		[' Road', false],
+	]);
+	// every place it is, in the name's own case
+	assert.deepEqual(Text.matchParts('Marisol Mar', ' mar '), [
+		['Mar', true],
+		['isol ', false],
+		['Mar', true],
+	]);
+	assert.deepEqual(Text.matchParts('Тихая гавань', 'ГАВ'), [
+		['Тихая ', false],
+		['гав', true],
+		['ань', false],
+	]);
+	assert.deepEqual(Text.matchParts('The Salt Road', 'pepper'), [['The Salt Road', false]]);
+	assert.deepEqual(Text.matchParts('The Salt Road', ''), [['The Salt Road', false]]);
+	// a letter whose lower case is longer (İ) would put the marks in the wrong place: none, then
+	assert.deepEqual(Text.matchParts('İlvara Tides', 'tides'), [['İlvara Tides', false]]);
+});
+
 test('titles, authors and series in other scripts are told apart, and accents are forgiven', () => {
 	assert.notEqual(Text.norm('Серый маяк'), Text.norm('Тихая гавань'));
 	assert.equal(Text.norm('Тихая  Гавань!'), 'тихая гавань');
@@ -745,7 +773,7 @@ test('validation: warnings for lookalike series, leftover markup, odd numbers, u
 	assert.deepEqual(Check.validate([{t: 'Fine', a: ['A. B. Quill'], ...ed({n: ['R. T. Hale']})}], {}).warnings, []);
 });
 
-test('dates read: full, month-only and year-only dates, in order', () => {
+test('dates listened: full, month-only and year-only dates, in order', () => {
 	const cases = {
 		'2024-03-15': '2024-03-15',
 		'2024/3/5': '2024-03-05',
@@ -782,7 +810,7 @@ test('dates read: full, month-only and year-only dates, in order', () => {
 	);
 });
 
-test('dates read: a plain string becomes a list', () => {
+test('dates listened: a plain string becomes a list', () => {
 	assert.deepEqual(BackupV1.fixReadDates({t: 'A', a: ['B'], r: '2024/3/15'}), {t: 'A', a: ['B'], r: ['2024-03-15']});
 	assert.deepEqual(BackupV1.fixReadDates({t: 'A', a: ['B'], r: '2025, 2021-06'}).r, ['2021-06', '2025']);
 	assert.deepEqual(BackupV1.fixReadDates({t: 'A', a: ['B'], r: '  '}), {t: 'A', a: ['B']});
@@ -1015,7 +1043,7 @@ test('Goodreads export: only read audio editions, with tidy names', () => {
 	);
 });
 
-test("Goodreads CSV: every book on the read shelf, one own edition's ids, the latest full date read", () => {
+test("Goodreads CSV: every book on the read shelf, one own edition's ids, the latest full date listened", () => {
 	const box = {ext: {'audible.com': 'BBOX'}, isbn: '9781000000009'};
 	const books = [
 		{
@@ -1058,7 +1086,7 @@ test("Goodreads CSV: every book on the read shelf, one own edition's ids, the la
 		['', 'Audiobook', '', '1'],
 	);
 	assert.equal(rows[2]['Book Id'], '9');
-	// a missing date read is unknown, not unread: the book still goes on the read shelf
+	// a missing date listened is unknown, not none: the book still goes on the read shelf
 	assert.deepEqual([rows[3].Title, rows[3]['Exclusive Shelf'], rows[3]['Date Read']], ['Say "hi"', 'read', '']);
 
 	// Goodreads' own import format, so our Goodreads import reads it back
@@ -1174,7 +1202,7 @@ test('merge: a Goodreads id matches a renamed book, and a missing one is filled 
 	assert.equal(merge(existing, [book('Renamed Again', 'Author', ed({ext: {goodreads: '77'}}))]).added.length, 0);
 });
 
-test('merge: dates read are filled in on books without any, never replaced', () => {
+test('merge: dates listened are filled in on books without any, never replaced', () => {
 	const existing = [book('Dated', 'Author', {r: ['2020-01-01']}), book('Undated')];
 	const report = merge(existing, [
 		book('Dated', 'Author', {r: ['2024-03-15']}),
@@ -2294,7 +2322,7 @@ test("duplicate groups pair books an import would match, but not a box set's tit
 	assert.deepEqual(findDuplicates([]), []);
 });
 
-test('Book.merge keeps the picked fields and combines genres, dates read and editions', () => {
+test('Book.merge keeps the picked fields and combines genres, dates listened and editions', () => {
 	const a = book('Salt Road', 'Marisol Quenby', {
 		s: 'Lantern Coast',
 		sn: '1',
@@ -3215,7 +3243,7 @@ test('merging a backup: a book the backup still has is not removed, and the same
 	const m = mergeBackup(mine, {}, null, backup);
 	assert.deepEqual(m.books, mine);
 	assert.deepEqual(m.removed, []);
-	// dates read in another order are not a change
+	// dates listened in another order are not a change
 	const same = mergeBackup(mine, {}, null, {
 		books: [book('Back Again', 'Ann Vale', {r: ['2023-05-05', '2025-01-01']})],
 	});
@@ -3358,7 +3386,7 @@ test('Hardcover ids round-trip through the edit form, are validated and exclude 
 	assert.equal(report.excluded.length, 1);
 });
 
-test('merge: allDates adds the reads a book lacks, addable keeps some records from being added', () => {
+test('merge: allDates adds the dates listened a book lacks, addable keeps some records from being added', () => {
 	const books = [book('Tidewater', 'Ann Vale', {r: ['2023-04', '2024-01-02']})];
 	const incoming = [book('Tidewater', 'Ann Vale', {r: ['2023-04-09', '2025-06-30']}), book('Paper Only', 'Ann Vale')];
 	const report = merge(books, incoming, null, {allDates: true, addable: (b: any) => b.title !== 'Paper Only'});
@@ -3784,7 +3812,7 @@ test('HardcoverSync.planExport adds what is missing on Hardcover and leaves ever
 	assert.deepEqual(
 		plan.add.map((a: any) => [a.book, a.edition, a.dates, a.books.map((b: any) => b.t)]),
 		[
-			[78, null, [], ['Fen']], // no date read: on the Read shelf without one
+			[78, null, [], ['Fen']], // no date listened: on the Read shelf without one
 			[70, 700, ['2023-02-01'], ['Box One', 'Box Two']], // a box set is one Hardcover book
 			[71, 711, [], ['Single Two']], // a title's own edition before the box set's
 			[72, null, [], ['Single Three']], // the box set's edition is not an edition of book 72
@@ -4950,7 +4978,7 @@ test('a comparison shows what is new, what an import fills in, and what differs,
 	assert.deepEqual(
 		books[0].differences.map(d => [d.key, d.label, d.here, d.there]),
 		[
-			['0:r', 'Dates read', '2020', '2023-01-05'],
+			['0:r', 'Dates listened', '2020', '2023-01-05'],
 			['0:n:0', 'Narrators', 'Hollis Marr', 'Hollis Marr, Ida Quell'],
 		],
 	);
@@ -5007,14 +5035,14 @@ test('applying a comparison imports only the books picked, and replaces only the
 			r: ['2020'],
 			e: [{ext: {'audible.com': 'B1'}, n: ['Hollis Marr', 'Ida Quell'], len: 600}],
 		},
-		'not imported: no publisher, its date read kept',
+		'not imported: no publisher, its date listened kept',
 	);
 	assert.deepEqual(
 		catalog.books.map(b => b.title),
 		['Salt Road', 'Paper Fen', 'Only Mine', 'Lantern Hours'],
 	);
 
-	// a book whose edition is not picked gains its dates read and ids, but not what its edition has
+	// a book whose edition is not picked gains its dates listened and ids, but not what its edition has
 	const dated = new Catalog({books: Bs([{t: 'Salt Road', a: ['Ann Vale'], e: [{ext: {'audible.com': 'B1'}}]}])});
 	const goodreads = Bs([
 		{
@@ -5028,7 +5056,7 @@ test('applying a comparison imports only the books picked, and replaces only the
 	const [gr] = Comparison.compare(dated, goodreads).books;
 	assert.deepEqual(
 		[gr.gains.map(en), gr.editionGains.map(en)],
-		[['read 2023-01-05', 'Goodreads id'], ['Goodreads id, ISBN, publisher']],
+		[['listened 2023-01-05', 'Goodreads id'], ['Goodreads id, ISBN, publisher']],
 	);
 	Comparison.apply(dated, goodreads, {take: new Set([0]), editions: new Set(), patch: new Set()});
 	assert.deepEqual(json(dated.books), [
@@ -5700,6 +5728,127 @@ test("a book's cover is looked for by its ASINs first, then its Open Library edi
 	assert.equal(Cover.isCover(160, 160), true);
 });
 
+test("a drawn cover: its palette by its series (so a series' books match), else by the book, its circle by its number", () => {
+	// FNV-1a: the same text always gives the same number, here and in every browser
+	assert.equal(Cover.hash(''), 0x811c9dc5);
+	assert.equal(Cover.hash('a'), 0xe40c292c);
+	assert.equal(Cover.hash('foobar'), 0xbf9cf968);
+	const book = {id: 'b1', title: 'The Salt Road', author: 'Marisol Quenby', series: 'series-7', number: '1'};
+	const drawn = Cover.drawn(book);
+	const palette = Cover.palette('series-7');
+	assert.deepEqual(drawn, {
+		bg: palette.bg,
+		fg: palette.fg,
+		motif: palette.motif,
+		x: 72,
+		y: 30,
+		number: '1',
+		title: 'The Salt Road',
+		author: 'Marisol Quenby',
+	});
+	assert.deepEqual(Cover.drawn(book), drawn, 'stable');
+	assert.ok(Cover.PALETTES.includes(palette));
+	assert.equal(palette, Cover.PALETTES[Cover.hash('series-7') % Cover.PALETTES.length]);
+	// the series' other books share its palette; the circle moves with the number (mod 6), a range's by its first
+	const others = ['2', '3', '7', '2-3', '2.5'].map(number => Cover.drawn({...book, id: 'b' + number, number}));
+	assert.ok(others.every(d => d.bg === drawn.bg && d.fg === drawn.fg && d.motif === drawn.motif));
+	assert.deepEqual(
+		others.map(d => [d.x, d.y]),
+		[
+			[30, 62],
+			[66, 70],
+			[72, 30],
+			[30, 62],
+			[30, 62],
+		],
+	);
+	assert.equal(others[3].number, '2-3', 'the number shown as it is');
+	// a book in no series: by its own id, its circle by it too; no number, no author when it has none
+	const standalone = Cover.drawn({id: 'lone-book', title: 'Untold'});
+	assert.equal(standalone.bg, Cover.palette('lone-book').bg);
+	assert.deepEqual(
+		[standalone.x, standalone.y],
+		Cover.POSITIONS[(Cover.hash('lone-book') >>> 8) % Cover.POSITIONS.length],
+	);
+	assert.deepEqual([standalone.number, standalone.author], ['', '']);
+	// books spread over the palettes
+	const used = new Set(Array.from({length: 200}, (_, i) => Cover.palette(`series-${i}`).name));
+	assert.equal(used.size, Cover.PALETTES.length);
+});
+
+test("every drawn cover palette's type reads on its ground at 4.5:1 or more", () => {
+	const luminance = (hex: string) => {
+		const [r, g, b] = [1, 3, 5].map(i => {
+			const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+			return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+		});
+		return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	};
+	const contrast = (a: string, b: string) => {
+		const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+		return (hi + 0.05) / (lo + 0.05);
+	};
+	assert.equal(Cover.PALETTES.length, 10);
+	assert.deepEqual(
+		Cover.PALETTES.map(p => p.name),
+		['sea', 'ochre', 'copper', 'teal', 'coal', 'plum', 'moss', 'rose', 'cobalt', 'sand'],
+	);
+	for (const p of Cover.PALETTES) {
+		assert.match(`${p.bg}${p.fg}${p.motif}`, /^(#[0-9a-f]{6}){3}$/, p.name);
+		assert.ok(contrast(p.fg, p.bg) >= 4.5, `${p.name}: ${contrast(p.fg, p.bg).toFixed(2)}`);
+		// the type over the circle and over the band along the foot reads too
+		assert.ok(contrast(p.fg, p.motif) >= 3, `${p.name} on its circle`);
+	}
+});
+
+test("a person's monogram: their initials, on a palette's ground picked by their name, in its type's color", () => {
+	assert.equal(Cover.initials('Marisol Quenby'), 'MQ');
+	assert.equal(Cover.initials('Ursula K. Le Guin'), 'UG', 'the first word and the last');
+	assert.equal(Cover.initials('Gullwing Audio'), 'GA');
+	assert.equal(Cover.initials('Tern & Pike Press'), 'TP', 'a word without a letter is passed over');
+	assert.equal(Cover.initials('Odalys'), 'O');
+	assert.equal(Cover.initials('jean-luc ashford'), 'JA');
+	assert.equal(Cover.initials('Bram Teller Jr.'), 'BT', 'a suffix left out');
+	assert.equal(Cover.initials('Bram Teller III'), 'BT');
+	assert.equal(Cover.initials('Émile Zola'), 'ÉZ');
+	assert.equal(Cover.initials('"Old" Ned'), 'ON');
+	assert.equal(Cover.initials('7th Street Audio'), '7A');
+	assert.equal(Cover.initials('   '), '?');
+	const monogram = Cover.monogram('Priya Ostrander');
+	assert.deepEqual(Cover.monogram('Priya Ostrander'), monogram, 'stable');
+	const palette = Cover.palette('Priya Ostrander');
+	assert.deepEqual(monogram, {initials: 'PO', bg: palette.bg, fg: palette.fg});
+	// names spread over the palettes, each of which reads at 4.5:1 or more (the test above)
+	const names = ['Ann Vale', 'Bo Reed', 'Cy Hale', 'Di Moss', 'Ed Lund', 'Fay Orr', 'Gus Pike', 'Hal Quinn'];
+	assert.ok(new Set(names.map(n => Cover.monogram(n).bg)).size >= 4);
+	for (const n of names)
+		assert.ok(Cover.PALETTES.some(p => p.bg === Cover.monogram(n).bg && p.fg === Cover.monogram(n).fg));
+});
+test('series numbers as words read them: runs joined', () => {
+	assert.equal(Series.numbersText([5]), '5');
+	assert.equal(Series.numbersText([5, 7, 8, 9]), '5, 7–9');
+	assert.equal(Series.numbersText([]), '');
+});
+
+test('dates in words: as much of a date as is kept, in the language asked for', () => {
+	assert.equal(Text.dateInWords('2023-06-02', ['en-US']), 'June 2, 2023');
+	assert.equal(Text.dateInWords('2023-06-02', ['en-GB']), '2 June 2023');
+	assert.equal(Text.dateInWords('2023-06-02', ['en-US'], 'short'), 'Jun 2, 2023');
+	assert.equal(Text.dateInWords('2024-02', ['en-US']), 'February 2024');
+	assert.equal(Text.dateInWords('2024-02', ['sv-SE']), 'februari 2024');
+	assert.equal(Text.dateInWords('2022', ['en-US']), '2022');
+	assert.equal(Text.dateInWords('0099', ['en-US']), '99', 'a year below 100 is that year');
+	// a language no browser has is passed over; what is no date is given back as it is
+	assert.equal(Text.dateInWords('2024-02', ['not a language!', 'en-US']), 'February 2024');
+	assert.equal(Text.dateInWords('someday', ['en-US']), 'someday');
+	assert.equal(
+		Text.listInWords(['2022', 'June 2, 2023', 'February 2024'], ['en-US']),
+		'2022, June 2, 2023, and February 2024',
+	);
+	assert.equal(Text.listInWords(['a', 'b'], ['en-GB']), 'a and b');
+	assert.equal(Text.listInWords(['a'], ['en-GB']), 'a');
+});
+
 test("a series' site, from before authors and publishers kept their own, goes to its one author or publisher, else its note", () => {
 	const books = [
 		{t: 'One', a: ['Ann Vale'], s: 'Solo', sn: '1', e: [{ext: {'audible.com': 'B1'}, p: ['Gull Audio']}]},
@@ -5909,7 +6058,7 @@ test('CatalogLookup finds a book on Open Library and Wikidata, without an accoun
 	// a title is searched on those two, and the others that can't be asked are named
 	await assert.rejects(
 		lookup.find('just a title'),
-		/^Error: no catalog has a book titled just a title \(to ask Audible, AudiobookDB and Hardcover too, save your server and save your Hardcover API token on the Import & export page\)$/,
+		/^Error: no catalog has a book titled just a title \(to ask Audible, AudiobookDB and Hardcover too, save your server and save your Hardcover API token on the Import & sync page\)$/,
 	);
 	await assert.rejects(lookup.find('ab'), /paste the address of a book or edition .* or type its title$/);
 	await assert.rejects(
@@ -5994,7 +6143,7 @@ test('CatalogLookup asks Audible and AudiobookDB through the catalog proxy', asy
 	// what neither has, and a proxy that can't be reached (said, rather than failing the lookup)
 	await assert.rejects(
 		lookup.find('B0NOTHERE1'),
-		/no catalog has a book with ASIN B0NOTHERE1 \(to ask Hardcover too, save your Hardcover API token on the Import & export page\)$/,
+		/no catalog has a book with ASIN B0NOTHERE1 \(to ask Hardcover too, save your Hardcover API token on the Import & sync page\)$/,
 	);
 	await assert.rejects(
 		lookup.find('audiobookdb.org/releases/RlsNothere01'),
@@ -6005,7 +6154,7 @@ test('CatalogLookup asks Audible and AudiobookDB through the catalog proxy', asy
 	});
 	await assert.rejects(
 		down.find('B0LANTERN2'),
-		/\(Audible couldn't be asked: this browser could not reach your server \(offline, or check it on the Import & export page\); AudiobookDB couldn't be asked/,
+		/\(Audible couldn't be asked: this browser could not reach your server \(offline, or check it on the Import & sync page\); AudiobookDB couldn't be asked/,
 	);
 	const refused = new CatalogLookup(fakeCatalogs().fetch, [], async () => ({
 		ok: false,
@@ -6022,7 +6171,7 @@ test('CatalogLookup asks Audible and AudiobookDB through the catalog proxy', asy
 	);
 	await assert.rejects(
 		new CatalogLookup(fakeCatalogs().fetch, []).find('B0LANTERN2'),
-		/save your Hardcover API token on the Import & export page first, or save your server there to ask Audible and AudiobookDB$/,
+		/save your Hardcover API token on the Import & sync page first, or save your server there to ask Audible and AudiobookDB$/,
 	);
 	assert.ok(AudibleSource.isSite('audible.de') && !AudibleSource.isSite('amazon.de'));
 	assert.equal(AudiobookdbSource.minutes({duration: '26:05:31'}), 1566);
@@ -6071,7 +6220,7 @@ test('CatalogLookup asks Hardcover, with a token, for its books and for the ASIN
 	);
 	await assert.rejects(
 		lookup.find('B0NOTHERE1'),
-		/no catalog has a book with ASIN B0NOTHERE1 \(to ask Audible and AudiobookDB too, save your server on the Import & export page\)$/,
+		/no catalog has a book with ASIN B0NOTHERE1 \(to ask Audible and AudiobookDB too, save your server on the Import & sync page\)$/,
 	);
 	// Open Library's edition, and Hardcover's for what it lacks (by its ISBN, which Hardcover doesn't have here)
 	const keeper = await lookup.find('OL901M');
@@ -6257,7 +6406,7 @@ test('CatalogLookup searches a typed title on each catalog that can be searched,
 	assert.deepEqual(despite.sources, ['Open Library']);
 	await assert.rejects(
 		down.find('The Salt Harbor'),
-		/^Error: no catalog has a book titled The Salt Harbor \(Audible couldn't be asked: this browser could not reach your server .*; AudiobookDB couldn't be asked: .*\) \(to ask Hardcover too, save your Hardcover API token on the Import & export page\)$/,
+		/^Error: no catalog has a book titled The Salt Harbor \(Audible couldn't be asked: this browser could not reach your server .*; AudiobookDB couldn't be asked: .*\) \(to ask Hardcover too, save your Hardcover API token on the Import & sync page\)$/,
 	);
 	// Hardcover, with the token: its search's books, told apart by their authors (79 was merged into 77)
 	const hc = fakeHardcover(hardcoverState());
@@ -6309,11 +6458,11 @@ test('CatalogLookup asks a source written against BookSource alone: its own ids,
 	const unkeyed = new CatalogLookup(fakeCatalogs().fetch, [], null, [ShelfmarkSource, OpenLibrarySource]);
 	await assert.rejects(
 		unkeyed.find('sm7'),
-		/to look it up on Shelfmark, save your Shelfmark API key on the Import & export page first/,
+		/to look it up on Shelfmark, save your Shelfmark API key on the Import & sync page first/,
 	);
 	const noted = await unkeyed.find('OL901M');
 	assert.deepEqual(noted.notes.map(en), [
-		'to fill in narrators and length from Shelfmark too, save your Shelfmark API key on the Import & export page',
+		'to fill in narrators and length from Shelfmark too, save your Shelfmark API key on the Import & sync page',
 	]);
 });
 
@@ -6353,7 +6502,7 @@ test('CatalogConnectors lists each catalog once, with what the pages need of it'
 			1,
 			[
 				'1 without a Goodreads id or ISBN, which Goodreads finds by title and author',
-				'1 without a full date read',
+				'1 without a full date listened',
 			],
 		],
 	);
@@ -6856,7 +7005,7 @@ test('sync: takes in what the other devices changed since the last sync, and nam
 	const unchanged = CatalogSync.combine(base, clone(), clone());
 	assert.deepEqual([unchanged.conflicts, unchanged.taken, unchanged.sent], [[], 0, 0]);
 
-	// this device retitled one book, another added a date read to another and removed the third
+	// this device retitled one book, another added a date listened to another and removed the third
 	const mine = clone();
 	mine.books[one].title = 'Tide One Again';
 	const theirs = clone();
@@ -6973,6 +7122,121 @@ test('stats: each value counts the books, editions, series and people without it
 	assert.equal(counts.wikidata.places, 1);
 	assert.equal(counts.hardcover.series, 1);
 	assert.equal(counts.wikidata.books, 0);
+});
+
+test("a book's length is its editions' one length, which its progress and its listens' hours go by", () => {
+	assert.equal(Book.oneLength([642, undefined, 642]), 642, 'editions without one, or with the same, agree');
+	assert.equal(Book.oneLength([642, 701]), null, 'two narrations of other lengths give no one length');
+	assert.equal(Book.oneLength([undefined, 0]), null);
+	const b = Book.fromJSON({t: 'Tide One', a: ['Ann Vale'], cr: {at: 3600}, e: [{len: 120}, {n: ['Cy Hale']}]});
+	assert.equal(b.oneLength(), 120);
+	assert.equal(b.progress(), 0.5);
+});
+
+test('listens: each date counts, a partial one in its year, with the hours where the length is known', () => {
+	const sums = CatalogStats.listens(
+		[
+			{read: ['2023-06-02', '2025-11-20'], minutes: 642},
+			{read: ['2023-07'], minutes: null},
+			{read: ['2022', 'someday'], minutes: 90},
+			{read: [], minutes: 600},
+		],
+		'2026',
+	);
+	assert.deepEqual(
+		sums.all,
+		{year: '', listens: 4, minutes: 642 * 2 + 90, unknown: 1},
+		'a date that is none is left out',
+	);
+	// every year from the first to this one, a year without a listen as none
+	assert.deepEqual(
+		sums.years.map(y => [y.year, y.listens, y.minutes, y.unknown]),
+		[
+			['2022', 1, 90, 0],
+			['2023', 2, 642, 1],
+			['2024', 0, 0, 0],
+			['2025', 1, 642, 0],
+			['2026', 0, 0, 0],
+		],
+	);
+	assert.deepEqual(sums.thisYear, {year: '2026', listens: 0, minutes: 0, unknown: 0});
+	assert.deepEqual(CatalogStats.listens([], '2026'), {
+		all: {year: '', listens: 0, minutes: 0, unknown: 0},
+		years: [],
+		thisYear: {year: '2026', listens: 0, minutes: 0, unknown: 0},
+	});
+	// a tally counts each book once per name, without the books left out, most first, then by name
+	assert.deepEqual(
+		CatalogStats.tally(
+			[
+				['Fantasy', 'b1'],
+				['Cozy', 'b2'],
+				['Fantasy', 'b1'],
+				['Fantasy', 'b3'],
+				['Adventure', 'b3'],
+				['Adventure', 'b4'],
+			],
+			new Set(['b4']),
+		),
+		[
+			{name: 'Fantasy', books: 2},
+			{name: 'Adventure', books: 1},
+			{name: 'Cozy', books: 1},
+		],
+	);
+});
+
+test('listening is read from the indexes and the dated books alone: listens, hours, this year, and the books listened to by narrator, author and genre', async () => {
+	const catalog = Backup.toCatalog({
+		books: [
+			{
+				t: 'Tide One',
+				a: ['Ann Vale'],
+				s: 'Tides',
+				sn: '1',
+				g: ['Fantasy', 'Adventure'],
+				r: ['2024-03-01', '2026-01-09'],
+				e: [{len: 600, n: ['Cy Hale']}, {n: ['Dee Holt']}],
+			},
+			{t: 'Tide Two', a: ['Ann Vale'], s: 'Tides', sn: '2', g: ['Fantasy'], r: ['2024'], e: [{n: ['Cy Hale']}]},
+			// no date: listened to, when is unknown
+			{t: 'Tide Three', a: ['Ann Vale'], s: 'Tides', sn: '3', g: ['Fantasy'], e: [{len: 500, n: ['Cy Hale']}]},
+			// listened to for the first time now, so not yet
+			{t: 'Salt Song', a: ['Bo Reyes'], g: ['Mystery'], cr: {at: 60}, e: [{len: 300, n: ['Dee Holt']}]},
+			// a box set, whose titles count instead
+			{t: 'Tides 1-2', a: ['Ann Vale'], s: 'Tides', sn: '1-2', g: ['Fantasy'], e: [{n: ['Cy Hale']}]},
+		],
+	});
+	const reader = new MemoryReader(CatalogRecords.fromCatalog(catalog));
+	const sums = await CatalogStats.readListening(reader as any, '2026');
+	assert.deepEqual(sums.all, {year: '', listens: 3, minutes: 1200, unknown: 1});
+	assert.deepEqual(
+		sums.years.map(y => [y.year, y.listens]),
+		[
+			['2024', 2],
+			['2025', 0],
+			['2026', 1],
+		],
+	);
+	assert.deepEqual(sums.thisYear, {year: '2026', listens: 1, minutes: 600, unknown: 0});
+	assert.deepEqual([sums.books, sums.listened, sums.dated], [5, 3, 2]);
+	const names = (tallies: any[]) => tallies.map(t => [t.name, t.books]);
+	assert.deepEqual(names(sums.narrators), [
+		['Cy Hale', 3],
+		['Dee Holt', 1],
+	]);
+	assert.equal(sums.narrators[0].id, catalog.idFor('narrators', 'Cy Hale'), "a person's id, for their page");
+	assert.deepEqual(names(sums.authors), [['Ann Vale', 3]]);
+	assert.deepEqual(names(sums.genres), [
+		['Fantasy', 3],
+		['Adventure', 1],
+	]);
+	assert.deepEqual(await CatalogStats.readYear(reader as any, '2024'), {
+		year: '2024',
+		listens: 2,
+		minutes: 600,
+		unknown: 1,
+	});
 });
 
 test('DeviceSetup writes settings into a link and reads back only what each setting holds', () => {
@@ -7450,7 +7714,7 @@ test('a catalog says what its ids can do, so nothing else names it', () => {
 	assert.equal(ExternalCatalog.byLabel('open library edition')!.key, 'openlibrary');
 });
 
-test('Import & export gets a panel per catalog from the classes listed in CatalogConnectors', () => {
+test('Import & sync gets a card per catalog from the classes listed in CatalogConnectors', () => {
 	const panels = CatalogConnectors.panels();
 	assert.deepEqual(
 		panels.map(p => p.catalog),
@@ -7465,6 +7729,16 @@ test('Import & export gets a panel per catalog from the classes listed in Catalo
 	assert.deepEqual([hardcover.via, hardcover.key], ['Online', {name: 'API token', word: 'token'}]);
 	assert.deepEqual([audiobookdb.via, audiobookdb.key], ['Through the proxy', {name: 'API key', word: 'key'}]);
 	assert.ok(hardcover.compare!.note && audiobookdb.compare!.note && !hardcover.importer);
+	// each card's one line on what it does, by what it has
+	assert.deepEqual(
+		panels.map(p => p.summary),
+		[
+			'Your library export, as a CSV file',
+			'Your library export in, a CSV for its import out',
+			'Your shelves there, beside this catalog',
+			'Your shelves there, beside this catalog',
+		],
+	);
 });
 
 // ------------------------------------------------------------------ series and people looked up in other catalogs
@@ -7509,9 +7783,9 @@ test('EntryLookup finds an author by name on Open Library and Wikidata, without 
 	});
 	// the catalogs that need something saved are named, not asked
 	assert.deepEqual(found.notes.map(en), [
-		'to ask Audible too, save your server on the Import & export page',
-		'to ask AudiobookDB too, save your server on the Import & export page',
-		'to ask Hardcover too, save your Hardcover API token on the Import & export page',
+		'to ask Audible too, save your server on the Import & sync page',
+		'to ask AudiobookDB too, save your server on the Import & sync page',
+		'to ask Hardcover too, save your Hardcover API token on the Import & sync page',
 	]);
 	// found by name alone, they may be someone else: everything is offered, nothing is ticked
 	const offers = EntryLookup.offers(noInfo(), found.answers);
@@ -7720,14 +7994,14 @@ test('EntryLookup asks a source written against BookSource alone, notes the one 
 	assert.deepEqual(answered(byName), [['Ledger', 'Q1', 'name']]);
 	assert.deepEqual(byName.answers[0].info, {external: {wikidata: 'Q1'}, links: [], status: 'ongoing'});
 	assert.deepEqual(byName.notes.map(en), [
-		'to ask Keyed too, save your server on the Import & export page',
+		'to ask Keyed too, save your server on the Import & sync page',
 		"Down couldn't be asked: out to lunch",
 	]);
 	const byId = await lookup.find('series', 'Gull Isle', {external: {wikidata: 'Q1'}, links: []});
 	assert.deepEqual(byId.answers[0].info, {external: {wikidata: 'Q1'}, links: [], total: 4});
 	await assert.rejects(
 		lookup.find('author', 'Ann Vale', noInfo()),
-		/no catalog can be asked yet: to ask Keyed too, save your server on the Import & export page$/,
+		/no catalog can be asked yet: to ask Keyed too, save your server on the Import & sync page$/,
 	);
 	await assert.rejects(lookup.find('narrator', 'Hollis Marr', noInfo()), /no catalog can be asked about this/);
 	// the catalogs listed say which kinds they know
@@ -7906,7 +8180,7 @@ test('places: merging a backup adds places only it has, and renames follow ids',
 });
 
 // ------------------------------------------------------------------ reading a book now
-test('reading now: a place in the book is read from h:mm:ss, mm:ss or 3h 12m 45s, and written as h:mm:ss', () => {
+test('listening now: a place in the book is read from h:mm:ss, mm:ss or 3h 12m 45s, and written as h:mm:ss', () => {
 	const cases: Record<string, number | null> = {
 		'3:12:45': 11565,
 		'0:00:00': 0,
@@ -7927,12 +8201,12 @@ test('reading now: a place in the book is read from h:mm:ss, mm:ss or 3h 12m 45s
 	assert.deepEqual([11565, 0, 765, 36000].map(Text.formatTimecode), ['3:12:45', '0:00:00', '0:12:45', '10:00:00']);
 });
 
-test('reading now: a book keeps since when and where you are (cr), its progress by its length, and a malformed one aside', () => {
+test('listening now: a book keeps since when and where you are (cr), its progress by its length, and a malformed one aside', () => {
 	const b = B(book('Tidewater', 'Ann Vale', {r: ['2024'], cr: {since: '2026-11-20', at: 3600}, e: [{len: 120}]}));
 	assert.deepEqual(b.reading, {since: '2026-11-20', at: 3600});
 	assert.deepEqual(Object.keys(b.toJSON()), ['t', 'a', 'r', 'cr', 'e']);
 	assert.equal(b.progress(), 0.5);
-	assert.equal(b.firstReading(), false, 'read before: you are reading it again');
+	assert.equal(b.firstReading(), false, 'listened to before: you are listening to it again');
 	assert.equal(B(book('New', 'Ann Vale', {cr: {since: '2026'}})).firstReading(), true);
 	// two editions of other lengths give no one answer, and no place none at all
 	assert.equal(B(book('X', 'A', {cr: {at: 60}, e: [{len: 60}, {len: 90}]})).progress(), null);
@@ -7951,7 +8225,7 @@ test('reading now: a book keeps since when and where you are (cr), its progress 
 	assert.deepEqual(merged.reading, {at: 5});
 });
 
-test('reading now: stored on the book record, found by the read filter, backed up since version 7; version 6 has none', () => {
+test('listening now: stored on the book record, found by the read filter, backed up since version 7; version 6 has none', () => {
 	const catalog = Backup.toCatalog({
 		books: [
 			book('Reading', 'Ann Vale', {cr: {since: '2026-11-20', at: 42}}),
@@ -7978,7 +8252,7 @@ test('reading now: stored on the book record, found by the read filter, backed u
 		[{since: '2026-11-20', at: 42}, {at: 7}, undefined, undefined],
 	);
 	assert.deepEqual(json(Backup.toCatalog(json(backup)).books), json(catalog.books));
-	// a version 6 backup reads as it is, as no book was being read
+	// a version 6 backup reads as it is, as no book was being listened to
 	const old = {...json(backup), version: 6};
 	for (const b of Object.values<any>(old.books)) delete b.reading;
 	assert.equal(
@@ -8063,7 +8337,7 @@ test("Check: a series' reading must be one it knows, and waiting for more of a c
 	assert.deepEqual(Series.fromJSON('S', {reading: 'listening'}).reading, undefined);
 });
 
-test("reading now: a book you are reading for the first time isn't exported or sent as read; one read before is", () => {
+test("listening now: a book you are listening to for the first time isn't exported or sent as read; one listened to before is", () => {
 	const books = Bs([
 		book('First Time', 'Ann Vale', {
 			cr: {since: '2026-11-20'},
@@ -8083,7 +8357,7 @@ test("reading now: a book you are reading for the first time isn't exported or s
 			['Again', 'read'],
 		],
 	);
-	assert.equal(out.withoutDate, 0, "a book you haven't finished has no date read to miss");
+	assert.equal(out.withoutDate, 0, "a book you haven't finished has no date listened to miss");
 	assert.deepEqual(
 		HardcoverSync.planExport(books, []).add.map(a => a.book),
 		[12],

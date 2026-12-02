@@ -198,10 +198,10 @@ export class ShelfSync {
 	static FOUND = 'ids';
 	/** What it compares besides every book: a series' books, an author's (the Edit series page asks it). */
 	static PARTS = ['series', 'author'] as readonly ('series' | 'author')[];
-	/** Whether it compares every book of the catalog (Import & export's Compare), not only a series' or an author's. */
+	/** Whether it compares every book of the catalog (Import & sync's Compare), not only a series' or an author's. */
 	static EVERY_BOOK = true;
 	/**
-	 * What its panel on Import & export says, as the page's HTML (make pages writes it): below Compare what it
+	 * What its panel on Import & sync says, as the page's HTML (make pages writes it): below Compare what it
 	 * does, or for a catalog compared only on the Edit page (not EVERY_BOOK) where that is.
 	 */
 	static PANEL_NOTE = '';
@@ -316,7 +316,7 @@ export class ShelfSync {
 		const problems: Phrase[] = [];
 		const groups: [PlanGroup, Phrase][] = [
 			['add', P('Putting books on your {catalog} {shelf} shelf', {catalog: label, shelf: plan.name})],
-			['reads', P('Adding reads to books on your {shelf} shelf', {shelf: plan.name})],
+			['reads', P('Adding dates listened to books on your {shelf} shelf', {shelf: plan.name})],
 		];
 		const total = plan.add.length + plan.reads.length;
 		let at = 0,
@@ -338,7 +338,7 @@ export class ShelfSync {
 						err(
 							P(
 								reads
-									? 'error: {error}; stopped after putting {shelved} book(s) on {catalog} and adding {reads} read(s). Run it again to carry on: what is already there is not added twice.'
+									? 'error: {error}; stopped after putting {shelved} book(s) on {catalog} and adding {reads} date(s) listened. Run it again to carry on: what is already there is not added twice.'
 									: 'error: {error}; stopped after putting {shelved} book(s) on {catalog}. Run it again to carry on: what is already there is not added twice.',
 								{
 									error: Text.errorPhrase(exc),
@@ -356,7 +356,7 @@ export class ShelfSync {
 		out(
 			P(
 				reads
-					? 'put {shelved} book(s) on your {catalog} {shelf} shelf and added {reads} read(s)'
+					? 'put {shelved} book(s) on your {catalog} {shelf} shelf and added {reads} date(s) listened'
 					: 'put {shelved} book(s) on your {catalog} {shelf} shelf',
 				{shelved: done.shelved, catalog: label, shelf: plan.name, reads: done.reads},
 			),

@@ -51,9 +51,9 @@ export function setSkipped(catalog: string, skip: boolean) {
 /** What keeps a catalog from being asked now ('' when nothing does): no server saved, or no key where it needs one. */
 function cantAsk(Sync: SyncClass): string {
 	const Client = Sync.CLIENT;
-	if (Client.VIA_PROXY && !savedServer()) return spell("needs your server's catalog proxy (on Import & export)");
+	if (Client.VIA_PROXY && !savedServer()) return spell("needs your server's catalog proxy (on Import & sync)");
 	if (Client.KEY_NEEDED && !savedKey(Client))
-		return spell('needs your {catalog} {key} (on Import & export)', {
+		return spell('needs your {catalog} {key} (on Import & sync)', {
 			catalog: Client.LABEL,
 			key: spell(Client.KEY_NAME),
 		});
@@ -127,7 +127,7 @@ export class CatalogRun {
 	}
 
 	/**
-	 * `book` with a catalog's book taken in (its ids, dates read and edition details, and its edition with
+	 * `book` with a catalog's book taken in (its ids, dates listened and edition details, and its edition with
 	 * `withEdition`), and the ids that catalog found for it; null when it is another book.
 	 */
 	take(book: Book, entry: CatalogEntry, withEdition: boolean): Book | null {
@@ -191,8 +191,8 @@ export class CatalogRun {
 
 	/**
 	 * What each catalog's plan offers to send for these books: those to put on your shelf there (with their dates
-	 * read where it takes them) and the reads to add to books already there. Catalogs with nothing to send (or no
-	 * plan, without a key) are left out.
+	 * listened where it takes them) and the dates listened to add to books already there. Catalogs with nothing
+	 * to send (or no plan, without a key) are left out.
 	 */
 	sendOffers(): SendOffers[] {
 		const out: SendOffers[] = [];
@@ -207,7 +207,7 @@ export class CatalogRun {
 					at,
 					line:
 						reads && entry.dates && entry.dates.length
-							? spell('Put {books} on your {shelf} shelf, read {dates}', {
+							? spell('Put {books} on your {shelf} shelf, listened {dates}', {
 									books: books(entry.books),
 									shelf: plan.name,
 									dates: entry.dates.join(', '),
@@ -217,7 +217,7 @@ export class CatalogRun {
 				...plan.reads.map((entry, at) => ({
 					group: 'reads' as const,
 					at,
-					line: spell('Add the dates read {dates} to {books}', {
+					line: spell('Add the dates listened {dates} to {books}', {
 						books: books(entry.books),
 						dates: (entry.dates || []).join(', '),
 					}),

@@ -1,10 +1,12 @@
-// The tree of places that the places list (places.ts) and a place's page (place.ts) draw: a place, and below it the
-// places within it, each with how many books are set there. A place part of several shows under each, but the
+// The places that the places list (places.ts) and a place's page (place.ts) draw, as nested cards: a place, and
+// inside it the places within it, each with how many books are set there and how many places are within it. A
+// place part of several shows under each, but the
 // places within it only once, under the first; elsewhere it says where they are. Read from the places' records
 // and the keys of the books' `placeIds` index (never the books themselves), so a book is counted once in a place
 // however many of the places within it it is set in.
 import {placePageHref} from './store.js';
 import {spell, spellParts, plural, buildElement} from './dom.js';
+import type {Child} from './dom.js';
 import type {CatalogReader} from './modules/catalog-database.js';
 
 /**
@@ -80,6 +82,22 @@ export class PlaceTree {
 		return books.size;
 	}
 
+	/**
+	 * How many places are within `id`, however deep: each once, however many of the places within it it is part of.
+	 */
+	placesWithin(id: string): number {
+		const seen = new Set([id]);
+		const walk = (at: string) => {
+			for (const c of this.children.get(at) || [])
+				if (!seen.has(c.id)) {
+					seen.add(c.id);
+					walk(c.id);
+				}
+		};
+		walk(id);
+		return seen.size - 1;
+	}
+
 	/** How many books are set in a place, and in the places within it: "3 books, 5 more within". */
 	countText(x: PlaceEntry): string {
 		const within = this.booksWithin(x.id);
@@ -90,31 +108,40 @@ export class PlaceTree {
 	}
 
 	/**
-	 * A place's line: its name (a link to its page) and `extra` after it, its counts at the end of the line, and its
-	 * note below.
+	 * A place as a card: its name (a link to its page) and `extra` after it, how many books are set there and how
+	 * many places are within it, its note, and `inner` (the cards of the places within it) inside it.
 	 */
-	row(x: PlaceEntry, extra: (HTMLElement | string)[] = []): HTMLElement {
+	card(x: PlaceEntry, extra: (HTMLElement | string)[] = [], inner: Child = null): HTMLLIElement {
+		const places = this.placesWithin(x.id);
 		return buildElement(
-			'div',
-			{class: 'place-row'},
+			'li',
+			{class: 'placeCard'},
 			buildElement(
 				'div',
-				{class: 'srow-head'},
-				buildElement(
-					'span',
-					{class: 'place-name'},
-					buildElement('a', {class: 'srow-title', href: placePageHref(x.id)}, x.name),
-					extra,
-				),
-				buildElement('span', {class: 'srow-owned'}, this.countText(x)),
+				{class: 'placeCardHead'},
+				buildElement('a', {class: 'placeName', href: placePageHref(x.id)}, x.name),
+				extra,
 			),
-			x.note && buildElement('p', {class: 'srow-note'}, x.note),
+			buildElement(
+				'p',
+				{class: 'placeMeta'},
+				buildElement('span', {class: 'placeBooks'}, this.countText(x)),
+				places > 0 &&
+					buildElement(
+						'span',
+						{class: 'placesWithin'},
+						spell('{places} within', {places: plural(places, 'place')}),
+					),
+			),
+			x.note && buildElement('p', {class: 'placeNote'}, x.note),
+			inner,
 		);
 	}
 
 	/**
-	 * `roots` as a tree: each, and below it the places within it, in turn. A place drawn already (part of several)
-	 * shows its line again, but not the places within it: it says where they are.
+	 * `roots` as cards, each with the cards of the places within it inside it, in turn. A place drawn already (part
+	 * of several) shows its card again, but not the places within it: it says where they are.
+	 * @param top whether these are a page's outermost cards (the list's), not ones within a place
 	 */
 	draw(roots: PlaceEntry[], top: boolean = true): HTMLUListElement {
 		const drawn: Map<string, PlaceEntry | null> = new Map(); // a place drawn, and the place it was drawn under
@@ -122,40 +149,35 @@ export class PlaceTree {
 			const kids = (this.children.get(x.id) || []).filter(c => !path.has(c.id));
 			const first = drawn.get(x.id);
 			if (first !== undefined && kids.length)
-				return buildElement(
-					'li',
-					{},
-					this.row(x, [
-						' ',
-						buildElement(
-							'span',
-							{class: 'within'},
-							first
-								? spellParts('(the places within it are under {place})', {
-										place: buildElement('a', {href: placePageHref(first.id)}, first.name),
-									})
-								: spell('(the places within it are above)'),
-						),
-					]),
-				);
+				return this.card(x, [
+					' ',
+					buildElement(
+						'span',
+						{class: 'within'},
+						first
+							? spellParts('(the places within it are under {place})', {
+									place: buildElement('a', {href: placePageHref(first.id)}, first.name),
+								})
+							: spell('(the places within it are above)'),
+					),
+				]);
 			if (first === undefined) drawn.set(x.id, under);
 			const down = new Set([...path, x.id]);
-			return buildElement(
-				'li',
-				{},
-				this.row(x),
+			return this.card(
+				x,
+				[],
 				first === undefined &&
 					kids.length > 0 &&
 					buildElement(
 						'ul',
-						{class: 'place-tree'},
+						{class: 'placeCards inner'},
 						kids.map(c => node(c, x, down)),
 					),
 			);
 		};
 		return buildElement(
 			'ul',
-			{class: top ? 'place-tree top' : 'place-tree'},
+			{class: top ? 'placeCards top' : 'placeCards'},
 			roots.map(x => node(x, null, new Set())),
 		);
 	}

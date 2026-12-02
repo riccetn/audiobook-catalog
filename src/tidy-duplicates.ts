@@ -1,7 +1,7 @@
-// The duplicates page: books that look like one title entered twice (the way an import would match
+// Tidy up's Possible duplicates (tidy.ts): books that look like one title entered twice (the way an import would match
 // them; see Duplicates.groups), plus a pair picked by hand with Merge on a book's page
-// (duplicates.html#merge=<id>,<id>, the ids the two books are stored under). Merging keeps one entry, with the title, author and series you
-// pick, and every genre, date read and edition of the others; the rest are removed without excluding
+// (tidy.html#merge=<id>,<id>, the ids the two books are stored under). Merging keeps one entry, with the title, author and series you
+// pick, and every genre, date listened and edition of the others; the rest are removed without excluding
 // them from imports (the kept book carries their ids, so an import finds it). Pairs marked
 // "Not duplicates" are remembered in this browser and in backups (store.ts).
 // The editions of the merged entries become one edition when none disagree on an ASIN or Goodreads id
@@ -11,9 +11,9 @@ import {Text} from './modules/text.js';
 import {Edition} from './modules/edition.js';
 import {Book} from './modules/book.js';
 import {Validator} from './modules/validator.js';
-import {CATALOG, persist, startPage} from './store.js';
-import {editionText} from './book-list.js';
-import {showIoStatus, byId, spell, plural, buildElement, fillElement} from './dom.js';
+import {CATALOG, persist} from './store.js';
+import {editionText, coverImage} from './book-list.js';
+import {showIoStatus, byId, spell, plural, buildElement, fillElement, datesText} from './dom.js';
 import type {Picks} from './modules/book.js';
 import type {Child} from './dom.js';
 
@@ -21,7 +21,7 @@ import type {Child} from './dom.js';
 export let DUP_GROUPS: string[][] = []; // groups of books shown
 export let DUP_PICKS: Picks[] = []; // per group: which book's title, author and series to keep
 export let DUP_MANUAL: string[] | null = null; // the pair picked by hand, until it is merged or kept apart
-let DUP_FOUND = 0; // how many of DUP_GROUPS Duplicates.groups found (the rest is DUP_MANUAL)
+export let DUP_FOUND = 0; // how many of DUP_GROUPS Duplicates.groups found (the rest is DUP_MANUAL)
 export let SPLIT: string[] = []; // books whose editions look like one edition recorded twice
 
 /**
@@ -51,6 +51,18 @@ const dupValue: (b: Book, f: DupField) => string = (b, f) =>
 			? Text.namesText(b.authors)
 			: b.title;
 
+/** What the page does once a merge or a mark changed the catalog: draw everything it shows again. */
+let CHANGED: () => void = () => refreshDuplicates();
+
+/**
+ * Start the section: the pair in the address picked by hand (#merge=<id>,<id>), and what to do once the catalog
+ * changed here (`changed`, which draws the page again, this section with it).
+ */
+export function startDuplicates(changed: () => void) {
+	CHANGED = changed;
+	DUP_MANUAL = manualPair();
+}
+
 /**
  * The pair in the address (#merge=<id>,<id>), if it names two books.
  */
@@ -77,8 +89,13 @@ function forgetManualPair() {
 	}
 }
 
-// Find the groups again (the books changed), keeping the choices made for a group that is still there.
-function refreshPage() {
+/**
+ * Find the groups again (the books changed), keeping the choices made for a group that is still there, and draw them.
+ * After a save took in what another tab changed, the pair picked by hand stays, unless the other tab removed one of
+ * its books.
+ */
+export function refreshDuplicates() {
+	if (DUP_MANUAL && !DUP_MANUAL.every(id => CATALOG.book(id))) forgetManualPair();
 	const duplicates = CATALOG.duplicates();
 	const idAt: (i: number) => string = i => CATALOG.books[i].id as string;
 	const found = duplicates.groups().map(g => g.map(idAt));
@@ -122,7 +139,7 @@ const fieldLine: (label: string, value: string) => Child[] = (label, value) => [
 function renderSplit(): Child[] {
 	if (!SPLIT.length) return [];
 	return [
-		buildElement('h2', {class: 'dup-heading'}, spell('Editions that look like one')),
+		buildElement('h3', {class: 'dup-heading'}, spell('Editions that look like one')),
 		buildElement(
 			'p',
 			{class: 'hint'},
@@ -142,6 +159,7 @@ function renderSplit(): Child[] {
 					buildElement(
 						'div',
 						{class: 'dup-book'},
+						buildElement('div', {class: 'dup-label'}, coverImage(b, 'small', 'card')),
 						buildElement('div', {class: 'dup-field'}, fieldLine('Title', b.title)),
 						buildElement('div', {class: 'dup-field'}, fieldLine('Author', Text.namesText(b.authors))),
 						editionLines(b),
@@ -180,7 +198,7 @@ export function renderDuplicates() {
 		: SPLIT.length
 			? 'No duplicates among {books} audiobooks; {split} with editions that look like one'
 			: 'No duplicates among {books} audiobooks';
-	byId('subtitle').textContent = spell(template, {
+	byId('dupSummary').textContent = spell(template, {
 		found: plural(DUP_FOUND, 'possible duplicate'),
 		books: CATALOG.books.length,
 		split: plural(SPLIT.length, 'book'),
@@ -193,7 +211,7 @@ export function renderDuplicates() {
 				{class: 'empty'},
 				spell(
 					'No books look like duplicates. To merge two books anyway, ' +
-						'press Merge on the page of one of them and find the other there.',
+						'open one of them, pick Merge with another book under More, and find the other there.',
 				),
 			),
 		DUP_GROUPS.map(duplicateGroup),
@@ -215,7 +233,12 @@ function duplicateGroup(ids: string[], g: number): HTMLDivElement {
 		buildElement(
 			'div',
 			{class: 'dup-book'},
-			buildElement('div', {class: 'dup-label'}, spell('Entry {n}', {n: k + 1})),
+			buildElement(
+				'div',
+				{class: 'dup-label'},
+				coverImage(b, 'small', 'card'),
+				buildElement('span', {}, spell('Entry {n}', {n: k + 1})),
+			),
 			DUP_FIELDS.map(([f, label]) => {
 				const value = dupValue(b, f);
 				if (!value || shared.some(([x]) => x === f)) return null;
@@ -243,7 +266,7 @@ function duplicateGroup(ids: string[], g: number): HTMLDivElement {
 			}),
 			[
 				b.genres.join(', '),
-				b.read.length ? spell('Read {dates}', {dates: b.read.join(', ')}) : '',
+				b.read.length ? spell('Listened {dates}', {dates: datesText(b.read)}) : '',
 				...b.editions.map(editionText),
 			]
 				.filter(Boolean)
@@ -272,7 +295,7 @@ function duplicateGroup(ids: string[], g: number): HTMLDivElement {
 				spell('Becomes: {title} — {authors}', {title: merged.title, authors: Text.namesText(merged.authors)}),
 				merged.series ? ` — ${dupValue(merged, 'series')}` : '',
 				editions ? ', ' + plural(editions, 'edition') : '',
-				merged.read.length ? ', ' + spell('read {dates}', {dates: merged.read.join(', ')}) : '',
+				merged.read.length ? ', ' + spell('listened {dates}', {dates: datesText(merged.read)}) : '',
 			].join(''),
 		),
 		// the editions are those above, unless they are made one
@@ -331,8 +354,8 @@ export function mergeGroup(g: number) {
 	}
 	CATALOG.books = copy.books;
 	forgetManualPair(); // one of its books is gone now
-	refreshPage();
 	persist();
+	CHANGED();
 	showIoStatus(spell('Merged {count} entries into {title}.', {count: ids.length, title: merged.title}));
 }
 
@@ -342,8 +365,8 @@ export function mergeGroup(g: number) {
 export function keepApart(g: number) {
 	CATALOG.markNotDuplicates(booksOf(DUP_GROUPS[g] || []));
 	if (DUP_MANUAL && DUP_MANUAL.join() === (DUP_GROUPS[g] || []).join()) forgetManualPair();
-	refreshPage();
 	persist();
+	CHANGED();
 }
 
 /**
@@ -366,8 +389,8 @@ export function joinBookEditions(id: string) {
 	}
 	CATALOG.books = copy.books;
 	forgetManualPair();
-	refreshPage();
 	persist();
+	CHANGED();
 	showIoStatus(spell('{title} now has one edition.', {title: b.title}));
 }
 
@@ -378,23 +401,6 @@ export function keepEditionsApart(id: string) {
 	const b = CATALOG.book(id);
 	if (!b) return;
 	CATALOG.markKeepSeparate(b);
-	refreshPage();
 	persist();
+	CHANGED();
 }
-
-/**
- * After a save took in what another tab changed (store.ts): the pair picked by hand stays, unless the
- * other tab removed one of its books.
- */
-function redraw() {
-	if (DUP_MANUAL && !DUP_MANUAL.every(id => CATALOG.book(id))) forgetManualPair();
-	refreshPage();
-}
-
-export const READY = startPage(
-	() => {
-		DUP_MANUAL = manualPair();
-		refreshPage();
-	},
-	{whole: true, refresh: redraw},
-);

@@ -10,14 +10,17 @@ node_modules/
 # Windows
 desktop.ini
 
-# written by make pages: the pages from templates/, and the scripts compiled from src/ with their source maps
+# written by make pages: the pages from templates/, the scripts compiled from src/ with their source maps, and the
+# stylesheet joined from src/styles/
 public/*.html
 public/*.js
 public/*.js.map
 public/modules/
 public/sw-app.js
-# copied from node_modules by make pages
+public/styles.css
+# copied by make pages: the library from node_modules, and the fonts from fonts/
 public/vendor/
+public/fonts/
 
 # written by make docs
 api-docs/out/

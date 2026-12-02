@@ -8,7 +8,7 @@ import type {Step} from './catalog-client.js';
 
 /** Asks Audible's catalog API of one site or another through the catalog proxy, one request at a time. */
 export class AudibleClient extends CatalogClient {
-	// the prefix of the Audible panel on Import & export; ids go under each site's key (audible.co.uk)
+	// the prefix of the Audible panel on Import & sync; ids go under each site's key (audible.co.uk)
 	static CATALOG = 'audible';
 	static LABEL = 'Audible';
 	// an ASIN, of a book or a series
@@ -30,7 +30,7 @@ export class AudibleClient extends CatalogClient {
 		const res = await this.get(`audible/${site}/catalog/${path}`);
 		if (res.status === 404) return null;
 		if (res.status === 401)
-			throw new PhraseError('your server refused its key (check it on the Import & export page)');
+			throw new PhraseError('your server refused its key (check it on the Import & sync page)');
 		let json: unknown = null;
 		try {
 			json = await res.json();

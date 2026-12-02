@@ -3,7 +3,7 @@
 ## Add new Audible purchases
 
 1. Export your library with the Audible Library Extractor.
-2. On the _Import & export_ page, press **Import CSV** in the **Audible** panel and pick the export. For an export from another
+2. On the _Import & sync_ page, press **Import CSV** on the **Audible** card and pick the export. For an export from another
    site than audible.com, pick the site beside the button first, so its ASINs are kept as that site's.
 3. The page shows the export's books beside yours ([the comparison](imports.md#the-comparison)): what is
    new, what it would fill in on books you have, the values that differ, and what needs a look (for example
@@ -17,11 +17,11 @@ export has them.
 ## Fill in a series' books from Audible
 
 Audible's catalog doesn't let a web page ask it about books, so it is asked through your
-[server's catalog proxy](server.md); without one, set up on the _Import & export_ page, there is nothing to compare.
+[server's catalog proxy](server.md); without one, set up on the _Import & sync_ page, there is nothing to compare.
 No Audible account is needed, and nothing is sent to Audible.
 
-1. Press **Edit** at the top of a series' page (on _Series_): on its _Edit series_ page, press **Ask the catalogs**
-   under _Other catalogs_ ([Editing books and series](editing-series.md#other-catalogs)), with Audible ticked.
+1. Press **Edit** at the top of a series' page (open it from the _Library_): on its _Edit_ page, press **Ask the catalogs**
+   in the bar on top ([Editing books and series](editing-series.md#other-catalogs)), with Audible's mark ticked.
 2. The series is read on the Audible site most of its books' Audible ASINs are from, as each site has its own
    ASINs. An Amazon site's ASIN is that site's alone (Goodreads and Hardcover list amazon.com's, often a Kindle or
    print edition's), so it is never asked of Audible. It is found by the ASIN in the series' Audible field, else from what
@@ -34,7 +34,7 @@ No Audible account is needed, and nothing is sent to Audible.
    one, which you take with its book if it is yours. With several and none of yours, nothing is offered: give the
    book its ASIN on the page, and press **Ask again**.
 5. **Save** takes in what you took, and keeps the series' Audible id and its count of books (whole numbers)
-   where the series has none yet, when you tick that under _Other catalogs_.
+   where the series has none yet, when you tick that under _From the catalogs_ (at the end of the page's list).
 
 Your editions whose ASIN on that Audible site Audible doesn't sell there are marked _Maybe not an audiobook_ on
 their book: often another site's ASIN put under that site. It is only a guess, as Audible also stops selling some

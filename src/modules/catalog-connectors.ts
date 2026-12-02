@@ -16,13 +16,18 @@ import {OpenLibrarySource} from './open-library-source.js';
 import {WikidataSource} from './wikidata-source.js';
 import type {ClientClass} from './catalog-client.js';
 
-/** A catalog's panel on Import & export, as templates/pages/import.liquid writes it; the notes are the page's HTML. */
+/**
+ * A catalog's card on Import & sync, as templates/pages/import.liquid writes it: its actions, and the notes behind its
+ * _How this works_, which are the page's HTML.
+ */
 export interface CatalogPanel {
-	/** the panel's prefix: its ids are `<catalog>Panel`, `<catalog>ImportBtn`, ... */
+	/** the card's prefix: its ids are `<catalog>Panel`, `<catalog>ImportBtn`, ... */
 	catalog: string;
 	label: string;
-	/** how it is reached, beside the heading ('CSV file', 'Online') */
+	/** how it is reached ('CSV file', 'Online', 'Through the proxy') */
 	via: string;
+	/** the card's one line on what it does, under its name, until the page says the state of your key or server */
+	summary: string;
 	/** the Import row: the sites to pick from (none for a catalog with one), the button's title, the row's note */
 	importer: {sites: readonly string[]; title: string; note: string} | null;
 	/** the Export row: what kind of file it downloads ('CSV'), the button's title, the row's note */
@@ -37,7 +42,7 @@ export interface CatalogPanel {
 
 /** The external catalogs, by what the app does with them. */
 export class CatalogConnectors {
-	/** The export files that are imported, as their panels show them on Import & export. */
+	/** The export files that are imported, as their panels show them on Import & sync. */
 	static IMPORTERS = [AudibleImporter, GoodreadsImporter];
 	/** The files written for another catalog's import. */
 	static EXPORTERS = [GoodreadsExporter];
@@ -47,7 +52,7 @@ export class CatalogConnectors {
 	 */
 	static SYNCS = [HardcoverSync, AudiobookdbSync, AudibleSync];
 	/**
-	 * The client classes of those catalogs that take your key, which Import & export saves.
+	 * The client classes of those catalogs that take your key, which Import & sync saves.
 	 */
 	static CLIENTS: ClientClass[] = CatalogConnectors.SYNCS.map(sync => sync.CLIENT).filter(
 		Client => Client.KEY_STORAGE,
@@ -72,8 +77,8 @@ export class CatalogConnectors {
 	}
 
 	/**
-	 * The catalogs with a panel on Import & export, each once, in the order they are listed above, with what its
-	 * panel holds: its importer, exporter and shelf sync (null for none). make pages writes the panels from this.
+	 * The catalogs with a card on Import & sync, each once, in the order they are listed above, with what its
+	 * card holds: its importer, exporter and shelf sync (null for none). make pages writes the cards from this.
 	 */
 	static panels(): CatalogPanel[] {
 		const keys = [
@@ -90,6 +95,15 @@ export class CatalogConnectors {
 				catalog,
 				label: (Importer || Exporter || Client)?.LABEL || catalog,
 				via: (Importer || Exporter)?.VIA || (Client?.VIA_PROXY ? 'Through the proxy' : 'Online'),
+				summary: Importer
+					? Exporter
+						? `Your library export in, a ${Exporter.FORMAT} for its import out`
+						: `Your library export, as a ${Importer.VIA}`
+					: Exporter
+						? `A ${Exporter.FORMAT} for its import`
+						: Sync && Sync.EVERY_BOOK
+							? 'Your shelves there, beside this catalog'
+							: "Compared on a series' Edit page",
 				importer: Importer && {sites: Importer.SITES, title: Importer.PANEL_TITLE, note: Importer.PANEL_NOTE},
 				exporter: Exporter && {
 					format: Exporter.FORMAT,

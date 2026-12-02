@@ -303,7 +303,7 @@ export class BookSource {
 	async proxied(route: string, list: boolean = false): Promise<Unchecked | null> {
 		const proxy = this.context.proxy;
 		if (!proxy)
-			throw new PhraseError("{catalog} can't be read from a web page; {needs} on the Import & export page", {
+			throw new PhraseError("{catalog} can't be read from a web page; {needs} on the Import & sync page", {
 				catalog: this.label,
 				needs: this.needsText || '',
 			});
@@ -312,13 +312,13 @@ export class BookSource {
 			res = await proxy(route);
 		} catch (e) {
 			throw new PhraseError(
-				'this browser could not reach your server (offline, or check it on the Import & export page)',
+				'this browser could not reach your server (offline, or check it on the Import & sync page)',
 				{},
 				{cause: e},
 			);
 		}
 		if (res.status === 401)
-			throw new PhraseError('your server refused its key (check it on the Import & export page)');
+			throw new PhraseError('your server refused its key (check it on the Import & sync page)');
 		return BookSource.answer(this.label, res, list);
 	}
 

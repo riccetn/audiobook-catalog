@@ -52,7 +52,7 @@ export interface CatalogInit {
 	places?: Map<string, Place>;
 	/** the books imports must never re-add */
 	exclusions?: Exclusions;
-	/** "Not duplicates" (and "Keep separate") marks of the duplicates page, as text (Duplicates.textMark) */
+	/** "Not duplicates" (and "Keep separate") marks of Tidy up's possible duplicates, as text (Duplicates.textMark) */
 	notDuplicates?: Iterable<string>;
 	nameIds?: NameIds;
 }
@@ -79,7 +79,7 @@ export class Catalog {
 	/** place info, by the place's id */
 	places: Map<string, Place>;
 	exclusions: Exclusions;
-	/** the duplicates page's marks, by their id */
+	/** the marks of Tidy up's possible duplicates, by their id */
 	marks: Map<string, Mark>;
 
 	constructor({

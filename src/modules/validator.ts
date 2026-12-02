@@ -157,11 +157,11 @@ export class Validator {
 					b.r.every(d => typeof d === 'string' && Text.parseDate(d) === d)
 				)) {
 					errors.push(
-						about(label, "'r' must be a non-empty list of dates read (YYYY-MM-DD, YYYY-MM or YYYY)"),
+						about(label, "'r' must be a non-empty list of dates listened (YYYY-MM-DD, YYYY-MM or YYYY)"),
 					);
 				} else if (b.r.some((d, j) => j > 0 && b.r[j - 1] >= d)) {
 					warnings.push(
-						about(label, 'dates read {dates} are not in order (or repeat one)', {dates: repr(b.r)}),
+						about(label, 'dates listened {dates} are not in order (or repeat one)', {dates: repr(b.r)}),
 					);
 				}
 			}

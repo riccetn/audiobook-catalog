@@ -1,4 +1,4 @@
-// Syncing devices, which only Import & export does. With sync set up on your server (a D1 database, or make serve's
+// Syncing devices, which only Import & sync does. With sync set up on your server (a D1 database, or make serve's
 // SQLite file; docs/server.md), the server keeps one copy of the catalog, encrypted with a passphrase that is kept in
 // this browser only, like the server's key (never in a backup, never sent). Syncing takes in what other devices
 // changed since this browser last synced, saves it, and sends the result as the next copy (CatalogSync). What this

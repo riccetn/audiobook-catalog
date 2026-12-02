@@ -1,5 +1,6 @@
 // What every page draws with: its own text in the spelling the browser prefers, elements built with the DOM API
-// (never HTML strings), the page's elements by id, and the status line.
+// (never HTML strings), the page's elements by id, and the status line; and the app's shell (layout.liquid): Skip to
+// content, the nav's current link, the theme switch, the phone's More sheet, and opening Search (search.ts).
 import {Text} from './modules/text.js';
 import type {Phrase, PhraseValue} from './modules/text.js';
 
@@ -43,11 +44,56 @@ export function firstThree(items: string[], separator: string = ', '): string {
 	return items.length > 3 ? spell('{items} and {count} more', {items: shown, count: items.length - 3}) : shown;
 }
 
+// The browser's languages, best first, which dates are written in (Intl): "June 2, 2023", "2 June 2023", ...
+const LANGUAGES: readonly string[] = (() => {
+	try {
+		return [...(navigator.languages || [navigator.language])];
+	} catch {
+		return [];
+	}
+})();
+
+/**
+ * A date as the catalog keeps it, in words in the browser's language, as much of it as is kept: "June 2, 2023",
+ * "February 2024", "2022" (Text.dateInWords).
+ * @param month 'short' for "Jun 2, 2023", where room is short
+ */
+export function dateText(date: string, month: 'long' | 'short' = 'long'): string {
+	return Text.dateInWords(date, LANGUAGES, month);
+}
+
+/**
+ * Dates in words as one list, in the browser's language: "June 2, 2023 and November 20, 2025".
+ */
+export function datesText(dates: string[], month: 'long' | 'short' = 'long'): string {
+	return Text.listInWords(
+		dates.map(d => dateText(d, month)),
+		LANGUAGES,
+	);
+}
+
 /**
  * A count with its word, "1 book", "3 books", spelled (see spell): Text.plural for the page.
  */
 export function plural(n: number, word: string, many?: string): string {
 	return spell(Text.plural(n, word, many));
+}
+
+/**
+ * How to scroll to something: smoothly, unless the browser asks for less motion.
+ */
+export function scrollBehavior(): ScrollBehavior {
+	return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+		? 'auto'
+		: 'smooth';
+}
+
+/**
+ * Minutes listened as hours: "33 hours", or "under an hour" for less than half of one (Insights, Home's This year).
+ */
+export function hoursText(minutes: number): string {
+	const hours = Math.round(minutes / 60);
+	return minutes > 0 && hours === 0 ? spell('under an hour') : plural(hours, 'hour');
 }
 
 // Attributes of the page's own elements that hold text a reader sees.
@@ -77,39 +123,169 @@ if (BRITISH) {
 	respell(document.body);
 }
 
-/**
- * Put this page's tab in the middle of the nav bar when the bar is too narrow for all its tabs (a phone's, where
- * it scrolls sideways and the later tabs start out of sight), and mark the ends with more tabs past them, which
- * CSS fades so the bar shows it scrolls.
- */
-export function fitNav(nav: HTMLElement) {
-	const current = nav.querySelector<HTMLElement>('a.current');
-	if (current && nav.scrollWidth > nav.clientWidth) {
-		const bar = nav.getBoundingClientRect(),
-			tab = current.getBoundingClientRect();
-		nav.scrollLeft += tab.left - bar.left - (bar.width - tab.width) / 2;
-	}
-	markNavEnds(nav);
-}
+// ------------------------------------------------------------------ the app's shell (layout.liquid)
+// The sidebar on a computer (an icon rail on a narrower window), the tab bar on a phone, whose More opens the
+// sidebar as a sheet; the theme switch; Search.
 
-function markNavEnds(nav: HTMLElement) {
-	nav.classList.toggle('moreBefore', nav.scrollLeft > 1);
-	nav.classList.toggle('moreAfter', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1);
-}
-
-// Skip to content moves the focus past the nav bar without following its link: the address's hash says what a
+// Skip to content moves the focus past the sidebar without following its link: the address's hash says what a
 // page shows (a series, a book, a search), so "#main" would change it.
 document.querySelector('a.skipLink')?.addEventListener('click', event => {
 	event.preventDefault();
 	document.getElementById('main')?.focus();
 });
 
-const NAV = document.querySelector<HTMLElement>('nav.pages');
-if (NAV) {
-	fitNav(NAV);
-	NAV.addEventListener('scroll', () => markNavEnds(NAV), {passive: true});
-	addEventListener('resize', () => fitNav(NAV));
+/**
+ * Mark `href`'s link current in the sidebar and the tab bar, as layout.liquid marks the page's own (the Edit page
+ * marks the list it edits from: Books for a book, Authors for an author's books); on a phone, More stands for a page
+ * the tab bar has no tab of.
+ */
+export function markNav(href: string) {
+	let inTabs = false;
+	for (const link of document.querySelectorAll('nav.pages a'))
+		link.classList.toggle('current', link.getAttribute('href') === href);
+	for (const link of document.querySelectorAll('nav.tabBar a'))
+		inTabs = link.classList.toggle('current', link.getAttribute('href') === href) || inTabs;
+	document.getElementById('moreBtn')?.classList.toggle('current', !inTabs);
 }
+
+/** The theme the switch picks: the system's (light or dark, as it is set), or always light or dark. */
+export type Theme = 'system' | 'light' | 'dark';
+/** The localStorage key of the theme picked in this browser (none: the system's); layout.liquid reads it too. */
+export const THEME_KEY = 'audiobook-catalog-theme';
+/** The browser's bar in each theme: the page's ground (the token --bg), as the theme-color metas say. */
+const THEME_COLORS = {light: '#ffffff', dark: '#0f0f11'};
+
+/** @returns the theme picked in this browser */
+export function savedTheme(): Theme {
+	try {
+		const theme = localStorage.getItem(THEME_KEY);
+		return theme === 'light' || theme === 'dark' ? theme : 'system';
+	} catch {
+		return 'system';
+	}
+}
+
+/**
+ * Show the page in `theme`: `data-theme` on <html> (which the tokens' color-scheme follows; none for the system's),
+ * the browser's bar in its color, and the switch's button for it pressed. (layout.liquid's script in <head> does the
+ * first two before the page is first drawn.)
+ */
+export function applyTheme(theme: Theme) {
+	const root = document.documentElement;
+	if (theme === 'system') root.removeAttribute('data-theme');
+	else root.setAttribute('data-theme', theme);
+	for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+		const scheme = /dark/.test(meta.getAttribute('media') || '') ? 'dark' : 'light';
+		meta.setAttribute('content', THEME_COLORS[theme === 'system' ? scheme : theme]);
+	}
+	for (const button of document.querySelectorAll<HTMLElement>('.themeSwitch button'))
+		button.setAttribute('aria-pressed', String(button.dataset.pick === theme));
+}
+
+/**
+ * Pick the theme this browser shows the app in, and keep it (the system's is kept as no choice at all).
+ */
+export function setTheme(theme: Theme) {
+	try {
+		if (theme === 'system') localStorage.removeItem(THEME_KEY);
+		else localStorage.setItem(THEME_KEY, theme);
+	} catch {
+		/* this page still shows it */
+	}
+	applyTheme(theme);
+}
+
+applyTheme(savedTheme());
+for (const button of document.querySelectorAll<HTMLElement>('.themeSwitch button'))
+	button.addEventListener('click', () => setTheme((button.dataset.pick || 'system') as Theme));
+// a theme picked in another tab is this one's too
+addEventListener('storage', (event: StorageEvent) => {
+	if (event.key === THEME_KEY || event.key === null) applyTheme(savedTheme());
+});
+
+const SIDE = document.getElementById('side');
+const MORE = document.getElementById('moreBtn');
+const SHADE = document.getElementById('sheetShade');
+
+/** @returns whether the phone's More sheet (the sidebar, opened over the page) is open */
+export const sheetOpen = (): boolean => !!SIDE && SIDE.classList.contains('open');
+
+/**
+ * Open or close the phone's More sheet: the sidebar over the page, with the pages the tab bar has no tab for, the
+ * last backup and the theme switch. While it is open the page behind it can't be reached (`inert`); closing it puts
+ * the focus back on More.
+ */
+export function showSheet(open: boolean) {
+	if (!SIDE || !MORE) return;
+	SIDE.classList.toggle('open', open);
+	MORE.setAttribute('aria-expanded', String(open));
+	const main = document.getElementById('main');
+	if (open) {
+		SHADE?.removeAttribute('hidden');
+		main?.setAttribute('inert', '');
+	} else {
+		SHADE?.setAttribute('hidden', '');
+		main?.removeAttribute('inert');
+	}
+	if (open)
+		[...SIDE.querySelectorAll('nav.pages li')]
+			.find(li => !li.classList.contains('inTabs'))
+			?.querySelector<HTMLElement>('a')
+			?.focus();
+	else MORE.focus();
+}
+MORE?.addEventListener('click', () => showSheet(!sheetOpen()));
+SHADE?.addEventListener('click', () => showSheet(false));
+// a link followed from the sheet to a place on this page (the backups, say) leaves the sheet behind
+SIDE?.addEventListener('click', (event: Event) => {
+	if (sheetOpen() && (event.target as Element).closest('a')) showSheet(false);
+});
+// a window made wider than a phone's shows the sidebar beside the page, which must not stay inert
+addEventListener('resize', () => {
+	if (sheetOpen() && typeof innerWidth === 'number' && innerWidth > 720) showSheet(false);
+});
+
+// Search: search.ts, loaded the first time it is opened, from the Search buttons, with / anywhere but in a field,
+// or with Ctrl K (⌘K on a Mac).
+let SEARCH: Promise<typeof import('./search.js')> | null = null;
+
+/**
+ * Open Search (search.ts, loaded the first time).
+ * @returns the search module, once it is open
+ */
+export function openSearch(): Promise<typeof import('./search.js')> {
+	if (sheetOpen()) showSheet(false);
+	SEARCH ||= import('./search.js').catch(error => {
+		SEARCH = null; // tried again the next time
+		throw error;
+	});
+	return SEARCH.then(search => {
+		search.openSearch();
+		return search;
+	});
+}
+for (const button of document.querySelectorAll('.openSearch')) button.addEventListener('click', () => openSearch());
+
+/** @returns whether keys pressed in `target` are typed into it (a field), rather than shortcuts */
+const typesText = (target: EventTarget | null): boolean => {
+	const el = target as HTMLElement | null;
+	return !!el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable === true);
+};
+
+addEventListener('keydown', (event: KeyboardEvent) => {
+	if (event.defaultPrevented || event.altKey) return;
+	const k = event.key === 'k' || event.key === 'K';
+	if (k && (event.ctrlKey || event.metaKey)) {
+		event.preventDefault();
+		openSearch();
+	} else if (event.key === '/' && !event.ctrlKey && !event.metaKey && !typesText(event.target)) {
+		event.preventDefault();
+		openSearch();
+	} else if (event.key === 'Escape' && sheetOpen()) {
+		event.preventDefault();
+		showSheet(false);
+	}
+});
 
 /**
  * Something to put in an element: an element, or text (always as text, never read as HTML). Null, undefined,
@@ -131,7 +307,7 @@ export function nodes(children: Child[]): (Node | string)[] {
 }
 
 /**
- * A new element: buildElement('a', {class: 'srow-title', href}, name). Attributes are set as given: null, undefined
+ * A new element: buildElement('a', {class: 'placeName', href}, name). Attributes are set as given: null, undefined
  * and false leave one out, true sets it empty (checked); a function under an on... name listens to that
  * event (onclick: fn). The children go in in order (see Child).
  */
@@ -155,6 +331,20 @@ export function buildElement<K extends keyof HTMLElementTagNameMap>(
  */
 export function fillElement(el: Element, ...children: Child[]) {
 	el.replaceChildren(...nodes(children));
+}
+
+/**
+ * What a page that lists the catalog shows while it is empty (the Library, People, Places, Insights, a series'):
+ * one sentence that points to Home, where Start your catalog offers the ways in.
+ */
+export function emptyCatalog(): HTMLParagraphElement {
+	return buildElement(
+		'p',
+		{class: 'empty'},
+		spellParts('Your catalog is empty. {start} on Home: bring in your library, restore a backup or add a book.', {
+			start: buildElement('a', {href: 'index.html'}, spell('Start your catalog')),
+		}),
+	);
 }
 
 /**

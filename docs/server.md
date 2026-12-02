@@ -7,7 +7,7 @@ with each other beyond living in one place:
   CORS headers, so the browser refuses to hand their answers to the app. AudiobookDB, Audible's catalog API,
   BookBrainz and ISFDB are like that. Open Library, Wikidata and Hardcover aren't, and the app asks them itself.
   Through the proxy, the _Edit_ page's _Fill in from another catalog_ looks Audible pages, ASINs and AudiobookDB books
-  and releases up ([Everyday workflows](workflows.md)), the AudiobookDB panel on _Import & export_ compares the
+  and releases up ([Everyday workflows](workflows.md)), the AudiobookDB card on _Import & sync_ compares the
   catalog with your AudiobookDB shelves ([AudiobookDB](audiobookdb.md)), and a series' _Edit_ page compares its books
   with AudiobookDB and Audible ([Audible](audible.md#fill-in-a-series-books-from-audible)).
 - **Sync** (`/sync`). It keeps one encrypted copy of your catalog for [syncing your devices](#syncing-devices).
@@ -32,7 +32,7 @@ make serve       # .\make.ps1 serve on Windows; node server/serve.mjs after make
 This serves the app at `http://127.0.0.1:8000/` and the server at the same address (`server/serve.mjs`, Node
 22.18 or later; Node built-ins only). A request for a file in `public/` gets the file, as Cloudflare answers its static
 files first, and anything else goes to the server. The first time, it makes a key, keeps it in `server/.dev.vars`
-and prints it. In the app, open _Import & export_, and under **Your server** paste `http://127.0.0.1:8000` and the
+and prints it. In the app, open _Import & sync_, and under **Your server** paste `http://127.0.0.1:8000` and the
 key, then press **Save server**.
 
 - **The key and origins** are read from `server/.dev.vars` (`SERVER_KEY=...`, and `ALLOWED_ORIGINS` if you want
@@ -73,9 +73,11 @@ You need a free Cloudflare account and Node (which you already have for the test
 
    A server set up before has its key as `PROXY_KEY`, which is still read: there's no need to set it again.
 
-4. In the app, open _Import & export_. Under **Your server**, paste the address and the key and press
-   **Save server**. The status line should say the server answers, and whether sync is set up on it. **Check**
-   asks it again later, and **Remove server** forgets it in this browser.
+4. In the app, open _Import & sync_. Under **Your server**, paste the address and the key and press
+   **Save server**. The status line should say the server answers, and whether sync is set up on it, and the _Your
+   server_ tile at the top of the page says _Answering_ (it says _Not checked_ when you open the page again, as the
+   page asks nothing of your server until you do something that needs it). **Check** asks it again later, and
+   **Remove server** forgets it in this browser.
 
 Do step 4 in each browser you use, for example your phone. Like the Hardcover token, the address and key are
 kept in that browser only and never put in a backup. Any other page on the same site can read them too, so
@@ -145,7 +147,7 @@ curl -H "X-Server-Key: <your key>" https://audiobook-catalog-proxy.<subdomain>.w
 
 The server keeps one copy of your catalog, so your devices can sync through it: in a D1 database on Cloudflare
 (its SQLite, free on the same plan: 5 GB, and far more reads and writes a day than syncing needs), or in a SQLite file
-with `make serve`. **Sync now** under **Sync between devices** on _Import & export_ takes in what your other devices
+with `make serve`. **Sync now** under **Sync between devices** on _Import & sync_ takes in what your other devices
 changed since this one last synced, saves it here, and sends the result as the new copy.
 
 - **Encrypted before it leaves the browser.** The copy is a backup, compressed and encrypted (AES-GCM, with a key
@@ -164,7 +166,7 @@ changed since this one last synced, saves it here, and sends the result as the n
 ### Setting it up
 
 1. Deploy the server with `make deploy-server` ([On Cloudflare](#on-cloudflare)), or run `make serve`.
-2. On each device, open _Import & export_, save the server (above) if it isn't yet, and under **Sync between
+2. On each device, open _Import & sync_, save the server (above) if it isn't yet, and under **Sync between
    devices** type the same passphrase and press **Save passphrase**. (A phone can take both from the PC's
    **Set up another device** QR code, [On your phone](phone.md#settings-by-qr-code).) A long one is best: anyone with the copy
    could try passphrases against it.
@@ -205,7 +207,8 @@ thousands of books; past that, the sync says the catalog is too big.
 
 ## When something is wrong
 
-The status line after **Save server** or **Check** says what happened:
+The status line after **Save server** or **Check** says what happened, and the _Your server_ tile at the top of
+_Import & sync_ says it in a word (_Refused the key_, _Not answering_, _Out of date_):
 
 - _your server refused the key_: the key saved in the app isn't the server's `SERVER_KEY`.
 - _could not reach your server_: the address is wrong, the server isn't deployed or running, or it doesn't allow

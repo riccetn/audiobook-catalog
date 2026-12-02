@@ -39,7 +39,7 @@ export interface BookRecord {
 	/** where its story takes place (none: no `placeIds`) */
 	placeIds?: string[];
 	read: string[];
-	/** whether you are reading it now: since when, and where in it you are (Book.reading) */
+	/** whether you are listening to it now: since when, and where in it you are (Book.reading) */
 	reading?: Reading;
 	/** its own ids by external catalog ({"hardcover": "77"}) */
 	external?: Record<string, string>;
@@ -67,8 +67,8 @@ export interface BookRecord {
 	/** its own external ids, "hardcover 77", to find it by one */
 	externalKeys: string[];
 	/**
-	 * the years it was read in ("2024"), or ["undated"] with no date read (unless you are reading it now), for the
-	 * read filter; with "reading" too when you are reading it now
+	 * the years it was listened to in ("2024"), or ["undated"] with no date listened (unless you are listening to it
+	 * now), for the listened filter; with "reading" too when you are listening to it now
 	 */
 	readYears: string[];
 	/** what the catalog's search looks in (CatalogRecords.searchText) */
@@ -108,7 +108,7 @@ export interface SeriesRecord {
 	name: string;
 	total?: number | 'many';
 	status?: SeriesStatus;
-	/** where you are with it: reading it now, waiting for its next book, ... (Series.READINGS) */
+	/** where you are with it: listening now, waiting for its next book, ... (Series.READINGS) */
 	reading?: SeriesReading;
 	note?: string;
 	/** its ids by external catalog */
@@ -188,7 +188,7 @@ export interface CreditRecord {
 	seriesId?: string;
 	numberKey?: number;
 }
-/** a mark of the duplicates page, as Catalog.marks holds it */
+/** a mark of Tidy up's possible duplicates, as Catalog.marks holds it */
 export type MarkRecord = Mark;
 /** an entry of the exclusions list, and its place in it */
 export type ExclusionRecord = {entry: string; position: number};
@@ -355,9 +355,9 @@ export class CatalogRecords {
 	static UNNUMBERED = Number.MAX_SAFE_INTEGER;
 	// The position of a book (or an exclusion) a page adds without knowing the others': the save puts it after them.
 	static NEW_POSITION = -1;
-	// What the read filter's "No date read" finds in readYears.
+	// What the listened filter's "No date listened" finds in readYears.
 	static UNDATED = 'undated';
-	// What the read filter's "Reading now" finds in readYears.
+	// What the listened filter's "Listening now" finds in readYears.
 	static READING = 'reading';
 	// The info a series' or person's record holds, beside its name.
 	static INFO: Record<'series' | 'contributors' | 'places', string[]> = {

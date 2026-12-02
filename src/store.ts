@@ -143,9 +143,9 @@ function pageHref(file: string, hash: string): string {
  */
 export const bookPageHref: (id: string) => string = id => pageHref('book.html', '#book=' + hashValue(id));
 /**
- * The address of a series' page (its books), by the id it is stored under.
+ * The address of a series' page (series.html: the series and its books), by the id it is stored under.
  */
-export const seriesPageHref: (id: string) => string = id => pageHref('index.html', '#series=' + hashValue(id));
+export const seriesPageHref: (id: string) => string = id => pageHref('series.html', '#series=' + hashValue(id));
 /** The Edit page of the series stored under `id` (or the author's books, or the book). */
 export const editPageHref: (id: string, kind?: 'series' | 'author' | 'book') => string = (id, kind = 'series') =>
 	pageHref('edit.html', `#${kind}=` + hashValue(id));
@@ -158,8 +158,8 @@ export const placePageHref: (id: string) => string = id => pageHref('place.html'
  */
 export const namedPlacePageHref: (name: string) => string = name =>
 	placePageHref(CATALOG.nameIds.places.get(name) ?? name);
-/** The address of the page of the books in no series. */
-export const standalonePageHref = () => pageHref('index.html', '#standalone');
+/** The address of the page of the books in no series (series.html, as a series' page). */
+export const standalonePageHref = () => pageHref('series.html', '#standalone');
 
 /**
  * What an address of one of those pages holds after `key`= (#n=id), trimmed, or null: read by hashParts, as every
@@ -188,7 +188,7 @@ let DATABASE: CatalogDatabase | null = null;
 let SAVED: Snapshot = new Map(); // the records as this page last read or wrote them, so a save writes only what changed
 let SAVE_REFUSED = ''; // why nothing can be saved in this browser, when nothing can
 let SAVING: Promise<boolean> = Promise.resolve(true); // the saves asked for, one after another
-let COUNTING: Promise<void> = Promise.resolve(); // what waits for the saves: the Duplicates link's count, and pages drawn again (afterSaving)
+let COUNTING: Promise<void> = Promise.resolve(); // what waits for the saves: Tidy up's count of possible duplicates, and pages drawn again (afterSaving)
 let READING = Promise.resolve(); // the reads pages wait on (see reading())
 let STARTUP_NOTICE = '';
 // A page holds only what it shows (loadRecords() brings in more), unless it asked for the whole catalog
@@ -234,6 +234,7 @@ export async function noteBackup() {
 	} catch {
 		/* the backup just goes unnoted */
 	}
+	await showBackupAge();
 }
 
 /**
@@ -260,13 +261,42 @@ export function backupAgeText({days, changes}: {days: number | null; changes: nu
 }
 
 /**
- * Whether the catalog page should remind you to download a backup: something changed since the last one, and
+ * Whether a new backup is due (the sidebar's foot says it in amber): something changed since the last one, and
  * that was two weeks ago or more, or many changes ago (or there is none, and some changes were made).
  */
 export const needsBackup = ({days, changes}: {days: number | null; changes: number}): boolean =>
 	changes > 0 && (days === null ? changes >= 10 : days >= 14 || changes >= 50);
 
-/** @returns when the saves asked for so far are done, and the Duplicates link counted after them */
+/**
+ * The backup's age as the sidebar's foot says it: "Backed up 12 days ago", or "No backup yet".
+ */
+export function backupFootText({days}: {days: number | null}): string {
+	if (days === null) return spell('No backup yet');
+	if (days === 0) return spell('Backed up today');
+	if (days === 1) return spell('Backed up yesterday');
+	return spell('Backed up {days} days ago', {days});
+}
+
+/**
+ * Say in the sidebar's foot how old the last backup is, marked due (amber, saying to export one) when needsBackup()
+ * says so; it links to the Backups panel. The catalog lives only in this browser, so every page says it.
+ */
+async function showBackupAge() {
+	const link = document.getElementById('backupAge');
+	if (!link) return;
+	const age = await backupAge();
+	const due = needsBackup(age);
+	link.classList.toggle('due', due);
+	link.classList.toggle('done', age.days !== null && !due);
+	fillElement(
+		byId('backupAgeText'),
+		backupFootText(age),
+		due && buildElement('small', {class: 'backupDue'}, spell('Export a new one')),
+	);
+	link.setAttribute('title', backupAgeText(age));
+}
+
+/** @returns when the saves asked for so far are done, and Tidy up's link counted after them */
 export function whenSaved(): Promise<void> {
 	return Promise.all([SAVING, COUNTING, READING]).then(() => {});
 }
@@ -280,29 +310,33 @@ function reading<T>(read: Promise<T>): Promise<T> {
 }
 
 /**
- * How many duplicate groups and books with split editions a catalog has, as the Duplicates link counts them.
+ * How many duplicate groups and books with split editions a catalog has, as Tidy up's badge counts them.
  */
 function duplicateCount(catalog: Catalog): number {
 	const duplicates = catalog.duplicates();
 	return duplicates.groups().length + duplicates.splitEditions().length;
 }
 
-/** @param n how many, or null while that isn't known */
+/**
+ * Tidy up's badge: the count of possible duplicates.
+ * @param n how many, or null while that isn't known
+ */
 function showDuplicateCount(n: number | null) {
-	byId('dupCount').textContent = n ? ` (${n})` : '';
+	byId('dupCount').textContent = n ? String(n) : '';
 }
 
-// The page links: the duplicates link says how many duplicates and books with split editions there are.
+// The sidebar: Tidy up's badge says how many duplicates and books with split editions there are.
 // That takes every book, so a page that holds only some shows the count kept with the revision it was
 // counted at; when the catalog changed since, it counts again after the page is drawn, reading every
-// book but keeping none, and keeps the count for the next page.
+// book but keeping none, and keeps the count for the next page. Its foot says how old the last backup is,
+// after the saves asked for, which it counts.
 export function updateNav() {
-	if (WHOLE) {
-		showDuplicateCount(duplicateCount(CATALOG));
-		return;
-	}
+	if (WHOLE) showDuplicateCount(duplicateCount(CATALOG));
 	COUNTING = COUNTING.then(() => SAVING)
-		.then(countDuplicates)
+		.then(async () => {
+			if (!WHOLE) await countDuplicates();
+			await showBackupAge();
+		})
 		.catch(() => {});
 }
 
@@ -945,7 +979,7 @@ function setAsideOldCatalog() {
 }
 
 // ------------------------------------------------------------ what syncing devices needs
-// Syncing devices is sync.ts's, which only Import & export loads; what it needs of the stored catalog is here, so
+// Syncing devices is sync.ts's, which only Import & sync loads; what it needs of the stored catalog is here, so
 // the database and the saves stay this module's own.
 
 /**

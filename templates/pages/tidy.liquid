@@ -1,0 +1,65 @@
+{% layout 'layout' title: 'Tidy up' nav: 'tidy.html' script: 'tidy.js' %}
+	<h1 class="pageTitle">Tidy up</h1>
+	<p class="sub" id="subtitle">Loading&hellip;</p>
+	<div id="bgTask" class="bgTask" role="status" aria-live="polite"></div>
+	<p id="ioStatus" class="ioStatus" role="status"></p>
+
+	{%- comment -%}
+		What to look at, a row each with its count and what to do (tidy.js draws it), then a section each.
+	{%- endcomment %}
+	<ul class="tidyRows" id="tidySummary" aria-label="What to look at"></ul>
+
+	<section class="tidySection" id="duplicates" aria-labelledby="duplicatesHead">
+		<h2 class="pageSection" id="duplicatesHead">Possible duplicates</h2>
+		<p class="lede" id="dupSummary"></p>
+		<details class="more">
+			<summary>How this works</summary>
+			<p>Books that look like one title entered twice, found the way an import matches books. Pick what to keep where
+				the entries differ; genres, dates listened and editions are combined, and the entries merged away are not
+				excluded from imports, as the book kept carries their ids. <b>Not duplicates</b> remembers that they are
+				different books, here and in backups. To merge two books it doesn't find, open one of them and pick
+				<b>Merge with another book</b> under <b>More</b>.</p>
+		</details>
+		<div id="dupBody"></div>
+	</section>
+
+	<section class="tidySection" id="boxsets" aria-labelledby="boxsetsHead">
+		<h2 class="pageSection" id="boxsetsHead">Box sets</h2>
+		<p class="lede">Keeps each box set both as its own book and as its titles, as imports do.</p>
+		<p class="state" id="boxSetsState"></p>
+		<div class="rowbtns">
+			<button type="button" class="btn" id="boxSetsBtn" title="See what keeping each box set as its own book and as its titles would add">Preview</button>
+		</div>
+		<details class="more">
+			<summary>How this works</summary>
+			<p>A box set kept as one book (with a range of numbers and an id) gains its titles, as an import would add them,
+				and titles that share an edition and are numbers in a row of one series gain the set as its own book. Nothing
+				on the exclusions list is added. It shows what it would add first, and changes nothing until you apply it.</p>
+		</details>
+	</section>
+
+	<section class="tidySection" id="check" aria-labelledby="checkHead">
+		<h2 class="pageSection" id="checkHead">Check</h2>
+		<p class="lede">The catalog's errors, and anything that needs a look, checked as the page opens.</p>
+		<div class="rowbtns">
+			<button type="button" class="btn" id="checkBtn" title="Check the books, series and people for problems again">Check again</button>
+		</div>
+		<div id="checkBody" class="checkBody"></div>
+	</section>
+
+	<section class="tidySection" id="excluded" aria-labelledby="excludedHead">
+		<h2 class="pageSection" id="excludedHead">Excluded</h2>
+		<p class="lede">The books you removed, and the editions you kept out, which imports never add again. Remove one to let imports add it again.</p>
+		<div class="rowbtns">
+			<button type="button" class="btn" id="exclusionsBtn" title="List the books and editions imports skip" aria-expanded="false" aria-controls="exclusionsList">Show</button>
+		</div>
+		<div id="exclusionsList" hidden></div>
+	</section>
+
+	<section class="tidySection" id="gaps" aria-labelledby="gapsHead">
+		<h2 class="pageSection" id="gapsHead">Gaps</h2>
+		<p class="lede">How much of the catalog has each value. Open a line to see the ones without it, and follow a link to fill it in.</p>
+		<div id="statsBody"></div>
+	</section>
+
+	{% render 'compare-sheet', merge: false %}

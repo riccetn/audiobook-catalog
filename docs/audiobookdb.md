@@ -4,13 +4,14 @@ The catalog can find its books on [AudiobookDB](https://audiobookdb.org), compar
 there, take books and values from them, and put your books on your _Listened_ shelf there (AudiobookDB's Read
 shelf), through AudiobookDB's API.
 AudiobookDB's API doesn't answer web pages (it sends no CORS headers), so the page asks it through your own
-[server's catalog proxy](server.md): save your server on the _Import & export_ page first.
+[server's catalog proxy](server.md): save your server on the _Import & sync_ page first.
 
 ## Your API key
 
 Finding your books and reading AudiobookDB's catalog needs no account. Reading your shelves and putting books
-on them needs your API key: sign in on audiobookdb.org and make one under your account. On the _Import & export_
-page, the **AudiobookDB** panel has a field for it: paste the key and press **Save key**. It is kept in this
+on them needs your API key: sign in on audiobookdb.org and make one under your account. On the _Import & sync_
+page, **Add key** on the **AudiobookDB** card opens a field for it: paste the key and press **Save key** (its line then
+says _API key saved_; until your server is saved it says _Needs your server_). It is kept in this
 browser only, never put in a backup, and **Remove key** forgets it. Like the [Hardcover token](hardcover.md),
 only save it on a device that is yours.
 
@@ -34,8 +35,8 @@ the way an import does ([the comparison](imports.md#the-comparison)):
    otherwise it is listed as not added: add it with `+ Add a book`, filled in from your release's address.
 3. The comparison has more groups for AudiobookDB:
    - **Not on your AudiobookDB Listened shelf**: your books AudiobookDB has that aren't on _Listened_ there.
-     Everything in the catalog counts as read, with a date or without, but a book you are reading for the first
-     time (no date read yet), which isn't listed. Unticked: tick a book to put it on
+     Everything in the catalog counts as listened to, with a date or without, but a book you are listening to for the first
+     time (no date listened yet), which isn't listed. Unticked: tick a book to put it on
      your _Listened_ shelf.
    - **Save the AudiobookDB ids and covers found**: ticked, it keeps the AudiobookDB ids found for your books and their
      editions (the release each one is), and for their series, authors, narrators and publishers (where
@@ -45,7 +46,7 @@ the way an import does ([the comparison](imports.md#the-comparison)):
      of these and _Listened_ at a time, so putting it on _Listened_ would take it off) and **Not found on
      AudiobookDB** list the books that won't be put on _Listened_. _Favorites_ and your own shelves don't count.
 
-AudiobookDB doesn't keep dates read, ratings or reviews, so none are compared or sent.
+AudiobookDB doesn't keep dates listened, ratings or reviews, so none are compared or sent.
 
 AudiobookDB lists only audiobooks, so unlike Hardcover and Audible its comparison has no _Maybe not audiobooks_
 lists.
@@ -54,7 +55,7 @@ lists.
 the books of that series, or by that author, with AudiobookDB. The series or author is found on AudiobookDB by the
 AudiobookDB id in its form, else from your books of it there. For a series, the books AudiobookDB lists in it that
 aren't in the catalog are named too, to look through. With your API key, its books not on your shelves there are
-offered under _Other catalogs_ to tick, and put on your _Listened_ shelf when you save
+offered under _From the catalogs_ (at the end of the page's list) to tick, and put on your _Listened_ shelf when you save
 ([Your shelves there](editing-series.md#your-shelves-there)).
 
 ## Apply
@@ -82,8 +83,9 @@ AudiobookDB has a cover for most books and releases. The address of its image ca
 release's id (as Amazon's is from an ASIN), so an edition keeps its key once AudiobookDB has given it: when
 _Fill in from another catalog_ fills in an AudiobookDB release, and when **Compare** finds your book there (the
 release's cover, else the book's; ticked under **Save the AudiobookDB ids and covers found**). A cover already kept
-is never replaced. The book's card and details then show AudiobookDB's cover before any other, loaded from
-AudiobookDB's image server without the proxy; _Covers_ off turns it off with the others. The _Edit_ page shows no field
+is never replaced. The book's card and page then show AudiobookDB's cover before any other, over its drawn one,
+loaded from AudiobookDB's image server without the proxy; _Covers from other catalogs_ off turns it off with the
+others. The _Edit_ page shows no field
 for it: removing the release from the edition doesn't remove the cover, but removing the edition does.
 
 ## When something is wrong
