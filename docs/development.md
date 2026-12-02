@@ -10,7 +10,10 @@ templates/            the pages' HTML as Liquid templates, which make pages (bui
                         (books, authors, narrators, publishers) is moved-page.liquid, sending its address on (moved.ts)
 src/                  the app's TypeScript, which make pages compiles into public/ (series.ts becomes public/series.js)
   home.ts             Home (index.html): the book you are listening to, the next books of your series, the books
-                        missing from them, and what you finished last; it reads only what it shows
+                        missing from them, what you finished last and this year's listens; it reads only what it
+                        shows; an empty catalog's Start your catalog
+  insights.ts         Insights (insights.html): your listens and hours by year, and the narrators, authors and genres
+                        you listened to (modules/catalog-stats.ts sums them from the indexes and the dated books)
   library.ts          the Library (library.html): the series as cards (or rows) and the books as a cover grid (or
                         cards), searched, filtered and sorted
   listening.ts        the book you are listening to, as its page and Home show it: the bar, Save place, Finished
@@ -22,18 +25,20 @@ src/                  the app's TypeScript, which make pages compiles into publi
   combo-box.ts        the Edit page's search combo boxes: the author, series, narrator and publisher names the catalog has, as they are typed
   book-list.ts        what the pages of books share: book cards and tiles, the drawn covers (modules/cover.ts draws
                         them) with the fetched ones over them, the lists grouped by series, the series' pills
-  edit.ts             the Edit page: a series and its books, an author's books, one book or a new one, edited in place,
+  edit.ts             the Edit page, the Workbench: a series and its books, an author's books, one book or a new one, edited in place,
                         with what the other catalogs have (edit-catalogs.ts, loaded when asked) and Fill in
   import.ts           Import & sync: the last backup, sync and your server on top; a card per catalog: export file
                         imports (Audible, Goodreads) and exports (Goodreads), catalogs' shelves (Hardcover,
                         AudiobookDB); backups (Export / Restore / Merge), your server, Set up another device
-  compare-sheet.ts    the full-screen comparison (Import & sync's, and Tidy up's Box sets): its steps, title, buttons
+  compare-sheet.ts    the comparison's sheet (full screen on a phone) (Import & sync's, and Tidy up's Box sets): its steps, title, buttons
   sync.ts             Import & sync's Sync between devices: the passphrase, and syncing with the copy on your server
   tidy.ts             Tidy up: the summary of what to look at, then its sections:
   tidy-duplicates.ts    find and merge books entered twice (tidy.html#merge=<id>,<id> from a book's Merge)
   tidy-checks.ts        Check, Box sets and the exclusions list
   tidy-gaps.ts          how complete the catalog is: what has each value, as bars, and ids per external catalog
                         (modules/catalog-stats.ts counts)
+  places.ts, place.ts Places (places.html) as nested cards, and a place's page (place.html) with its breadcrumb, the
+                        places within it and the books set there (place-tree.ts draws the cards)
   people.ts           People (people.html): the authors, narrators and publishers, a tab each, with their monograms
   credit.ts           one author's, narrator's or publisher's page: their monogram, bio, links, ids, the other kinds
                         they are, their books by series as covers, and the form behind Edit

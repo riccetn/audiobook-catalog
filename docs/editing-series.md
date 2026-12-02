@@ -1,7 +1,7 @@
 # Editing books and series
 
-**Edit** at the top of a series' page, beside `+ Add a book`, opens its _Edit_ page (`edit.html#series=<id>`), a
-workbench: the series and every book in it on one page, with what the other catalogs have for them. Everything is
+**Edit** at the top of a series' page, beside `+ Add a book`, opens its _Edit_ page (`edit.html#series=<id>`), the
+Workbench: the series and every book in it on one page, with what the other catalogs have for them. Everything is
 edited in place, and nothing is saved until you press **Review & save** and then **Save**.
 
 ## The page

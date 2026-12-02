@@ -3,7 +3,8 @@
 ## The comparison
 
 An Audible or Goodreads import, and **Compare shelves** on the Hardcover and AudiobookDB cards of _Import & sync_, first
-show the other catalog's books beside yours, full screen over the page with that catalog's mark beside its title, and
+show the other catalog's books beside yours, over the page (full screen on a phone; on a larger screen a sheet as tall
+as the comparison, up to the window's height) with that catalog's mark beside its title, and
 change nothing until you press **Apply**. A step line on top says where you are: _Pick_ (the file, or the catalog's
 shelves), _Review_ (this), _Apply_ (what sending to the catalog's shelves did, after applying). Each group lists its
 books with a tickbox, and **Tick all** and **Tick none** for the group:

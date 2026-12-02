@@ -7,6 +7,8 @@ GitHub Pages: set repository **Settings → Pages → Source** to **GitHub Actio
 your catalog is never in git, and nothing outside `public/` is published. [Your server](server.md#the-app-on-it) on
 Cloudflare serves the app too, at its own address, and installs the same way.
 
+Installed, it shows the app's icon: the sidebar's mark, an ink square holding a vermilion circle.
+
 Then, on the phone:
 
 1. Open the site in Chrome and choose **Add to home screen** (or **Install app**).
@@ -49,9 +51,10 @@ goes first instead, so an edit shows at once.
 
 On a phone's narrow screen the sidebar gives way to a tab bar at the bottom: _Home_, _Library_, **Search**, _People_
 and **More**, the page you are on (or the page under it: a book's page is under _Library_, a person's under _People_)
-marked. **More** opens a sheet with the other pages (_Places_, then _Tidy up_ with its count of possible duplicates,
+marked. **More** opens a sheet with the other pages (_Places_ and _Insights_, then _Tidy up_ with its count of possible duplicates,
 and _Import & sync_), how old your last backup is, and the theme (_System_, _Light_ or _Dark_); tap outside it, or **More** again,
 to close it. The tab bar stays above the home bar, and the Edit page's changes, with **Review & save**, float above the
 tab bar; there, what to edit (the series' details, each book) is a picker above the fields. In the
 _Library_, the filter chips fold away behind a **Filters** button under the search box, which shows how many are on
-(_Filters · 2_); its series are two cards to a row. A book opened on its own shows no search or filters.
+(_Filters · 2_); its series are two cards to a row. A book opened on its own shows no search or filters. Every button,
+field and link that stands on its own is at least 44 pixels tall on a touch screen, big enough for a finger.

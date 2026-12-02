@@ -10,8 +10,23 @@ are listening to (_Your listening_ set to _Listening now_ on its page), the book
 are listening to, with **+ Start listening**; _Missing from your series_: the numbers missing from the series you are
 listening to or waiting on, with the series' note, and those with no total yet (_How many books? No total yet_), each
 with **Ask the catalogs**, which opens the series' _Edit_ page to ask them; and _Recently finished_: the last books you
-listened to, as covers with the date, and _All you listened to_ (the books, by when you listened to them). Home reads
-only what it shows, so it opens as quickly on a large catalog. **+ Add a book** is at its top.
+listened to, as covers with the date, and _All you listened to_ (the books, by when you listened to them). Under its
+heading a line sums up this year (_This year: 3 listens, 12 hours_), which opens _Insights_. Home reads only what it
+shows, so it opens as quickly on a large catalog. **+ Add a book** is at its top. An empty catalog opens on _Start your
+catalog_, three ways in: **Bring in your library** (the catalogs' cards on _Import & sync_, to import an export or
+compare your shelves), **Restore or sync** (a backup, or your catalog from another device) and **Add a book** (by hand,
+filled in from its address or ISBN). The other pages, empty, point there.
+
+**Insights** (`insights.html`): your listening, from the dates you listened and the books' lengths. Three figures on
+top: how many listens have a date and the years they span (each date counts, so a book listened to twice counts
+twice, and a date kept as a month or a year counts in its year), the hours they took where the book's length is known
+(its editions' one length; a listen of a book whose length isn't known is left out, and the page says how many were),
+and this year's listens and hours. Then the listens per year as bars, this year in vermilion, and the hours per year;
+then the narrators, authors and genres of the books you listened to, each with how many books, linking to the
+person's page or to the Library's books of that genre. A book counts as listened to whether or not its date is kept,
+but not one you are listening to for the first time, and a box set counts as its titles. It reads only the books
+with a date and the catalog's indexes, so it opens as quickly on a large catalog. With no date listened yet it says
+how to add one.
 
 **The Library** (`library.html`) holds the series and the books, two views of one page (**Series** and **Books** at its
 top), with one search box. The series (the first view) are cards: each its first three covers fanned out on the
@@ -35,9 +50,9 @@ book's title or cover, anywhere,
 opens its own page (`book.html`), and the cover moves into the page's own as it opens (not when your device asks for
 less motion).
 
-**Getting around**: the sidebar lists the pages, what you browse first (_Home_, _Library_, _People_, _Places_), then
+**Getting around**: the sidebar lists the pages, what you browse first (_Home_, _Library_, _People_, _Places_, _Insights_), then
 under _Manage_ _Tidy up_ (with how many possible duplicates it found) and _Import & sync_; the page you are on is raised (a
-series', a book's and the _Edit_ page under _Library_, a person's under _People_). Each page's name is its heading, or the name of what it shows (a series, a book, a person).
+series', a book's and the _Edit_ page, the Workbench, under _Library_, a person's under _People_). Each page's name is its heading, or the name of what it shows (a series, a book, a person).
 On a narrower window the sidebar is a column of icons (point at one for its name); on a phone a tab bar at the bottom
 takes its place ([On your phone](phone.md)). The sidebar's foot says how old your last backup is
 ([Running the app and keeping your catalog](saving.md)) and picks the theme: _System_ (as your device is set), _Light_
@@ -177,8 +192,9 @@ AudiobookDB) with its mark, a line on what it needs (_Needs your API token_, _Ne
 only what it does: **Import CSV** (with the site the export is from), **Download CSV**, **Compare shelves**, and **Add
 key** or **Change token**, which opens the field of your key (shown already while the catalog can't be asked without
 it). Then _Backups and devices_: Backups, Your server, Sync between devices and Set up another device. Every longer
-note is behind its _How this works_. An import, a comparison of your shelves and Merge of a backup open full screen,
-with a step line (Pick, Review, Apply), and **Apply** (or **Merge**) and **Cancel** at the foot; Esc or the close button
+note is behind its _How this works_. An import, a comparison of your shelves and Merge of a backup open over the page
+(full screen on a phone; on a larger screen a sheet as tall as what it shows, up to the window's height), with a step
+line (Pick, Review, Apply), and **Apply** (or **Merge**) and **Cancel** at the foot; Esc or the close button
 at the top closes it, changing nothing.
 
 **Back up and move the catalog**: **Export** on the _Import & sync_ page downloads a backup with the

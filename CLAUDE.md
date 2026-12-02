@@ -465,7 +465,8 @@ The repo is public; the user's library is not.
 
 - The catalog lives in the browser.
 - Only `sample/` (the tests' demo data; the page never loads it) is committed, and it and every example in tests and docs must be **invented**
-  (fictional titles, authors, series). Never use real books from the user's data in tests or docs.
+  (fictional titles, authors, series). Never use real books from the user's data in tests or docs. The README's screenshots (`docs/images/`:
+  Home, the Library, a book's page and the Workbench, 1280 wide, light, quantized to 256 colors to keep them small) are of the demo catalog alone.
 
 ## Conventions
 
