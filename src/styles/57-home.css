@@ -139,6 +139,10 @@
 		padding: 18px 20px;
 		background: var(--surface);
 	}
+	/* the on-air line on the card's tint: more ink in the accent, so it reads on the darkest tint too */
+	.nowCard .readingText {
+		color: color-mix(in oklab, var(--accent) 66%, var(--ink));
+	}
 	.nowCard.idle .readingText {
 		color: var(--ink);
 	}

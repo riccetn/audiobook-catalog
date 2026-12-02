@@ -369,7 +369,7 @@
 		font-size: var(--text-ui);
 	}
 	.panel h2,
-	.creditForm h3,
+	.creditForm h2,
 	.editPanel h2 {
 		margin: 0 0 8px;
 		font-size: 18px;

@@ -24,7 +24,18 @@ import {
 	authorPageHref,
 	setAddress,
 } from './store.js';
-import {showIoStatus, byId, fieldById, spell, spellParts, plural, buildElement, fillElement, joined} from './dom.js';
+import {
+	showIoStatus,
+	byId,
+	fieldById,
+	spell,
+	spellParts,
+	plural,
+	buildElement,
+	fillElement,
+	joined,
+	scrollBehavior,
+} from './dom.js';
 import {
 	externalFields,
 	fillExternalFields,
@@ -259,7 +270,7 @@ export function openPlaceForm(id: string | null) {
 	byId('placeFormError').textContent = '';
 	const form = byId('placeForm');
 	form.classList.add('open');
-	form.scrollIntoView({behavior: 'smooth', block: 'center'});
+	form.scrollIntoView({behavior: scrollBehavior(), block: 'center'});
 	if (id === null) fieldById('sf_name').focus();
 }
 

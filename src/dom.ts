@@ -80,6 +80,15 @@ export function plural(n: number, word: string, many?: string): string {
 }
 
 /**
+ * How to scroll to something: smoothly, unless the browser asks for less motion.
+ */
+export function scrollBehavior(): ScrollBehavior {
+	return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+		? 'auto'
+		: 'smooth';
+}
+
+/**
  * Minutes listened as hours: "33 hours", or "under an hour" for less than half of one (Insights, Home's This year).
  */
 export function hoursText(minutes: number): string {

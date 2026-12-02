@@ -53,6 +53,7 @@ import {
 	joined,
 	showIoStatus,
 	markNav,
+	scrollBehavior,
 } from './dom.js';
 import {
 	externalFields,
@@ -2875,7 +2876,7 @@ function showProblem(at: HTMLElement, status?: string) {
 	openCardsAround(at);
 	const book = /^book-\d+-error$/.test(at.id) ? at.closest('.editBook') : null;
 	const field = book ? (book.querySelector('[aria-invalid="true"]') as HTMLElement | null) : null;
-	(field || at).scrollIntoView({behavior: 'smooth', block: 'center'});
+	(field || at).scrollIntoView({behavior: scrollBehavior(), block: 'center'});
 	if (field) field.focus({preventScroll: true});
 }
 

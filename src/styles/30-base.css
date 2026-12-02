@@ -128,8 +128,9 @@
 		border-color: var(--accent);
 		box-shadow: 0 0 0 1px var(--accent);
 	}
+	/* faint, but still 4.5:1 on a field's ground, as an example in a field is read too */
 	::placeholder {
-		color: var(--ink-3);
+		color: color-mix(in oklab, var(--ink-2) 50%, var(--ink-3));
 		opacity: 1;
 	}
 	textarea {

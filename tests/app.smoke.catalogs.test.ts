@@ -49,6 +49,18 @@ test("the app can be installed: the manifest's icons exist, and the service work
 		manifest.icons.some((i: any) => i.sizes === '512x512') &&
 			manifest.icons.some((i: any) => i.sizes === '192x192'),
 	);
+	// one for a phone's own shape, and the app's colors the page's ground, as its theme-color meta has it in light
+	assert.ok(manifest.icons.some((i: any) => i.purpose === 'maskable'));
+	const ground = /--bg: light-dark\((#[0-9a-f]{6}),/.exec(
+		fs.readFileSync(path.join(root, 'src', 'styles', '10-tokens.css'), 'utf8'),
+	)![1];
+	assert.equal(manifest.background_color, ground);
+	assert.equal(manifest.theme_color, ground);
+	assert.match(
+		read('index.html'),
+		new RegExp(`<meta name="theme-color" content="${ground}" media="\\(prefers-color-scheme: light\\)">`),
+	);
+	assert.match(read('icons/icon.svg'), /<rect width="512" height="512" rx="116" fill="#141414"\/>/);
 	// make pages writes the list sw.js caches (sw-app.js) from what public/ holds.
 	const cached = JSON.parse(read('sw-app.js').match(/self\.APP_FILES = (\[.*\]);/)![1]);
 	for (const file of cached.filter((f: any) => f !== './')) assert.ok(fs.existsSync(path.join(site, file)), file);

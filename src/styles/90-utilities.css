@@ -1,5 +1,43 @@
-/* Last, and so over everything: what hides, and less motion for those who ask for it. */
+/* Last, and so over everything: what hides, controls a finger can hit, and less motion for those who ask for it. */
 @layer utilities {
+	/* A touch screen: every control and link that stands on its own at least 44px tall (links within a sentence or
+	   a card's lines aside), here, as a component's own size would otherwise win over the base's. */
+	@media (pointer: coarse) {
+		:where(
+			input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color']),
+			select,
+			button,
+			summary.btn,
+			summary.chip,
+			.btn,
+			.chip,
+			.addbtn,
+			a.cat,
+			.crumb a,
+			.crumbs a,
+			.peopleTabs a,
+			.homeAll,
+			.homeYear a,
+			a.authorlink,
+			.skipLink,
+			details > summary,
+			label:has(> input[type='checkbox'])
+		) {
+			min-height: 44px;
+		}
+		:where(.homeAll, a.authorlink, .crumb a, .peopleTabs a) {
+			display: inline-flex;
+			align-items: center;
+		}
+		.barName {
+			line-height: 44px;
+		}
+		input[type='checkbox'],
+		input[type='radio'] {
+			width: 20px;
+			height: 20px;
+		}
+	}
 	/* hidden means hidden, whatever display a class gives the element */
 	[hidden] {
 		display: none !important;
