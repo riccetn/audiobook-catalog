@@ -946,7 +946,12 @@ async function readOldCatalog(): Promise<boolean> {
 		const saved: Unchecked = JSON.parse(raw);
 		const {Backup} = await import('./modules/backup.js');
 		const catalog = Backup.toCatalog(saved);
-		const marks = JSON.parse(item(NOT_DUP_KEY) || '[]');
+		let marks: Unchecked = [];
+		try {
+			marks = JSON.parse(item(NOT_DUP_KEY) || '[]');
+		} catch {
+			// These optional marks don't make a readable catalog unreadable.
+		}
 		if (Array.isArray(marks)) catalog.addMarkTexts(marks.filter(x => typeof x === 'string'));
 		CATALOG.replaceWith(catalog);
 		return true;

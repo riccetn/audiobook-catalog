@@ -37,6 +37,10 @@ export class CatalogSync {
 	static FORMAT = 'audiobook-catalog-sync';
 	// PBKDF2 with SHA-256, as many rounds as OWASP advises, so a passphrase can't be guessed quickly from the copy.
 	static ITERATIONS = 600_000;
+	// Never spend an unbounded amount of time deriving a key from metadata received from the sync server.
+	static MAX_ITERATIONS = 2_000_000;
+	// A catalog backup should fit comfortably within the size accepted by the sync server after compression.
+	static MAX_BACKUP_BYTES = 64 * 1024 * 1024;
 
 	/**
 	 * The key `passphrase` gives with `salt` (a new one when left out).
@@ -92,7 +96,18 @@ export class CatalogSync {
 		if (!Text.isObject(sealed) || sealed.format !== CatalogSync.FORMAT || !Text.isObject(sealed.kdf))
 			throw new WrongPassphrase('the synced copy is not a catalog this app synced');
 		if (sealed.version !== 1) throw new NewerBackup(sealed.version);
-		const key = await CatalogSync.keyFor(passphrase, fromBase64(sealed.kdf.salt), sealed.kdf.iterations);
+		const iterations = sealed.kdf.iterations;
+		if (
+			sealed.kdf.name !== 'PBKDF2' ||
+			sealed.kdf.hash !== 'SHA-256' ||
+			!Number.isSafeInteger(iterations) ||
+			iterations < 100_000 ||
+			iterations > CatalogSync.MAX_ITERATIONS
+		)
+			throw new WrongPassphrase('the synced copy has invalid key derivation settings');
+		const salt = fromBase64(sealed.kdf.salt);
+		if (salt.length !== 16) throw new WrongPassphrase('the synced copy has invalid key derivation settings');
+		const key = await CatalogSync.keyFor(passphrase, salt, iterations);
 		let plain: Uint8Array<ArrayBuffer>;
 		try {
 			plain = new Uint8Array(
@@ -105,7 +120,13 @@ export class CatalogSync {
 		} catch {
 			throw new WrongPassphrase('the passphrase does not open the synced copy');
 		}
-		const backup = JSON.parse(new TextDecoder().decode(await CatalogSync.squeeze(plain, false)));
+		let backup: unknown;
+		try {
+			backup = JSON.parse(new TextDecoder().decode(await CatalogSync.squeeze(plain, false)));
+		} catch (e) {
+			if (e instanceof WrongPassphrase) throw e;
+			throw new WrongPassphrase('the synced copy is not a valid catalog');
+		}
 		if (!Text.isObject(backup) || !Number.isInteger(backup.version) || backup.version < 2)
 			throw new WrongPassphrase('the synced copy is not a catalog this app synced');
 		if (backup.version > Backup.VERSION) throw new NewerBackup(backup.version);
@@ -126,11 +147,17 @@ export class CatalogSync {
 		// and the reading side's error is the one thrown
 		const written = writer.write(bytes as Uint8Array<ArrayBuffer>).then(() => writer.close());
 		const parts: Uint8Array[] = [];
+		let size = 0;
 		const reader = stream.readable.getReader();
 		try {
 			for (;;) {
 				const {done, value} = await reader.read();
 				if (done) break;
+				size += value.length;
+				if (!pack && size > CatalogSync.MAX_BACKUP_BYTES) {
+					await reader.cancel();
+					throw new WrongPassphrase('the synced catalog is too large to unpack');
+				}
 				parts.push(value);
 			}
 		} catch (exc) {

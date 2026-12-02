@@ -173,9 +173,11 @@ export function moveCatalogLinks(
  * @param cls the links' class
  */
 export function webLinks(links: string[], cls: string = 'authorlink'): HTMLAnchorElement[] {
-	return links.map(href =>
-		buildElement('a', {class: cls, href, target: '_blank', rel: 'noopener'}, `${Text.linkLabel(href)} ↗`),
-	);
+	return links
+		.filter(href => !!Text.webHost(href.trim()))
+		.map(href =>
+			buildElement('a', {class: cls, href, target: '_blank', rel: 'noopener'}, `${Text.linkLabel(href)} ↗`),
+		);
 }
 
 /**
