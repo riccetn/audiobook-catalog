@@ -32,6 +32,8 @@ import {
 	externalLinks,
 	linksField,
 	webLinks,
+	showFilledIds,
+	idMenu,
 } from './id-fields.js';
 import {comboField} from './combo-box.js';
 import {nameLinks, listTile} from './book-list.js';
@@ -45,6 +47,8 @@ export let SHOWN: string | null = null; // the id of the place shown (#place=...
 export let NEW_IN: string | null = null;
 let EDITING: string | null = null; // the id of the place the form is editing, or null (a new place's form: NEW_IN)
 let PLACES: PlaceEntry[] = []; // every place's record, for the tree of the places within the one shown
+/** the catalogs whose id field the form shows though it is empty (picked under + Add an id, or typed into) */
+const IDS_SHOWN: Set<string> = new Set();
 let REMOVING: string | null = null; // the place Remove was pressed for once, which a second press removes
 let JOINING: string | null = null; // the name of another place Save was pressed once to rename it to, which a second press joins
 // the names of the authors the catalog has, which the form's Created by offers as they are typed
@@ -249,6 +253,8 @@ export function openPlaceForm(id: string | null) {
 	fieldById('sf_owner').value = info.owner || '';
 	fieldById('sf_note').value = info.note || '';
 	fillExternalFields('sf_ext_', 'place', info.external);
+	IDS_SHOWN.clear();
+	showFilledIds('sf_ext_', 'place', IDS_SHOWN);
 	fieldById('sf_links').value = info.links.join('\n');
 	byId('placeFormError').textContent = '';
 	const form = byId('placeForm');
@@ -492,11 +498,15 @@ export const READY = (() => {
 		byId('sf_byBox'),
 		comboField(buildElement('input', {id: 'sf_by'}), {names: () => AUTHOR_NAMES, multiple: true}),
 	);
-	fillElement(byId('sf_ext'), externalFields('sf_ext_', 'place'));
+	// only the catalogs it has an id in show a field, and + Add an id the others', as on the Edit page
+	fillElement(byId('sf_ext'), externalFields('sf_ext_', 'place', [], {marks: true}));
+	fillElement(byId('sf_extMore'), idMenu('sf_ext_', 'place', IDS_SHOWN, byId('sf_ext')));
+	byId('sf_ext').addEventListener('focusout', () => showFilledIds('sf_ext_', 'place', IDS_SHOWN));
 	fillElement(
 		byId('sf_linksBox'),
 		linksField('sf_links', 'place', group => document.getElementById('sf_ext_' + group) as FormField | null, {
 			label: spell('Other links, one per line'),
+			onMoved: () => showFilledIds('sf_ext_', 'place', IDS_SHOWN),
 		}),
 	);
 	byId('placeForm').addEventListener('submit', e => {

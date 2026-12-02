@@ -777,6 +777,59 @@
 	.extFields > div {
 		flex: 1 1 11rem;
 	}
+	.extFields label .catIcon {
+		min-width: 16px;
+		height: 16px;
+		margin-right: 6px;
+		padding: 0 2px;
+		font-size: 8px;
+		border-radius: 4px;
+	}
+	.extFields:not(:has(> :not([hidden]))) {
+		display: none;
+	}
+	/* Add an id (id-fields.js idMenu; the Edit page and the person and place forms): a button, which opens the catalogs without an id field shown; picking one shows its field */
+	.idMore:empty {
+		display: none;
+	}
+	.addId > summary {
+		width: fit-content;
+		list-style: none;
+	}
+	/* (its + under the fields' left edge) */
+	.addId > summary,
+	.addIdBtn {
+		margin-left: -9px;
+	}
+	.addId > summary::-webkit-details-marker {
+		display: none;
+	}
+	.addId > summary .icon,
+	.addIdBtn .icon {
+		width: 15px;
+		height: 15px;
+	}
+	.addIdMenu {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-top: 8px;
+	}
+	.addIdPick {
+		gap: 0;
+		min-height: 30px;
+		padding: 3px 10px 3px 5px;
+		border-radius: 9px;
+		background: var(--surface);
+		border-color: transparent;
+		font-size: var(--text-meta);
+		font-weight: 500;
+	}
+	.addIdPick .catIcon {
+		margin-right: 7px;
+		vertical-align: 0;
+	}
+
 	.linksField textarea {
 		min-height: 64px;
 	}

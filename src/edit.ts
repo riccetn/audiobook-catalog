@@ -42,7 +42,18 @@ import {
 	hashText,
 	hashOf,
 } from './store.js';
-import {spell, plural, byId, fieldById, buildElement, fillElement, joined, showIoStatus, markNav} from './dom.js';
+import {
+	spell,
+	spellParts,
+	plural,
+	byId,
+	fieldById,
+	buildElement,
+	fillElement,
+	joined,
+	showIoStatus,
+	markNav,
+} from './dom.js';
 import {
 	externalFields,
 	linksField,
@@ -3370,10 +3381,23 @@ byId('discardBtn').addEventListener('click', discard);
 byId('railPicker').addEventListener('change', () => pick(fieldById('railPicker').value, true));
 byId('railPickerAdd').addEventListener('click', addBookClick);
 
-/** An address that names nothing to edit: the bar says so, and there is nothing below it. */
+/**
+ * An address that names nothing to edit: the bar says so, the line under it where to look instead, and there is
+ * nothing below them.
+ */
 function nothingToEdit(text: string) {
 	byId('subtitle').textContent = text;
 	for (const part of ['workbench', 'catalogPanel', 'saveBar', 'bookPanel']) byId(part).hidden = true;
+	fillElement(
+		byId('catalogNotes'),
+		buildElement(
+			'li',
+			{},
+			spellParts('It may have been renamed or removed: look for it in the {library}, or search with /.', {
+				library: buildElement('a', {href: 'library.html'}, spell('Library')),
+			}),
+		),
+	);
 }
 
 /** After a save took in what another tab changed (store.ts): the page shows the books as stored now. */

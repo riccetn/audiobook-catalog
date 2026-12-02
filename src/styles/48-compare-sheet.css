@@ -27,6 +27,26 @@
 	.compareSheet::backdrop {
 		background: rgb(0 0 0 / 0.38);
 	}
+	/* a laptop's: a sheet as tall as what it compares, centered, up to the window's height (then its body scrolls),
+	   rather than a window of mostly empty ground; a phone's fills the screen */
+	@media (min-width: 721px) {
+		.compareSheet {
+			--sheet-side: 28px;
+			width: min(calc(var(--sheet-column) + 56px), calc(100% - 48px));
+			height: fit-content;
+			max-height: calc(100% - 48px);
+			margin: auto;
+			overflow: hidden;
+			border-radius: var(--radius-xl);
+			box-shadow: var(--shadow-2);
+		}
+		.compareSheet .sheetTop {
+			padding-top: 14px;
+		}
+		.compareSheet .sheetFoot {
+			padding-bottom: 14px;
+		}
+	}
 	.sheetTop {
 		flex: none;
 		padding: calc(12px + env(safe-area-inset-top, 0px)) var(--sheet-side) 14px;

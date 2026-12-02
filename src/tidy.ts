@@ -119,7 +119,11 @@ function drawSummary(added: Book[]) {
 	);
 	const todo = duplicates + added.length + errors;
 	byId('subtitle').textContent = spell(
-		todo ? '{things} to look at among {books} audiobooks' : 'Nothing to look at among {books} audiobooks',
+		!CATALOG.books.length
+			? 'Your catalog is empty: nothing to tidy yet'
+			: todo
+				? '{things} to look at among {books} audiobooks'
+				: 'Nothing to look at among {books} audiobooks: Gaps, below, shows what could still be filled in',
 		{things: plural(todo, 'thing'), books: CATALOG.books.length},
 	);
 }

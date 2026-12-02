@@ -62,6 +62,19 @@ export const PAGE_HASH: Record<string, string> = {
 	'publisher.html': '#p=Tern+Press',
 	'place.html': '#place=Earth',
 };
+// Invented worlds: Port Wren is on the Gull Coast of Emberlands, a world Ann Vale made and Gullwing Games owns.
+export const SETTING_FILES = {
+	'books.json': JSON.stringify([
+		{t: 'The Tidewright', a: ['Ann Vale'], pl: ['Port Wren'], e: [{ext: {'audible.com': 'B0TIDE0001'}}]},
+		{t: 'Salt and Ember', a: ['Bo Reyes'], pl: ['Emberlands'], e: [{ext: {'audible.com': 'B0SALT0001'}}]},
+		{t: 'A Quiet Harbor', a: ['Cy Hale'], e: [{ext: {'audible.com': 'B0QUIET001'}}]},
+	]),
+	'places.json': JSON.stringify({
+		'Port Wren': {in: ['Gull Coast'], note: 'A port town.'},
+		'Gull Coast': {in: ['Emberlands']},
+		Emberlands: {by: ['Ann Vale'], owner: 'Gullwing Games'},
+	}),
+};
 export const readData = (file: string) => fs.readFileSync(path.join(root, 'sample', file), 'utf8');
 export const DEMO_BOOKS = readData('books.json');
 export const DEMO_INFO = readData('series-info.json');

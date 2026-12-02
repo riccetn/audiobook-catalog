@@ -33,6 +33,8 @@ import {
 	linksField,
 	webLinks,
 	catalogChip,
+	showFilledIds,
+	idMenu,
 } from './id-fields.js';
 import {lookupIdFields} from './connections.js';
 import {CREDIT_KINDS, avatar} from './credit-kinds.js';
@@ -46,6 +48,8 @@ import type {EntryInfo} from './modules/book-source.js';
 let KIND: CreditKind = CREDIT_KINDS.author;
 export let SHOWN: string | null = null; // the id of the author, narrator or publisher shown (#a=...); null until the address is read
 let EDITING: string | null = null; // the id of whom the form is editing, or null
+/** the catalogs whose id field the form shows though it is empty (picked under + Add an id, or typed into) */
+const IDS_SHOWN: Set<string> = new Set();
 let REMOVING: string | null = null; // whom Remove was pressed for once, which a second press removes
 let JOINING: string | null = null; // the name of another one Save was pressed once to rename them to, which a second press joins
 /** the other kinds the name shown is too: each kind and the id it is stored under as that */
@@ -305,6 +309,8 @@ function openCreditForm(id: string) {
 	fieldById('cf_bio').value = info.bio || '';
 	fieldById('cf_url').value = info.url || '';
 	fillExternalFields('cf_ext_', KIND.one, info.external);
+	IDS_SHOWN.clear();
+	showFilledIds('cf_ext_', KIND.one, IDS_SHOWN);
 	fieldById('cf_links').value = info.links.join('\n');
 	byId('creditFormError').textContent = '';
 	fillElement(byId('cf_fill'));
@@ -356,6 +362,7 @@ export async function fillCredit(): Promise<void> {
 			fieldById('cf_bio').value = info.bio || '';
 			fieldById('cf_url').value = info.url || '';
 			fillExternalFields('cf_ext_', KIND.one, info.external);
+			showFilledIds('cf_ext_', KIND.one, IDS_SHOWN);
 			fieldById('cf_links').value = info.links.join('\n');
 			showIoStatus(addedText(added));
 		},
@@ -561,11 +568,16 @@ export function startCreditPage(kind: 'author' | 'narrator' | 'publisher'): Prom
 	}
 	byId('cf_url_label').textContent = spell(KIND.site[0]);
 	byId('cf_url').setAttribute('placeholder', KIND.site[1]);
-	fillElement(byId('cf_ext'), externalFields('cf_ext_', KIND.one));
+	// only the catalogs they have an id in show a field, and + Add an id the others', as on the Edit page
+	fillElement(byId('cf_ext'), externalFields('cf_ext_', KIND.one, [], {marks: true}));
+	fillElement(byId('cf_extMore'), idMenu('cf_ext_', KIND.one, IDS_SHOWN, byId('cf_ext')));
+	// an address left in another catalog's field moves to that one's, which then shows
+	byId('cf_ext').addEventListener('focusout', () => showFilledIds('cf_ext_', KIND.one, IDS_SHOWN));
 	fillElement(
 		byId('cf_linksBox'),
 		linksField('cf_links', KIND.one, group => document.getElementById('cf_ext_' + group) as FormField | null, {
 			label: spell('Other links, one per line'),
+			onMoved: () => showFilledIds('cf_ext_', KIND.one, IDS_SHOWN),
 		}),
 	);
 	byId('creditForm').addEventListener('submit', e => {

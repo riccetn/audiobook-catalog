@@ -108,9 +108,10 @@ export function render() {
 			: buildElement(
 					'p',
 					{class: 'empty'},
-					spellParts('This book is not in the catalog. {all}', {
-						all: buildElement('a', {href: 'library.html#view=books'}, spell('All books')),
-					}),
+					spellParts(
+						'This book is not in the catalog: it may have been removed, or merged into another. Look for it among {all}.',
+						{all: buildElement('a', {href: 'library.html#view=books'}, spell('all books'))},
+					),
 				),
 	);
 }

@@ -1368,6 +1368,10 @@ test("a book's Edit page links to the book, and Discard returns to it", async ()
 	assert.equal(ctx.location.assigned, `book.html#book=${id}`);
 	const none = await bootEditBook('No Such Book');
 	assert.equal(none.els.subtitle.textContent, 'There is no such book in the catalog.');
+	assert.match(
+		none.els.catalogNotes.innerHTML,
+		/look for it in the <a href="library\.html">Library<\/a>, or search with \//,
+	);
 	assert.equal(none.els.bookPanel.hidden, true);
 	assert.equal(none.els.workbench.hidden, true, 'nothing to edit below the bar');
 });
@@ -1507,55 +1511,6 @@ test('a series and a book keep their ids in external catalogs, typed as an id or
 	assert.match(
 		book.els.results.innerHTML,
 		/<a class="cat" href="https:\/\/www\.goodreads\.com\/work\/editions\/990001" target="_blank" rel="noopener"><span class="catIcon cat-goodreads" [^>]*><\/span><span><b>Goodreads book<\/b> 990001<\/span><\/a>/,
-	);
-});
-test("an address pasted into a series', person's or book's id field becomes the id when the field is left", async () => {
-	const {els} = await bootEdit('The Lantern Coast');
-	const leave = (input: any, value: any) => {
-		input.value = value;
-		input.dispatch('focusout');
-		return input.value;
-	};
-	assert.equal(
-		leave(els.sf_ext_audible, 'https://www.audible.com/series/The-Lantern-Coast-Audiobooks/B0LANTERN1?ref=x'),
-		'B0LANTERN1',
-	);
-	assert.equal(leave(els.sf_ext_goodreads, ' https://www.goodreads.com/series/90002-the-lantern-coast '), '90002');
-	assert.equal(
-		leave(els.sf_ext_hardcover, 'https://hardcover.app/series/the-lantern-coast'),
-		'the-lantern-coast',
-		'the name in it, until Hardcover gives the number',
-	);
-	// another Audible site keeps its address, so the site isn't lost
-	assert.equal(
-		leave(els.sf_ext_audible, 'https://www.audible.co.uk/series/Lantern/B0LANTERN1?ref=x'),
-		'https://www.audible.co.uk/series/B0LANTERN1',
-	);
-	// pasted into another catalog's field, it moves to that one's
-	els.sf_ext_goodreads.value = '';
-	assert.equal(leave(els.sf_ext_audible, 'https://www.goodreads.com/series/90003'), '');
-	assert.equal(els.sf_ext_goodreads.value, '90003');
-	// unless that one holds another id; what isn't an address there is left for Save to refuse
-	assert.equal(
-		leave(els.sf_ext_audible, 'https://www.goodreads.com/series/90004'),
-		'https://www.goodreads.com/series/90004',
-	);
-	assert.equal(els.sf_ext_goodreads.value, '90003');
-	assert.equal(
-		leave(els.sf_ext_goodreads, 'https://www.goodreads.com/book/show/4242'),
-		'https://www.goodreads.com/book/show/4242',
-	);
-	assert.equal(leave(els.sf_ext_goodreads, ''), '');
-
-	// a book's ids, and a narrator's
-	const book = await bootEditBook(SALT_ROAD);
-	assert.equal(leave(book.els.b0_ext_openlibrary, 'https://openlibrary.org/works/OL123W/The_Salt_Road'), 'OL123W');
-	assert.equal(leave(book.els.b0_ext_wikidata, 'https://www.wikidata.org/wiki/Q1001'), 'Q1001');
-	const narrator = await boot({page: 'narrator.html', hash: '#n=Tobias+Frane'});
-	narrator.els.creditEditBtn.listeners.click[0]();
-	assert.equal(
-		leave(narrator.els.cf_ext_goodreads, 'https://www.goodreads.com/author/show/5150.Tobias_Frane'),
-		'5150',
 	);
 });
 test('a series is edited on its Edit series page, and removed from its books', async () => {
@@ -1740,7 +1695,7 @@ test('a series no book is in any more stays, and can be removed', async () => {
 	assert.match(home.els.results.innerHTML, /Fern Saga<\/a><\/h2><p class="cardAmount">No books yet<\/p>/);
 	const page = await boot({page: 'series.html', hash: `#series=${id}`, storage, files: null});
 	await idle();
-	assert.match(page.els.results.innerHTML, /No books in Fern Saga yet\.<\/p>$/);
+	assert.match(page.els.results.innerHTML, /No books in Fern Saga yet: \+ Add a book adds one\.<\/p>$/);
 	assert.equal(page.els.subtitle.textContent, 'No books yet');
 	assert.equal(page.els.seriesFan.className, 'fan fan-0', 'no covers to fan out');
 	assert.equal(page.els.seriesEdit.hidden, false, 'it can still be edited, or removed');
@@ -2103,4 +2058,69 @@ test('merging keeps editions apart when asked, and books merged that way can be 
 	const again = await boot({page: 'tidy.html', storage});
 	assert.deepEqual(again.get('SPLIT'), []);
 	assert.equal(again.els.dupCount.textContent, '');
+});
+test('"Not duplicates" marks are kept in this browser and travel in backups', async () => {
+	const books = [
+		{t: 'The Ledger', a: ['Priya Ostrander']},
+		{t: 'The Ledger, Book 1', a: ['Priya Ostrander']},
+		{t: 'Salt Road', a: ['Marisol Quenby']},
+		{t: 'Salt Road, Book 1', a: ['Marisol Quenby']},
+	];
+	const pairKey = (x: any, y: any) => Duplicates.pairKey(Book.fromJSON(books[x]), Book.fromJSON(books[y]));
+	const ledger = pairKey(0, 1);
+	const files = {'books.json': JSON.stringify(books), 'not-duplicates.txt': '# header\n' + ledger + '\n'};
+	const {ctx, get, run, els, storage} = await boot({page: 'tidy.html', files});
+	const at = get('CATALOG.books.map(b => b.id)');
+	// the marks kept hide that pair
+	assert.deepEqual(get('DUP_GROUPS'), [[at[2], at[3]]]);
+
+	// marking the other pair keeps it too, by the books' ids
+	ctx.keepApart(0);
+	assert.deepEqual((await kept(storage)).notDuplicates, [ledger, pairKey(2, 3)]);
+	assert.deepEqual(get('[...CATALOG.marks.values()].map(m => m.bookIds)'), [
+		[at[0], at[1]].sort(),
+		[at[2], at[3]].sort(),
+	]);
+	assert.deepEqual(get('DUP_GROUPS'), []);
+	assert.equal(els.dupCount.textContent, '');
+	// so a book retitled is still marked, and a backup has the mark by its new title
+	await run("CATALOG.books[3].title = 'Salt Road, Volume 1'; persist()");
+	assert.equal(get('CATALOG.duplicates().markedNotSame(CATALOG.books[2], CATALOG.books[3])'), true);
+	assert.deepEqual(get('CATALOG.markTexts()')[1], get('Duplicates.pairKey(CATALOG.books[2], CATALOG.books[3])'));
+	await run("CATALOG.books[3].title = 'Salt Road, Book 1'; persist()");
+
+	// Export carries every mark; Restore elsewhere brings them back
+	const imp = await boot({page: 'import.html', files: {...files, 'not-duplicates.txt': ledger}});
+	const blobs: string[] = [];
+	imp.ctx.Blob = class {
+		constructor(parts: any) {
+			blobs.push(parts.join(''));
+		}
+	};
+	imp.ctx.URL = {createObjectURL: () => 'blob:x', revokeObjectURL() {}};
+	imp.els.exportBtn.listeners.click[0]();
+	await idle();
+	const exported = JSON.parse(blobs[0]);
+	assert.deepEqual(
+		Object.values(exported.marks),
+		[{kind: 'notDuplicates', bookIds: imp.get('CATALOG.books.slice(0, 2).map(b => b.id).sort()')}],
+		'by the ids of the books',
+	);
+	// which a Restore elsewhere keeps pointing at those books
+	const copy = await boot({page: 'import.html', files: {'books.json': '[]'}});
+	await copy.els.importFile.listeners.change[0]({target: {files: [{name: 'b.json', text: blobs[0]}], value: ''}});
+	await idle();
+	assert.deepEqual(
+		copy.get('[...CATALOG.marks.values()]'),
+		Object.entries<any>(exported.marks).map(([id, m]) => ({id, ...m})),
+	);
+	assert.deepEqual(copy.get('CATALOG.markTexts()'), [ledger]);
+	const backup = {books, seriesInfo: {}, notDuplicates: [ledger, pairKey(2, 3)]};
+	const other = await boot({page: 'import.html', files: {'books.json': JSON.stringify(books)}});
+	await other.els.importFile.listeners.change[0]({
+		target: {files: [{name: 'b.json', text: JSON.stringify(backup)}], value: ''},
+	});
+	await idle();
+	const after = await boot({page: 'tidy.html', storage: other.storage});
+	assert.deepEqual(after.get('DUP_GROUPS'), []);
 });

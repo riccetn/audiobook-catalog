@@ -22,7 +22,7 @@ import {
 	setAddress,
 	persist,
 } from './store.js';
-import {byId, fieldById, spell, plural, buildElement, fillElement, showIoStatus, datesText} from './dom.js';
+import {byId, fieldById, spell, spellParts, plural, buildElement, fillElement, showIoStatus, datesText} from './dom.js';
 import type {Child} from './dom.js';
 import {
 	BookList,
@@ -246,8 +246,11 @@ function tracklist(name: string | null, books: Book[]): Child[] {
 				name === null
 					? standalone
 						? spell('No books outside a series.')
-						: spell('No books in this series.')
-					: spell('No books in {series} yet.', {series: name}),
+						: spellParts(
+								'There is no such series in the catalog: it may have been renamed or removed. Look for it among {all}.',
+								{all: buildElement('a', {href: 'library.html'}, spell('all series'))},
+							)
+					: spell('No books in {series} yet: + Add a book adds one.', {series: name}),
 			),
 		];
 	return [

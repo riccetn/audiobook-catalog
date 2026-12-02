@@ -511,8 +511,8 @@ function renderSeries() {
 					missingOn() && !fieldById('readingFilter').value
 						? 'No series with missing books.'
 						: filtered
-							? 'No series match your filters.'
-							: 'No series match your search.',
+							? 'No series match your filters. Clear one to see more.'
+							: 'No series match your search. Try part of a name, or look among the books.',
 				),
 			),
 		);

@@ -266,7 +266,11 @@ function draw(found: Found, q: string) {
 		RESULTS,
 		q.trim() &&
 			!things &&
-			buildElement('p', {class: 'searchNone'}, spell('Nothing in the catalog matches {q}.', {q: q.trim()})),
+			buildElement(
+				'p',
+				{class: 'searchNone'},
+				spell('Nothing in the catalog matches {q}. Try part of a title or a name.', {q: q.trim()}),
+			),
 		groups,
 	);
 	SAID.textContent = q.trim()
