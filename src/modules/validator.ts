@@ -466,6 +466,8 @@ export class Validator {
 				else if (k === 'url' && !Text.webHost(v.trim()))
 					errors.push(about(label, "'url' must be a web address starting with http:// or https://"));
 			}
+			if ('photo' in entry && (typeof entry.photo !== 'string' || !Text.webHost(entry.photo.trim())))
+				errors.push(about(label, 'Photo URL must be a web address starting with http:// or https://.'));
 			if ('ext' in entry)
 				idProblems(ExternalCatalog.problems(entry.ext, Contributor.ONE[kind]), label, errors, warnings);
 			if ('links' in entry) {

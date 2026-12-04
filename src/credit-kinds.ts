@@ -1,6 +1,7 @@
 // What differs between the authors, narrators and publishers: their tabs of People (people.ts) and their pages
-// (credit.ts); and the monogram each of them is pictured by.
+// (credit.ts); and the avatar each of them is pictured by.
 import {Cover} from './modules/cover.js';
+import {Text} from './modules/text.js';
 import {authorPageHref, narratorPageHref, publisherPageHref} from './store.js';
 import {buildElement} from './dom.js';
 import type {ContributorKind} from './modules/contributor.js';
@@ -154,13 +155,13 @@ export const CREDIT_KINDS: Record<'author' | 'narrator' | 'publisher', CreditKin
 };
 
 /**
- * Someone's monogram (Cover.monogram): their initials on a ground picked by their name, which a screen reader
- * passes over, as their name is written beside it.
+ * Someone's photo, with their monogram (Cover.monogram) visible until the image loads.
+ * A screen reader passes over the avatar as their name is written beside it.
  * @param cls more classes, for its size ('large' on their page)
  */
-export function avatar(name: string, cls: string = ''): HTMLElement {
+export function avatar(name: string, cls: string = '', photo?: string): HTMLElement {
 	const {initials, bg, fg} = Cover.monogram(name);
-	return buildElement(
+	const slot = buildElement(
 		'span',
 		{
 			class: cls ? `avatar ${cls}` : 'avatar',
@@ -169,4 +170,18 @@ export function avatar(name: string, cls: string = ''): HTMLElement {
 		},
 		initials,
 	);
+	const src = photo?.trim();
+	if (!src || !Text.webHost(src)) return slot;
+	const img = buildElement('img', {
+		alt: '',
+		loading: 'lazy',
+		decoding: 'async',
+		referrerpolicy: 'no-referrer',
+		onload: () => {
+			if (Cover.isCover(img.naturalWidth, img.naturalHeight)) slot.classList.add('photoLoaded');
+		},
+	});
+	img.setAttribute('src', src);
+	slot.append(img);
+	return slot;
 }

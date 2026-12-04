@@ -3,6 +3,7 @@
 // Run with:  make test
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Backup} from '#app/modules/backup.js';
 import {fakeHardcover, hardcoverState} from './fake-hardcover.ts';
 import {fakeCatalogs} from './fake-catalogs.ts';
 import {
@@ -358,6 +359,45 @@ test('the narrators on a book card, and the publishers in its details, link to t
 		/<dt>Published by<\/dt><dd><a href="publisher\.html#p=Kestrel\+Row\+Audio">Kestrel Row Audio<\/a><\/dd>/,
 	);
 });
+test('a linked portrait is saved, shown in People, backed up and removable', async () => {
+	const hash = '#n=Ingrid+Voss';
+	const photo = 'https://images.example/ingrid.jpg';
+	const {els, storage} = await boot({page: 'narrator.html', hash});
+	const edit = () => els.creditEditBtn.listeners.click[0]();
+	const save = () => els.creditForm.listeners.submit[0]({preventDefault() {}});
+	edit();
+	els.cf_photo.value = 'data:image/png;base64,abc';
+	await save();
+	assert.match(els.creditFormError.textContent, /Photo URL must be a web address/);
+	els.cf_photo.value = ` ${photo} `;
+	await save();
+	const avatar = els.personAvatar.children[0];
+	const image = avatar.children[0];
+	assert.equal(image.getAttribute('src'), photo);
+	assert.equal(image.getAttribute('referrerpolicy'), 'no-referrer');
+	assert.equal(avatar.classList.contains('photoLoaded'), false);
+	Object.assign(image, {naturalWidth: 1, naturalHeight: 1});
+	image.listeners.load[0]();
+	assert.equal(avatar.classList.contains('photoLoaded'), false);
+	Object.assign(image, {naturalWidth: 100, naturalHeight: 100});
+	image.listeners.load[0]();
+	assert.equal(avatar.classList.contains('photoLoaded'), true);
+
+	const people = await boot({page: 'people.html', hash: '#narrators', storage});
+	assert.ok(people.els.creditBody.innerHTML.includes(`src="${photo}"`));
+	const backup = Backup.write(Backup.toCatalog(await kept(storage)));
+	const restored = Backup.toCatalog(backup);
+	assert.equal(restored.infoByName('narrators').get('Ingrid Voss')?.photo, photo);
+
+	const reopened = await boot({page: 'narrator.html', hash, storage});
+	reopened.els.creditEditBtn.listeners.click[0]();
+	assert.equal(reopened.els.cf_photo.value, photo);
+	reopened.els.cf_photo.value = '';
+	await reopened.els.creditForm.listeners.submit[0]({preventDefault() {}});
+	assert.doesNotMatch(reopened.els.personAvatar.innerHTML, /<img/);
+	assert.equal((await kept(storage)).narrators?.['Ingrid Voss']?.photo, undefined);
+});
+
 test("author info can be added, edited and removed on the author's page, and links are checked", async () => {
 	const {els, get, storage} = await boot({page: 'author.html', hash: '#a=Wendell+Ashcombe'});
 	const editClick = () => els.creditEditBtn.listeners.click[0]();

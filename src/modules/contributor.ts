@@ -6,13 +6,14 @@ import {Text, PhraseError} from './text.js';
 import {ExternalCatalog} from './external-catalog.js';
 import type {Unchecked} from './text.js';
 
-export type ContributorKey = 'bio' | 'url' | 'ext' | 'links';
+export type ContributorKey = 'bio' | 'url' | 'photo' | 'ext' | 'links';
 /** the catalog's (and a backup's) key for each kind's info */
 export type ContributorKind = 'authors' | 'narrators' | 'publishers';
 /** What a new Contributor's info is made of; every part is optional. */
 export interface ContributorInit {
 	bio?: string;
 	url?: string;
+	photo?: string;
 	external?: Record<string, string>;
 	links?: string[];
 }
@@ -32,13 +33,15 @@ export class Contributor {
 		publishers: 'publisher',
 	};
 	/** the keys of a stored entry, in order */
-	static KEYS: ContributorKey[] = ['bio', 'url', 'ext', 'links'];
+	static KEYS: ContributorKey[] = ['bio', 'url', 'photo', 'ext', 'links'];
 
 	name: string;
 	/** a few paragraphs, one per line */
 	bio: string | undefined;
 	/** their own site */
 	url: string | undefined;
+	/** the address of their photo */
+	photo: string | undefined;
 	/** their ids by external catalog */
 	external: Record<string, string>;
 	/** other pages about them, as addresses */
@@ -46,10 +49,11 @@ export class Contributor {
 	/** what the stored entry holds that is not their info (the Check reports it) */
 	extra: Record<string, unknown>;
 
-	constructor(name: string, {bio, url, external = {}, links = []}: ContributorInit = {}) {
+	constructor(name: string, {bio, url, photo, external = {}, links = []}: ContributorInit = {}) {
 		this.name = name;
 		this.bio = bio;
 		this.url = url;
+		this.photo = photo;
 		this.external = {...external};
 		this.links = [...links];
 		this.extra = {};
@@ -64,7 +68,7 @@ export class Contributor {
 		if (!Text.isObject(json)) throw new PhraseError('the info of {name} is not an object', {name: Text.repr(name)});
 		const info = new Contributor(name);
 		for (const [k, v] of Object.entries(json)) {
-			if ((k === 'bio' || k === 'url') && typeof v === 'string') info[k] = v;
+			if ((k === 'bio' || k === 'url' || k === 'photo') && typeof v === 'string') info[k] = v;
 			else if (k === 'ext' && ExternalCatalog.isIds(v)) info.external = {...v};
 			else if (k === 'links' && Array.isArray(v) && v.length && v.every(x => typeof x === 'string' && x.trim()))
 				info.links = [...v];
@@ -116,9 +120,12 @@ export class Contributor {
 					.replace(/\n{3,}/g, '\n\n')
 					.trim() || undefined;
 		if (typeof entry.url === 'string') info.url = entry.url.trim() || undefined;
+		if (typeof entry.photo === 'string') info.photo = entry.photo.trim() || undefined;
 		info.external = ExternalCatalog.tidyIds(entry.ext);
 		info.links = Text.tidyLinkTexts(entry.links);
-		return info.bio || info.url || Object.keys(info.external).length || info.links.length ? info : null;
+		return info.bio || info.url || info.photo || Object.keys(info.external).length || info.links.length
+			? info
+			: null;
 	}
 
 	/**
@@ -153,7 +160,7 @@ export class Contributor {
 			else if (!links.includes(v.trim())) links.push(v.trim());
 		}
 		const ordered = ExternalCatalog.order(ext);
-		// in the usual order: bio, url, ext, links, then anything else for the Check
+		// in the usual order, then anything else for the Check
 		return Object.fromEntries([
 			...Contributor.KEYS.flatMap(k =>
 				k === 'ext'
