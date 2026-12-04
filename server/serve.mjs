@@ -18,6 +18,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PUBLIC = path.join(HERE, '..', 'public');
 export const DEV_VARS = path.join(HERE, '.dev.vars');
 export const SYNC_FILE = path.join(HERE, '.local', 'sync.sqlite');
+// The largest valid sync payload is just under 1.9 MB, plus its small JSON envelope. Bound
+// incoming requests before the worker checks authorization, so an unauthenticated client can't
+// make the local server buffer an arbitrarily large body.
+const MAX_REQUEST_BODY = 2 * 1024 * 1024;
 
 const TYPES = {
 	'.html': 'text/html; charset=utf-8',
@@ -121,9 +125,27 @@ export function startServer({root = PUBLIC, port = 8000, host = '127.0.0.1', env
 				res.end(req.method === 'HEAD' ? undefined : fs.readFileSync(file));
 				return;
 			}
+			const contentLength = Number(req.headers['content-length']);
+			if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BODY) {
+				res.writeHead(413, {'Content-Type': 'text/plain; charset=utf-8', Connection: 'close'});
+				res.end('Request body too large');
+				req.resume();
+				return;
+			}
 			/** @type {Buffer[]} */
 			const chunks = [];
-			for await (const chunk of req) chunks.push(chunk);
+			let size = 0;
+			let tooLarge = false;
+			for await (const chunk of req) {
+				size += chunk.length;
+				if (!tooLarge && size > MAX_REQUEST_BODY) {
+					tooLarge = true;
+					chunks.length = 0;
+					res.writeHead(413, {'Content-Type': 'text/plain; charset=utf-8', Connection: 'close'});
+					res.end('Request body too large');
+				} else if (!tooLarge) chunks.push(chunk);
+			}
+			if (tooLarge) return;
 			/** @type {[string, string][]} */
 			const headers = [];
 			for (let i = 0; i < req.rawHeaders.length; i += 2) headers.push([req.rawHeaders[i], req.rawHeaders[i + 1]]);
