@@ -149,7 +149,28 @@ export class AudiobookdbSource extends BookSource {
 			if (Object.keys(ed).length && cover) ed.img = {audiobookdb: cover};
 			if (Object.keys(ed).length) rec.e = [ed];
 		}
-		return Book.fromRecord(Book.fixSeriesTitle(rec));
+		const result = Book.fromRecord(Book.fixSeriesTitle(rec));
+		const refs = (rows: unknown, role: string) =>
+			Object.fromEntries(
+				AudiobookdbClient.peopleIn(rows, role)
+					.filter(
+						person =>
+							typeof person.id === 'string' && typeof person.name === 'string' && tidyText(person.name),
+					)
+					.map(person => [tidyText(person.name), {audiobookdb: person.id as string}]),
+			);
+		result.authorExternal = refs(book.people, 'Author');
+		if (release && result.editions[0]) {
+			const ed = result.editions[0];
+			ed.narratorExternal = refs(release.people, 'Narrator');
+			if (
+				Text.isObject(release.publisher) &&
+				typeof release.publisher.id === 'string' &&
+				tidyText(release.publisher.name)
+			)
+				ed.publisherExternal = {[tidyText(release.publisher.name)]: {audiobookdb: release.publisher.id}};
+		}
+		return result;
 	}
 
 	/**

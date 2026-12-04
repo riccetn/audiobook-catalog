@@ -355,6 +355,7 @@ export class CatalogLookup {
 		}
 		if (!book.authors.length && from.authors.length) {
 			book.authors = [...from.authors];
+			book.authorExternal = Book.copyCreditIds(from.authorExternal);
 			filled.push('authors');
 		}
 		if (!book.series && from.series) {
@@ -405,16 +406,37 @@ export class CatalogLookup {
 				mine[k] = v;
 				gained = true;
 			}
+		const mergedNarrators = {...book.editions[at === undefined ? 0 : at]?.narratorExternal, ...ed.narratorExternal};
+		const mergedPublishers = {
+			...book.editions[at === undefined ? 0 : at]?.publisherExternal,
+			...ed.publisherExternal,
+		};
+		const hasMore = (
+			before: Record<string, Record<string, string>>,
+			after: Record<string, Record<string, string>>,
+		) =>
+			Object.entries(after).some(([name, ids]) =>
+				Object.entries(ids).some(([source, id]) => before[name]?.[source] !== id),
+			);
+		if (
+			hasMore(book.editions[at === undefined ? 0 : at]?.narratorExternal || {}, mergedNarrators) ||
+			hasMore(book.editions[at === undefined ? 0 : at]?.publisherExternal || {}, mergedPublishers)
+		)
+			gained = true;
 		if (!gained) return false;
 		// the publishers either edition names stay whole, as the catalog's do
 		const known = [...(opts.publishers || []), ...ed.publishers, ...book.editions.flatMap(x => x.publishers)];
 		const [first, ...more] = Edition.fromFields(mine, known).editions;
 		if (!first) return false;
 		if (at === undefined) {
+			first.narratorExternal = Edition.copyCreditIds(ed.narratorExternal);
+			first.publisherExternal = Edition.copyCreditIds(ed.publisherExternal);
 			book.editions = [...book.editions, first, ...more];
 			return true;
 		}
 		first.id = book.editions[at].id;
+		first.narratorExternal = Edition.copyCreditIds(mergedNarrators);
+		first.publisherExternal = Edition.copyCreditIds(mergedPublishers);
 		book.editions = [...book.editions.slice(0, at), first, ...more, ...book.editions.slice(at + 1)];
 		return true;
 	}

@@ -12,6 +12,8 @@ import type {Unchecked, StoredField} from './text.js';
 export interface BookInit {
 	title?: string;
 	authors?: string[];
+	/** external contributor ids carried while an import is matched; saved on contributor info after merge */
+	authorExternal?: Record<string, Record<string, string>>;
 	/** the series' name */
 	series?: string;
 	/** number in the series, as text: "3", "2.5", or a box set's range "4-6" */
@@ -99,6 +101,7 @@ export class Book {
 	id: string | undefined;
 	title: string;
 	authors: string[];
+	authorExternal: Record<string, Record<string, string>>;
 	series: string | undefined;
 	number: string | undefined;
 	genres: string[];
@@ -119,6 +122,7 @@ export class Book {
 	constructor({
 		title = '',
 		authors = [],
+		authorExternal = {},
 		series,
 		number,
 		genres = [],
@@ -133,6 +137,7 @@ export class Book {
 		this.id = id;
 		this.title = title;
 		this.authors = [...authors];
+		this.authorExternal = Book.copyCreditIds(authorExternal);
 		this.series = series;
 		this.number = number;
 		this.genres = [...genres];
@@ -199,7 +204,14 @@ export class Book {
 
 	/** @returns a copy, sharing nothing with this one */
 	clone(): Book {
-		return Book.fromJSON(JSON.parse(JSON.stringify(this)));
+		const copy = Book.fromJSON(JSON.parse(JSON.stringify(this)));
+		copy.authorExternal = Book.copyCreditIds(this.authorExternal);
+		copy.editions = this.editions.map(ed => ed.clone());
+		return copy;
+	}
+
+	static copyCreditIds(ids: Record<string, Record<string, string>> = {}): Record<string, Record<string, string>> {
+		return Object.fromEntries(Object.entries(ids).map(([name, values]) => [name, {...values}]));
 	}
 
 	/**
@@ -597,6 +609,7 @@ export class Book {
 		if (title) out.title = title.title;
 		const authors = from('authors', b => b.authors.length > 0);
 		if (authors) out.authors = [...authors.authors];
+		out.authorExternal = Object.assign({}, ...books.map(b => Book.copyCreditIds(b.authorExternal)));
 		const series = from('series', b => !!b.series);
 		if (series) {
 			out.series = series.series;

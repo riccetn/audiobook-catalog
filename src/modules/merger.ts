@@ -6,6 +6,7 @@ import {Book} from './book.js';
 import {Series} from './series.js';
 import {Exclusions} from './exclusions.js';
 import {ExternalCatalog} from './external-catalog.js';
+import {Contributor} from './contributor.js';
 import type {Catalog} from './catalog.js';
 
 /** What merge() did: the books (as added, or the existing book) on each list. */
@@ -96,6 +97,61 @@ export class Merger {
 	 * Add books to a catalog the way imports do (merge()), never adding one its exclusions list covers.
 	 */
 	static into(catalog: Catalog, incoming: Book[], opts?: MergeOptions): MergeReport {
+		const creditIds = (kind: 'authors' | 'narrators' | 'publishers', name: string) => {
+			const id = catalog.nameIds[kind].get(name);
+			return id ? (catalog.infoMap(kind).get(id) as Contributor | undefined)?.external || {} : {};
+		};
+		const samePerson = (
+			kind: 'authors' | 'narrators' | 'publishers',
+			name: string,
+			ids: Record<string, string>,
+		) => {
+			const names = [...catalog.namesOf(kind)];
+			if (Object.keys(ids).length)
+				for (const knownName of names) {
+					const known = creditIds(kind, knownName);
+					if (Object.entries(ids).some(([source, id]) => id && known[source] === id)) return knownName;
+				}
+			const byName = names.find(knownName => Text.key(kind, name) === Text.key(kind, knownName));
+			if (byName) {
+				const known = creditIds(kind, byName);
+				const conflicts = Object.entries(ids).some(
+					([source, id]) => id && known[source] && known[source] !== id,
+				);
+				if (!conflicts) return byName;
+			}
+			return name;
+		};
+		// Resolve incoming credit ids against saved contributor ids before the book merge; names remain the
+		// fallback where the two sides have no id in common.
+		for (const book of incoming) {
+			for (const name of book.authors) {
+				const canonical = samePerson('authors', name, book.authorExternal[name] || {});
+				if (canonical !== name) {
+					book.authors = book.authors.map(x => (x === name ? canonical : x));
+					book.authorExternal[canonical] ||= book.authorExternal[name];
+					delete book.authorExternal[name];
+				}
+			}
+			for (const ed of book.editions) {
+				for (const name of ed.narrators) {
+					const canonical = samePerson('narrators', name, ed.narratorExternal[name] || {});
+					if (canonical !== name) {
+						ed.narrators = ed.narrators.map(x => (x === name ? canonical : x));
+						ed.narratorExternal[canonical] ||= ed.narratorExternal[name];
+						delete ed.narratorExternal[name];
+					}
+				}
+				for (const name of ed.publishers) {
+					const canonical = samePerson('publishers', name, ed.publisherExternal[name] || {});
+					if (canonical !== name) {
+						ed.publishers = ed.publishers.map(x => (x === name ? canonical : x));
+						ed.publisherExternal[canonical] ||= ed.publisherExternal[name];
+						delete ed.publisherExternal[name];
+					}
+				}
+			}
+		}
 		return new Merger(catalog.books, catalog.exclusions, opts).merge(incoming);
 	}
 

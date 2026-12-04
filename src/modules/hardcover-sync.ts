@@ -538,6 +538,19 @@ export class HardcoverSync extends ShelfSync {
 		return [...new Set(names)];
 	}
 
+	/** The Hardcover ids carried by people credited on a book or edition. */
+	static peopleIds(contributions: unknown, role?: string): Record<string, Record<string, string>> {
+		const refs: Record<string, Record<string, string>> = {};
+		for (const c of Array.isArray(contributions) ? contributions : []) {
+			if (!Text.isObject(c) || (role ? c.contribution !== role : !!c.contribution && c.contribution !== 'Author'))
+				continue;
+			if (!Text.isObject(c.author) || typeof c.author.name !== 'string' || !Text.tidy(c.author.name)) continue;
+			const id = Number.isInteger(c.author.id) ? String(c.author.id) : '';
+			if (id) (refs[Text.tidy(c.author.name)] ||= {}).hardcover = id;
+		}
+		return refs;
+	}
+
 	/**
 	 * One of your editions made from a Hardcover edition.
 	 * @param edition a row of Hardcover's editions
@@ -553,12 +566,16 @@ export class HardcoverSync extends ShelfSync {
 		const isbn = [edition.isbn_13, edition.isbn_10].map(Isbn.parse).find(Boolean);
 		if (isbn) ed.isbn = isbn;
 		ed.narrators = HardcoverSync.people(edition.contributions, 'Narrator');
+		ed.narratorExternal = HardcoverSync.peopleIds(edition.contributions, 'Narrator');
 		if (
 			Text.isObject(edition.publisher) &&
 			typeof edition.publisher.name === 'string' &&
 			Text.tidy(edition.publisher.name)
-		)
+		) {
 			ed.publishers = [Text.tidy(edition.publisher.name)];
+			if (Number.isInteger(edition.publisher.id))
+				ed.publisherExternal = {[Text.tidy(edition.publisher.name)]: {hardcover: String(edition.publisher.id)}};
+		}
 		const released = Text.parseDate(edition.release_date);
 		if (released) ed.released = released;
 		if (Number.isInteger(edition.audio_seconds) && edition.audio_seconds >= 60)
@@ -635,10 +652,12 @@ export class HardcoverSync extends ShelfSync {
 			].sort();
 			if (dates.length) rec.r = dates;
 			rec.ext = {hardcover: String(ub.book_id)};
+			const authorExternal = HardcoverSync.peopleIds(book.contributions);
 			// a print book's or an ebook's edition is not one to fill in yours with
 			const said = HardcoverClient.notAudio(edition);
 			if (Text.isObject(edition) && !said) rec.e = [HardcoverSync.edition(edition).toJSON()];
 			const read = Book.fromRecord(Book.fixSeriesTitle(rec));
+			read.authorExternal = authorExternal;
 			result.books.push(read);
 			if (edition && edition.reading_format_id === HardcoverClient.AUDIO) result.audio.add(read);
 			if (said)

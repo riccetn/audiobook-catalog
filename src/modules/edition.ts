@@ -23,8 +23,11 @@ export interface EditionInit {
 	/** one ISBN, the 13-digit form (another ISBN is another edition) */
 	isbn?: string;
 	narrators?: string[];
+	/** external contributor ids carried while an import is matched; saved on contributor info after merge */
+	narratorExternal?: Record<string, Record<string, string>>;
 	/** most often one; a title published by several together names each */
 	publishers?: string[];
+	publisherExternal?: Record<string, Record<string, string>>;
 	/** release date: "2021-05-04", "2021-05" or "2021" */
 	released?: string;
 	/** length in whole minutes */
@@ -100,7 +103,9 @@ export class Edition {
 	external: Record<string, string>;
 	isbn: string | undefined;
 	narrators: string[];
+	narratorExternal: Record<string, Record<string, string>>;
 	publishers: string[];
+	publisherExternal: Record<string, Record<string, string>>;
 	released: string | undefined;
 	minutes: number | undefined;
 	description: string | undefined;
@@ -116,7 +121,9 @@ export class Edition {
 		external = {},
 		isbn,
 		narrators = [],
+		narratorExternal = {},
 		publishers = [],
+		publisherExternal = {},
 		released,
 		minutes,
 		description,
@@ -129,7 +136,9 @@ export class Edition {
 		this.external = {...external};
 		this.isbn = isbn;
 		this.narrators = [...narrators];
+		this.narratorExternal = Edition.copyCreditIds(narratorExternal);
 		this.publishers = [...publishers];
+		this.publisherExternal = Edition.copyCreditIds(publisherExternal);
 		this.released = released;
 		this.minutes = minutes;
 		this.description = description;
@@ -180,7 +189,14 @@ export class Edition {
 
 	/** @returns a copy, sharing nothing with this one */
 	clone(): Edition {
-		return Edition.fromJSON(JSON.parse(JSON.stringify(this)));
+		const copy = Edition.fromJSON(JSON.parse(JSON.stringify(this)));
+		copy.narratorExternal = Edition.copyCreditIds(this.narratorExternal);
+		copy.publisherExternal = Edition.copyCreditIds(this.publisherExternal);
+		return copy;
+	}
+
+	static copyCreditIds(ids: Record<string, Record<string, string>> = {}): Record<string, Record<string, string>> {
+		return Object.fromEntries(Object.entries(ids).map(([name, values]) => [name, {...values}]));
 	}
 
 	// ------------------------------------------------------------------ ids
@@ -305,6 +321,8 @@ export class Edition {
 				gained.push(k);
 			}
 		}
+		this.narratorExternal = {...this.narratorExternal, ...Edition.copyCreditIds(from.narratorExternal)};
+		this.publisherExternal = {...this.publisherExternal, ...Edition.copyCreditIds(from.publisherExternal)};
 		return gained;
 	}
 

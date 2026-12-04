@@ -210,7 +210,14 @@ export class WikidataSource extends BookSource {
 		if (/^\d+$/.test(goodreads)) ext.goodreads = goodreads;
 		if (/^\d+$/.test(isfdb)) ext.isfdb = isfdb;
 		rec.ext = ext;
-		return Book.fromRecord(rec);
+		const book = Book.fromRecord(rec);
+		book.authorExternal = Object.fromEntries(
+			authors.flatMap((author): [string, Record<string, string>][] => {
+				const name = label(author);
+				return name ? [[name, {wikidata: author}]] : [];
+			}),
+		);
+		return book;
 	}
 
 	// ------------------------------------------------------------------ series and people
