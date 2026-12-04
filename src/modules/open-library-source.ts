@@ -76,12 +76,18 @@ export class OpenLibrarySource extends BookSource {
 	 * The names of Open Library's authors, by their keys ("/authors/OL1A"); those it doesn't have are left out.
 	 */
 	async authors(keys: unknown[]): Promise<string[]> {
-		const names = [];
+		return (await this.authorsWithIds(keys)).map(person => person.name);
+	}
+
+	async authorsWithIds(keys: unknown[]): Promise<{name: string; id: string}[]> {
+		const names: {name: string; id: string}[] = [];
 		for (const key of keys.filter(k => typeof k === 'string' && /^\/authors\/OL\d+A$/.test(k)).slice(0, 10)) {
 			const author = await this.ask(`${key}.json`);
-			if (author && typeof author.name === 'string' && Text.tidy(author.name)) names.push(Text.tidy(author.name));
+			const match = /^\/authors\/(OL\d+A)$/.exec(key as string);
+			if (match && author && typeof author.name === 'string' && Text.tidy(author.name))
+				names.push({name: Text.tidy(author.name), id: match[1]});
 		}
-		return [...new Set(names)];
+		return [...new Map(names.map(person => [person.name, person])).values()];
 	}
 
 	/**
@@ -91,12 +97,17 @@ export class OpenLibrarySource extends BookSource {
 	async work(id: string): Promise<Book> {
 		const work = await this.ask(`/works/${id}.json`);
 		if (!work) throw new PhraseError('Open Library has no work {id}', {id});
-		const authors = await this.authors(
+		const authorRefs = await this.authorsWithIds(
 			(Array.isArray(work.authors) ? work.authors : []).map((a: unknown) =>
 				Text.isObject(a) && Text.isObject(a.author) ? a.author.key : null,
 			),
 		);
-		return OpenLibrarySource.book(work, null, authors);
+		return OpenLibrarySource.book(
+			work,
+			null,
+			authorRefs.map(x => x.name),
+			authorRefs.map(x => x.id),
+		);
 	}
 
 	/**
@@ -134,14 +145,20 @@ export class OpenLibrarySource extends BookSource {
 					)
 				: [];
 		const editionAuthors = of(edition);
-		const authors = await this.authors(editionAuthors.length ? editionAuthors : of(work));
-		return OpenLibrarySource.book(work || {}, edition, authors);
+		const authorKeys = editionAuthors.length ? editionAuthors : of(work);
+		const authorRefs = await this.authorsWithIds(authorKeys);
+		return OpenLibrarySource.book(
+			work || {},
+			edition,
+			authorRefs.map(x => x.name),
+			authorRefs.map(x => x.id),
+		);
 	}
 
 	/**
 	 * A book made of an Open Library work and edition (either may be all but empty) and its authors' names.
 	 */
-	static book(work: Unchecked, edition: Unchecked | null, authors: string[]): Book {
+	static book(work: Unchecked, edition: Unchecked | null, authors: string[], authorIds: string[] = []): Book {
 		const idOf: (x: unknown, re: RegExp) => string | null = (x, re) => {
 			const m = re.exec(tidyText(x));
 			return m ? m[1] : null;
@@ -183,7 +200,13 @@ export class OpenLibrarySource extends BookSource {
 			if (!Object.keys(ed.ext).length) delete ed.ext;
 			if (Object.keys(ed).length) rec.e = [ed];
 		}
-		return Book.fromRecord(Book.fixSeriesTitle(rec));
+		const book = Book.fromRecord(Book.fixSeriesTitle(rec));
+		book.authorExternal = Object.fromEntries(
+			authors.flatMap((name, i): [string, Record<string, string>][] =>
+				authorIds[i] ? [[name, {openlibrary: authorIds[i]}]] : [],
+			),
+		);
+		return book;
 	}
 
 	/**

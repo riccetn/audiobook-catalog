@@ -143,7 +143,19 @@ export class AudibleSource extends BookSource {
 		if (Number.isInteger(product.runtime_length_min) && product.runtime_length_min > 0)
 			ed.len = product.runtime_length_min;
 		rec.e = [ed];
-		return Book.fromRecord(Book.fixSeriesTitle(rec));
+		const book = Book.fromRecord(Book.fixSeriesTitle(rec));
+		book.authorExternal = Object.fromEntries(
+			(Array.isArray(product.authors) ? product.authors : [])
+				.filter((person: unknown) => Text.isObject(person) && text(person.name) && text(person.asin))
+				.map((person: Unchecked) => [text(person.name), {[site]: text(person.asin).toUpperCase()}]),
+		);
+		if (book.editions[0])
+			book.editions[0].narratorExternal = Object.fromEntries(
+				(Array.isArray(product.narrators) ? product.narrators : [])
+					.filter((person: unknown) => Text.isObject(person) && text(person.name) && text(person.asin))
+					.map((person: Unchecked) => [text(person.name), {[site]: text(person.asin).toUpperCase()}]),
+			);
+		return book;
 	}
 
 	// ------------------------------------------------------------------ series and authors
