@@ -48,7 +48,8 @@ page on Open Library, Wikidata or Hardcover, or its ISBN.
   ([Everyday workflows](docs/workflows.md)).
 - _Home_ opens the app on the book you are listening to, its place on a bar with **Save place**, **Finished today** and
   **Stop listening** at hand; under it the next book of each series you are listening to, the books missing from the
-  series you listen to or wait on, and what you finished last.
+  series you listen to or wait on, and what you finished last. Starting and finishing a book puts it on your shelves on
+  Hardcover and AudiobookDB too, when your key for them is saved.
 - _Library_ holds everything, as series or as books: the series as cards (their covers fanned out on their colors, a
   mark per number, dotted where you lack one, where you are with each), each opening its page with its books as a
   tracklist; the books as a grid of covers or a list, searched, filtered and sorted. A book's title opens its own

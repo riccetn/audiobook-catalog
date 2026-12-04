@@ -377,6 +377,16 @@ it, and in the Library's books the _Listening now_ choice of the listened filter
 Goodreads' _currently-reading_ shelf in an export, and is left off your _Read_ shelves on Hardcover and AudiobookDB;
 one you are listening to again stays on _read_.
 
+**Your shelves on Hardcover and AudiobookDB follow along**: with your key for one saved (and, for AudiobookDB, your
+server), **+ Start listening** (on the book's page or on _Home_) puts the book on your shelf of what you are
+listening to there (Hardcover's _Currently Reading_, AudiobookDB's _Currently Listening_), and **Finished today** or
+**+ Listened today** on your _Read_ shelf (AudiobookDB's _Listened_), with today as a read on Hardcover. It is sent a
+few seconds later, once the change's **Undo** is gone (or at once when you leave the page), so an undone change
+sends nothing, and starting then finishing a book sends only the finish. Only a book with an id on that catalog
+(its book id, which Compare finds) is updated; **Stop listening** leaves your shelves as they are. The status line
+says what was done, or what went wrong. Turn it off for a catalog with _Update my shelves here when I start or finish
+a book_ in its card on Import & sync.
+
 **Goodreads**: import from and export to Goodreads; see [Goodreads](goodreads.md).
 
 **Hardcover**: compare the catalog with your Hardcover shelves, take books from them and put books and dates listened on them; see [Hardcover](hardcover.md).

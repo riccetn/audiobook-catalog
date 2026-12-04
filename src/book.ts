@@ -10,7 +10,6 @@ import {ExternalCatalog} from './modules/external-catalog.js';
 import {CatalogRecords} from './modules/catalog-records.js';
 import {
 	CATALOG,
-	persist,
 	loadRecords,
 	queryCatalog,
 	storedBookId,
@@ -26,9 +25,9 @@ import {
 	hashOf,
 	setAddress,
 } from './store.js';
-import {showIoStatus, byId, spell, spellParts, buildElement, fillElement, joined, dateText} from './dom.js';
+import {byId, spell, spellParts, buildElement, fillElement, joined, dateText} from './dom.js';
 import {webLinks, catalogChip} from './id-fields.js';
-import {readingNow, startReading} from './listening.js';
+import {readingNow, startReading, listenedToday} from './listening.js';
 import type {Redraw} from './listening.js';
 import type {Child} from './dom.js';
 import {
@@ -638,21 +637,7 @@ function placeLink(name: string): Child[] {
  * @param id the book's
  */
 export function readToday(id: string) {
-	const b = CATALOG.book(id);
-	if (!b || b.read.includes(Text.today())) return;
-	const before = b.read;
-	b.read = [...b.read, Text.today()].sort();
-	render();
-	persist();
-	refreshView();
-	showIoStatus(spell('Listened to {title} today.', {title: b.title}), false, () => {
-		const now = CATALOG.book(id);
-		if (!now) return;
-		now.read = before;
-		render();
-		persist();
-		refreshView();
-	});
+	listenedToday(id, PAGE);
 }
 
 /** After a save took in what another tab changed (store.ts): the page shows the book as stored now. */

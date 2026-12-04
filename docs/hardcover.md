@@ -109,6 +109,16 @@ ebook, so the comparison lists what may be a data problem:
 Each links to the edition on Hardcover. Nothing in either list is changed until you tick or take it.
 
 Nothing is ever changed or removed on either side: a book on another Hardcover shelf (_Want to Read_,
-_Did Not Finish_, ...) is listed and left alone, and ratings and reviews are not touched. Running it again
+_Did Not Finish_, ...) is listed and left alone, and ratings and reviews are not touched. (Starting and finishing
+a book does move it between shelves there: see below.) Running it again
 only does what is still missing. Hardcover allows 60 requests a minute, so the page asks once a second;
 a first export of a large catalog takes a few minutes.
+
+## As you listen
+
+With your token saved, **+ Start listening** on a book's page or on _Home_ puts the book on your _Currently Reading_
+shelf on Hardcover, and **Finished today** or **+ Listened today** moves it to _Read_ with today as a read (a book not
+on your shelves yet is added, as your edition there when it has its Hardcover edition id). It is sent once the
+change's **Undo** is gone, a few seconds later; an undone change sends nothing. Only a book with a Hardcover id is
+updated, and **Stop listening** changes nothing there. Turn it off with _Update my shelves here when I start or
+finish a book_ in Hardcover's card on Import & sync ([Your shelves follow along](workflows.md)).

@@ -49,6 +49,7 @@ export class HardcoverClient extends CatalogClient {
 		6: 'Ignored',
 	};
 	static READ = 3;
+	static CURRENTLY_READING = 2;
 	static AUDIO = 2; // editions.reading_format_id of an audiobook
 	// the other reading formats (3, "both", is left alone, as it may be an audiobook)
 	static NOT_AUDIO: Record<number, string> = {1: 'a print book', 4: 'an ebook'};
@@ -109,6 +110,8 @@ export class HardcoverClient extends CatalogClient {
 	}
 }`,
 		addBook: `mutation AddBook($object: UserBookCreateInput!) { insert_user_book(object: $object) { id error } }`,
+		// moves a book on your shelves to another (its status), as you start or finish listening to it
+		updateBook: `mutation UpdateBook($id: Int!, $object: UserBookUpdateInput!) { update_user_book(id: $id, object: $object) { id error } }`,
 		bookBySlug: `query BookBySlug($slug: String!) {
 	books(where: {slug: {_eq: $slug}}, limit: 1) { id canonical_id title }
 }`,
