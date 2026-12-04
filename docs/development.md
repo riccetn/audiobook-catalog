@@ -17,7 +17,10 @@ src/                  the app's TypeScript, which make pages compiles into publi
   library.ts          the Library (library.html): the series as cards (or rows) and the books as a cover grid (or
                         cards), searched, filtered and sorted
   listening.ts        the book you are listening to, as its page and Home show it: the bar, Save place, Finished
-                        today, Stop listening, + Start listening
+                        today, Stop listening, + Start listening, + Listened today; each start and finish waits for
+                        its Undo, then goes to your shelves on the other catalogs (shelf-updates.ts, loaded then)
+  shelf-updates.ts    puts a start or a finish on your shelves on each catalog that takes it
+                        (ShelfSync.updateListening), with your key saved and not turned off on Import & sync
   series.ts           a series' page (series.html): its band (covers fanned, where you are with it, Edit) and its
                         books as a tracklist, with the numbers it lacks; #standalone the books in no series
   book.ts             a book's page, as a sleeve: its cover, facts, Listened today, listening now, liner notes

@@ -17,7 +17,7 @@ import {PhraseError} from './text.js';
 import type {Unchecked, Phrase, PhraseValue} from './text.js';
 import type {Edition} from './edition.js';
 import type {Step} from './catalog-client.js';
-import type {ShelfPart, InfoId, PlanEntry, Sent, MissingBook, ShelfComparison} from './shelf-sync.js';
+import type {ShelfPart, InfoId, PlanEntry, Sent, MissingBook, ShelfComparison, ListeningChange} from './shelf-sync.js';
 import type {AudiobookdbShelf} from './audiobookdb-client.js';
 import {Catalog} from './catalog.js';
 import type {NamedKind} from './catalog.js';
@@ -67,6 +67,7 @@ export class AudiobookdbSync extends ShelfSync {
 	static NOT_FOUND =
 		'No ASIN AudiobookDB knows: give the book its AudiobookDB id in its edit form, or add it on audiobookdb.org.';
 	static FOUND = 'ids and covers';
+	static UPDATES_LISTENING = true;
 	static PANEL_NOTE =
 		"Finds your books on AudiobookDB and shows the books on your AudiobookDB <em>Read</em> shelf beside this catalog's, " +
 		"to pick what to take from AudiobookDB, and which of your books to put on your Read shelf there. A series' or an author's books are compared on their " +
@@ -310,6 +311,38 @@ export class AudiobookdbSync extends ShelfSync {
 	async send(entry: PlanEntry, plan: AudiobookdbPlan): Promise<Sent> {
 		await this.client.addToShelf(plan.shelf, (entry as AudiobookdbPlan['add'][number]).book);
 		return {shelved: 1, reads: 0, problems: []};
+	}
+
+	/**
+	 * Put a change of what you listen to on your AudiobookDB shelves (see ShelfSync.updateListening()): starting a
+	 * book puts it on your Currently Listening shelf, finishing it on your Read shelf (Listened). Both hold a book
+	 * on one of them only, so AudiobookDB takes it off the other. Needs your API key, and the book's AudiobookDB id.
+	 */
+	async updateListening(book: Book, change: ListeningChange): Promise<Phrase | null> {
+		const id = book.idOn('audiobookdb');
+		if (!id || !AudiobookdbClient.ID.test(id) || !this.client.key) return null;
+		const shelves = await this.client.shelves();
+		const shelf =
+			change.kind === 'started' ? AudiobookdbSync.listeningShelf(shelves) : AudiobookdbSync.readShelf(shelves);
+		if (list(shelf.books).some(b => b.id === id)) return null;
+		await this.client.addToShelf(shelf.slug, id);
+		return Text.phrase('on your AudiobookDB {shelf} shelf', {shelf: tidyText(shelf.name) || shelf.slug});
+	}
+
+	/**
+	 * Your shelf of the books you listen to now among your shelves: AudiobookDB's own Currently Listening (or
+	 * Currently Reading, or Listening).
+	 */
+	static listeningShelf(shelves: AudiobookdbShelf[]): AudiobookdbShelf {
+		const named = (s: AudiobookdbShelf) =>
+			/^(currently[- ]?(listening|reading)|listening|reading)$/i.test(s.slug) ||
+			/^(currently (listening|reading)|listening|reading)$/i.test(tidyText(s.name));
+		const shelf = shelves.find(s => s.isDefault && named(s)) || shelves.find(named);
+		if (!shelf)
+			throw new PhraseError('AudiobookDB has no Currently Listening shelf of yours (your shelves: {shelves})', {
+				shelves: shelves.map(s => tidyText(s.name) || s.slug).join(', ') || Text.phrase('none'),
+			});
+		return shelf;
 	}
 
 	// ------------------------------------------------------------ reading answers

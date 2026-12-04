@@ -1240,6 +1240,94 @@ const abdbTimeout = (fn: () => unknown, ms: number) => {
 	if (ms === 500) Promise.resolve().then(fn);
 	return 0;
 };
+test('starting and finishing a book on its page puts it on your shelves on Hardcover and AudiobookDB, once its Undo is gone', async () => {
+	const mine = [
+		{
+			t: 'Lantern Hours',
+			a: ['R. T. Hale'],
+			ext: {hardcover: '80', audiobookdb: 'LntrnHours01'},
+			e: [{ext: {'audible.com': 'B0LANTERN1', hardcover: '801'}}],
+		},
+		{t: 'Tidewater', a: ['Ann Vale'], ext: {hardcover: '77'}, e: [{ext: {'audible.com': 'B0TIDEWAT1'}}]},
+	];
+	const hcState = hardcoverState();
+	const hc = fakeHardcover(hcState);
+	const {state, abdb, proxy} = audiobookdbBehindProxy();
+	// the pauses between requests pass at once; the Undo's few seconds don't (sendShelfUpdates() stands for them)
+	const setTimeout = (fn: () => unknown, ms: number) => {
+		if (ms === 500 || ms === 1000) Promise.resolve().then(fn);
+		return 0;
+	};
+	const storage = new Map<string, string>([
+		SERVER_SAVED,
+		['audiobook-catalog-hardcover-token', 'tok-123'],
+		['audiobook-catalog-audiobookdb-key', 'abdb-key-1'],
+	]);
+	const options = {files: {'books.json': JSON.stringify(mine)}, hardcover: hc.fetch, proxy, setTimeout, storage};
+	const {els, get, run} = await bootBook('Lantern Hours', options);
+	const today = get('Text.today()');
+	const shelf = (slug: string) => state.shelves.find((x: any) => x.slug === slug).books.map((b: any) => b.id);
+	const lantern = () => hcState.shelf.find((ub: any) => ub.book_id === 80);
+
+	// a change waits for its Undo: nothing is sent until it is gone, and the page loads no connector till then
+	els.results.querySelector('.startReading')!.dispatch('click');
+	await idle();
+	assert.equal(hc.sent.length, 0);
+	assert.equal(abdb.sent.length, 0);
+	await run('sendShelfUpdates()');
+	assert.deepEqual([lantern().status_id, lantern().edition_id], [2, 801], 'Currently Reading, as your edition');
+	assert.deepEqual(shelf('currently-listening'), ['BrineTide001', 'LntrnHours01']);
+	assert.equal(
+		els.ioStatus.textContent,
+		'Lantern Hours: on your Hardcover Currently Reading shelf, on your AudiobookDB Currently Listening shelf.',
+	);
+	assert.ok(!hc.sent.some(s => /mutation/.test(s.query) && /Tidewater/.test(JSON.stringify(s.variables))));
+
+	// finished today: moved to Read on Hardcover with today as a read, and to your Read shelf on AudiobookDB
+	els.readingDone.dispatch('click');
+	await idle();
+	await run('sendShelfUpdates()');
+	assert.equal(lantern().status_id, 3);
+	assert.deepEqual(lantern().user_book_reads, [{finished_at: today, edition_id: 801}]);
+	assert.ok(shelf('listened').includes('LntrnHours01'));
+	assert.equal(
+		els.ioStatus.textContent,
+		`Lantern Hours: on your Hardcover Read shelf, listened ${today}, on your AudiobookDB Listened shelf.`,
+	);
+
+	// an undone change sends nothing; nor does one already on your shelves there
+	const sent = [hc.sent.length, abdb.sent.length];
+	els.results.querySelector('.startReading')!.dispatch('click');
+	await idle();
+	els.ioStatus.querySelector('.undo')!.dispatch('click');
+	await idle();
+	await run('sendShelfUpdates()');
+	assert.deepEqual([hc.sent.length, abdb.sent.length], sent);
+	assert.equal(lantern().status_id, 3);
+
+	// start, then stop listening before the Undo is gone: nothing is sent either
+	els.results.querySelector('.startReading')!.dispatch('click');
+	await idle();
+	els.readingStop.dispatch('click');
+	await idle();
+	await run('sendShelfUpdates()');
+	assert.deepEqual([hc.sent.length, abdb.sent.length], sent);
+
+	// a catalog turned off on Import & sync is left alone; a book without an id there is never sent
+	const io = await boot({page: 'import.html', ...options, files: null});
+	assert.equal(io.els.hardcoverShelfUpdatesRow.hidden, false, 'shown with your token saved');
+	assert.equal(io.els.hardcoverShelfUpdates.checked, true);
+	io.els.audiobookdbShelfUpdates.checked = false;
+	io.els.audiobookdbShelfUpdates.dispatch('change');
+	assert.equal(storage.get('audiobook-catalog-shelf-updates-off'), '["audiobookdb"]');
+	const tide = await bootBook('Tidewater', {...options, files: null});
+	tide.els.results.querySelector('.startReading')!.dispatch('click');
+	await idle();
+	await tide.run('sendShelfUpdates()');
+	assert.equal(hcState.shelf.find((ub: any) => ub.book_id === 77).status_id, 2, 'from Read to Currently Reading');
+	assert.equal(abdb.sent.length, sent[1], 'AudiobookDB is off');
+	assert.equal(tide.els.ioStatus.textContent, 'Tidewater: on your Hardcover Currently Reading shelf.');
+});
 test('the page compares the catalog with AudiobookDB through the proxy, with a key kept in this browser, and puts only what is ticked on your Read shelf', async () => {
 	const mine = [
 		{t: 'Lantern Hours', a: ['R. T. Hale'], r: ['2024-05-01'], e: [{ext: {'audible.com': 'B0LANTERN1'}}]},

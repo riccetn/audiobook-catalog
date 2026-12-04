@@ -57,6 +57,8 @@ import {
 	savedKey,
 	saveKey,
 	catalogClient,
+	shelfUpdatesOn,
+	setShelfUpdates,
 } from './connections.js';
 import {catalogIcon} from './id-fields.js';
 import {openSheet, closeSheet, showSheetButtons, whenSheetCloses} from './compare-sheet.js';
@@ -1370,6 +1372,28 @@ function showKey(Client: ClientClass) {
 	edit.textContent = saved ? spell('Change {key}', {key: word}) : spell('Add {key}', {key: word});
 	showKeyField(Client, !saved && Client.KEY_NEEDED);
 	showCatalogState(Client);
+	const updates = document.getElementById(`${prefix}ShelfUpdatesRow`);
+	if (updates) {
+		updates.hidden = !saved;
+		(byId(`${prefix}ShelfUpdates`) as HTMLInputElement).checked = shelfUpdatesOn(Client);
+	}
+}
+
+/** The switch in `Client`'s card that puts what you start and finish listening to on your shelves there. */
+function saveShelfUpdates(Client: ClientClass, on: boolean) {
+	try {
+		setShelfUpdates(Client, on);
+		showIoStatus(
+			spell(
+				on
+					? 'Your {catalog} shelves are updated as you start and finish books.'
+					: 'Your {catalog} shelves are left alone as you start and finish books.',
+				{catalog: Client.LABEL},
+			),
+		);
+	} catch {
+		showIoStatus(spell("Couldn't keep that: this browser refused to store it."), true);
+	}
 }
 
 /**
@@ -2132,6 +2156,10 @@ for (const Sync of CatalogConnectors.SYNCS) {
 	if (!Client.KEY_STORAGE) continue; // asked without a key
 	byId(`${prefix}KeySave`).addEventListener('click', () => saveKeyOf(Client, false));
 	byId(`${prefix}KeyRemove`).addEventListener('click', () => saveKeyOf(Client, true));
+	if (Sync.UPDATES_LISTENING)
+		byId(`${prefix}ShelfUpdates`).addEventListener('change', e =>
+			saveShelfUpdates(Client, (e.currentTarget as HTMLInputElement).checked),
+		);
 	byId(`${prefix}KeyEdit`).addEventListener('click', e => {
 		const open = (e.currentTarget as HTMLElement).getAttribute('aria-expanded') !== 'true';
 		showKeyField(Client, open);

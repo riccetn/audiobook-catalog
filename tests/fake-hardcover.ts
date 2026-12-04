@@ -178,6 +178,12 @@ export function fakeHardcover(state: any) {
 			state.shelf.push(ub);
 			return answer({insert_user_book: {id: ub.id, error: null}});
 		}
+		if (query.startsWith('mutation UpdateBook')) {
+			const ub = state.shelf.find((x: any) => x.id === variables.id);
+			if (!ub) return answer({update_user_book: {id: null, error: 'not on your shelves'}});
+			Object.assign(ub, variables.object);
+			return answer({update_user_book: {id: ub.id, error: null}});
+		}
 		if (query.startsWith('mutation AddRead')) {
 			state.shelf.find((ub: any) => ub.id === variables.id).user_book_reads.push({...variables.read});
 			return answer({insert_user_book_read: {id: 1, error: null}});

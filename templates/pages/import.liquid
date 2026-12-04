@@ -84,6 +84,9 @@
 					{%- endif %}
 				</div>
 			</div>
+			{%- if panel.listening %}
+			<p class="shelfUpdates" id="{{ panel.catalog }}ShelfUpdatesRow" hidden><label><input type="checkbox" id="{{ panel.catalog }}ShelfUpdates"> Update my shelves here when I start or finish a book</label></p>
+			{%- endif %}
 			{%- if panel.key %}
 			<div class="keyRow" id="{{ panel.catalog }}KeyRow">
 				<div class="rowbtns">
@@ -107,6 +110,9 @@
 				{%- endif %}
 				{%- if panel.note != '' %}
 				<p>{{ panel.note }}</p>
+				{%- endif %}
+				{%- if panel.listening %}
+				<p>With your {{ panel.key.name }} saved, starting a book on its page or on Home puts it on your shelf of what you are listening to there, and finishing it (Finished today, + Listened today) on your Read shelf, a few seconds later, once its Undo is gone. Only books with an id there are updated; Stop listening leaves your shelves as they are.</p>
 				{%- endif %}
 			</details>
 		</section>

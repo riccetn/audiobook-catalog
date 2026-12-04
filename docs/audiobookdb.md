@@ -69,6 +69,15 @@ and comparing again shows what is still missing, as nothing already there is add
 Nothing is ever changed or removed on AudiobookDB: no book is taken off a shelf, no shelf is made, and
 AudiobookDB's own catalog (its books, people and series) is never edited.
 
+## As you listen
+
+With your API key and your server saved, **+ Start listening** on a book's page or on _Home_ puts the book on your
+_Currently Listening_ shelf on AudiobookDB, and **Finished today** or **+ Listened today** on _Listened_ (which takes
+it off _Currently Listening_, as a book is on one of them at a time). It is sent once the change's **Undo** is gone, a
+few seconds later; an undone change sends nothing. Only a book with an AudiobookDB id is updated, and **Stop
+listening** changes nothing there. Turn it off with _Update my shelves here when I start or finish a book_ in
+AudiobookDB's card on Import & sync.
+
 ## ASINs
 
 A release's links on AudiobookDB name the site each of its ASINs is on, so a release's ASINs are kept under

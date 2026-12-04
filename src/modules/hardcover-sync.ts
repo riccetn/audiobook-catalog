@@ -2,7 +2,7 @@
 // requests (its API answers with open CORS headers), so the page asks it. It is only ever reached through a
 // HardcoverClient, and the catalog is never changed here. The reading of answers and the planning are static,
 // so the tests run them offline.
-import {Text} from './text.js';
+import {Text, PhraseError} from './text.js';
 import {Isbn} from './isbn.js';
 import {Edition} from './edition.js';
 import {Book} from './book.js';
@@ -13,7 +13,16 @@ import {Comparison} from './comparison.js';
 import type {Unchecked, Phrase, PhraseValue} from './text.js';
 import type {HardcoverLookups, HardcoverFound, HardcoverHit} from './hardcover-client.js';
 import type {Step} from './catalog-client.js';
-import type {ShelfPart, PlanEntry, Sent, PlanGroup, InfoId, NotAudio, ShelfComparison} from './shelf-sync.js';
+import type {
+	ShelfPart,
+	PlanEntry,
+	Sent,
+	PlanGroup,
+	InfoId,
+	NotAudio,
+	ShelfComparison,
+	ListeningChange,
+} from './shelf-sync.js';
 import type {Catalog} from './catalog.js';
 import type {MergeOptions} from './merger.js';
 
@@ -56,6 +65,7 @@ const READ = HardcoverClient.READ;
 export class HardcoverSync extends ShelfSync {
 	static CLIENT = HardcoverClient;
 	static SENDS_READS = true;
+	static UPDATES_LISTENING = true;
 	// a request Hardcover refuses (the token, its rate limit) refuses the next one too
 	static STOP_AFTER = 1;
 	static PANEL_NOTE =
@@ -451,6 +461,65 @@ export class HardcoverSync extends ShelfSync {
 		sent.shelved++;
 		for (const d of a.dates) await addRead(r.id, d);
 		return sent;
+	}
+
+	/**
+	 * Put a change of what you listen to on your Hardcover shelves (see ShelfSync.updateListening()): starting a
+	 * book puts it on Currently Reading, finishing it on Read with the date as a read (unless it has that read
+	 * already). A book not on your shelves is put there, as its edition of yours there when it has one; a book on
+	 * another shelf is moved. Only a book with a Hardcover book id is known there.
+	 */
+	async updateListening(book: Book, change: ListeningChange): Promise<Phrase | null> {
+		const hcb = book.idOn('hardcover');
+		if (!hcb || !HardcoverClient.ID.test(hcb)) return null;
+		const client = this.client,
+			QUERIES = HardcoverClient.QUERIES;
+		const status = change.kind === 'started' ? HardcoverClient.CURRENTLY_READING : READ;
+		const shelfName = HardcoverClient.STATUSES[status];
+		const edition = book.editions
+			.map(ed => ed.idOn('hardcover'))
+			.find(hc => typeof hc === 'string' && HardcoverClient.ID.test(hc));
+		const said = (r: Unchecked) => {
+			if (!r || r.error || !r.id)
+				throw new PhraseError('Hardcover said no ({error})', {
+					error: r && r.error ? String(r.error) : Text.phrase('no answer'),
+				});
+			return r.id as number;
+		};
+		const ub = (await client.shelfOfBooks([Number(hcb)], () => {})).find(
+			x => Text.isObject(x) && x.book_id === Number(hcb),
+		);
+		let userBook: number,
+			moved = false;
+		if (!ub) {
+			const object = {book_id: Number(hcb), status_id: status, ...(edition ? {edition_id: Number(edition)} : {})};
+			userBook = said((await client.ask(QUERIES.addBook, {object})).insert_user_book);
+			moved = true;
+		} else {
+			userBook = ub.id;
+			if (ub.status_id !== status) {
+				said(
+					(await client.ask(QUERIES.updateBook, {id: userBook, object: {status_id: status}}))
+						.update_user_book,
+				);
+				moved = true;
+			}
+		}
+		let dated = false;
+		if (change.kind === 'finished') {
+			const have = (ub && Array.isArray(ub.user_book_reads) ? ub.user_book_reads : []).map(
+				(r: unknown) => Text.isObject(r) && r.finished_at,
+			);
+			if (!have.includes(change.date)) {
+				const read = {finished_at: change.date, ...(edition ? {edition_id: Number(edition)} : {})};
+				said((await client.ask(QUERIES.addRead, {id: userBook, read})).insert_user_book_read);
+				dated = true;
+			}
+		}
+		if (!moved && !dated) return null;
+		return dated && change.kind === 'finished'
+			? Text.phrase('on your Hardcover {shelf} shelf, listened {date}', {shelf: shelfName, date: change.date})
+			: Text.phrase('on your Hardcover {shelf} shelf', {shelf: shelfName});
 	}
 
 	// ------------------------------------------------------------ reading answers

@@ -76,6 +76,35 @@ export function keyedClients(Clients: readonly ClientClass[]): CatalogClient[] {
 	return Clients.filter(Client => savedKey(Client)).map(Client => catalogClient(Client));
 }
 
+// ------------------------------------------------------------ your shelves as you listen
+// A catalog that puts what you start and finish listening to on your shelves there (ShelfSync.UPDATES_LISTENING)
+// does so once your key is saved, unless it is turned off on Import & sync: the catalogs turned off are kept in
+// this browser, by their key in ExternalCatalog.
+const SHELF_UPDATES_OFF = 'audiobook-catalog-shelf-updates-off';
+
+/** The catalogs (by key) that don't get what you listen to, as kept in this browser. */
+function shelfUpdatesOff(): string[] {
+	try {
+		const v: unknown = JSON.parse(localStorage.getItem(SHELF_UPDATES_OFF) || '[]');
+		return Array.isArray(v) ? v.filter(x => typeof x === 'string') : [];
+	} catch {
+		return [];
+	}
+}
+
+/** Whether `Client`'s catalog gets what you start and finish listening to (when its key is saved). */
+export function shelfUpdatesOn(Client: typeof CatalogClient): boolean {
+	return !shelfUpdatesOff().includes(Client.CATALOG);
+}
+
+/** Turn putting what you listen to on `Client`'s catalog on or off. Throws when the browser refuses to store it. */
+export function setShelfUpdates(Client: typeof CatalogClient, on: boolean) {
+	const off = shelfUpdatesOff().filter(c => c !== Client.CATALOG);
+	if (!on) off.push(Client.CATALOG);
+	if (off.length) localStorage.setItem(SHELF_UPDATES_OFF, JSON.stringify(off));
+	else localStorage.removeItem(SHELF_UPDATES_OFF);
+}
+
 // ------------------------------------------------------------ ids looked up on a catalog
 // A catalog whose definition lists a kind in `lookups` (ExternalCatalog.looksUp) can be asked for the id of a page
 // whose address doesn't hold it. Its client class is found by the catalog's key, and loaded only then.

@@ -1,12 +1,15 @@
 // The book you are listening to, as a book's page (book.ts) and Home (home.ts) show it and change it: the on-air
 // line (since when), how far you are (a bar with the place, the percent and the length), the field for the place you
 // have come to with Save place, Finished today and Stop listening; and + Start listening. Each change is saved at
-// once and said in the status line, with Undo. Loading and saving live in store.ts.
+// once and said in the status line, with Undo. Loading and saving live in store.ts. Starting and finishing a book
+// also go to your shelves on the other catalogs (shelf-updates.ts), once the Undo is gone: an undone change sends
+// nothing.
 import {Text} from './modules/text.js';
 import {Book} from './modules/book.js';
 import {CATALOG, persist} from './store.js';
-import {showIoStatus, spell, buildElement, dateText} from './dom.js';
+import {showIoStatus, spell, buildElement, dateText, STATUS_TIME} from './dom.js';
 import type {Child} from './dom.js';
+import type {ListeningChange} from './modules/shelf-sync.js';
 import {bookMinutes} from './book-list.js';
 
 /**
@@ -138,10 +141,73 @@ export function readingNow(id: string, b: Book, page: Redraw): HTMLElement {
 }
 
 /**
+ * A change of what you listen to on its way to your shelves on the other catalogs, by book id: sent once its Undo
+ * is gone (`timer`), or at once when the page is left; `before` is the one it took the place of, which its Undo
+ * puts back (null for none: Stop listening, or nothing waiting).
+ */
+type Waiting = {change: ListeningChange | null; before: Waiting | null; timer: ReturnType<typeof setTimeout>};
+const WAITING: Map<string, Waiting> = new Map();
+/** The updates sent so far, which the tests await. */
+export let SHELF_UPDATES: Promise<unknown> = Promise.resolve();
+
+/**
+ * Wait with `change` of a book (null: nothing to send, as Stop listening) until its Undo is gone, in place of any
+ * change of it still waiting (so Start listening and then Finished today send only the finish).
+ * @returns the waiting change, which its Undo hands back to unwait()
+ */
+function wait(id: string, change: ListeningChange | null): Waiting {
+	const before = WAITING.get(id) || null;
+	if (before) clearTimeout(before.timer);
+	const waiting: Waiting = {change, before, timer: setTimeout(() => send(id), STATUS_TIME)};
+	WAITING.set(id, waiting);
+	return waiting;
+}
+
+/** An undone change sends nothing; the one it took the place of waits again. */
+function unwait(id: string, waiting: Waiting) {
+	if (WAITING.get(id) !== waiting) return;
+	clearTimeout(waiting.timer);
+	WAITING.delete(id);
+	if (waiting.before?.change) wait(id, waiting.before.change);
+}
+
+/** Send a book's waiting change to your shelves on the other catalogs (shelf-updates.ts, loaded only now). */
+function send(id: string) {
+	const waiting = WAITING.get(id);
+	WAITING.delete(id);
+	if (!waiting) return;
+	clearTimeout(waiting.timer);
+	const b = CATALOG.book(id);
+	const change = waiting.change;
+	if (!b || !change) return;
+	const book = b.clone();
+	SHELF_UPDATES = SHELF_UPDATES.then(async () => {
+		const {updateShelves} = await import('./shelf-updates.js');
+		await updateShelves(book, change);
+	}).catch((exc: unknown) =>
+		showIoStatus(spell("Your shelves weren't updated ({error})", {error: Text.errorPhrase(exc)}), true),
+	);
+}
+
+/** Send every waiting change now (when the page is left, so none is lost); resolves once they are sent. */
+export function sendShelfUpdates(): Promise<unknown> {
+	for (const id of [...WAITING.keys()]) send(id);
+	return SHELF_UPDATES;
+}
+addEventListener('pagehide', () => void sendShelfUpdates());
+
+/**
  * Change a book's dates listened and whether you are listening to it, and say so with an Undo.
  * @param change what to change on the book; it returns the status line's text, or null to leave it as it was
+ * @param shelf what to put on your shelves on the other catalogs once the Undo is gone (null: nothing, and
+ *   nothing of the book that is still waiting either)
  */
-export function changeReading(id: string, change: (b: Book) => string | null, page: Redraw) {
+export function changeReading(
+	id: string,
+	change: (b: Book) => string | null,
+	page: Redraw,
+	shelf?: ListeningChange | null,
+) {
 	const b = CATALOG.book(id);
 	if (!b) return;
 	const before = {read: [...b.read], reading: b.reading && Book.readingCopy(b.reading)};
@@ -150,7 +216,9 @@ export function changeReading(id: string, change: (b: Book) => string | null, pa
 	page.render();
 	persist();
 	page.refresh();
+	const waiting = shelf === undefined ? null : wait(id, shelf);
 	showIoStatus(message, false, () => {
+		if (waiting) unwait(id, waiting);
 		const now = CATALOG.book(id);
 		if (!now) return;
 		now.read = before.read;
@@ -171,6 +239,7 @@ export function startReading(id: string, page: Redraw) {
 			return spell('Listening to {title} now.', {title: b.title});
 		},
 		page,
+		{kind: 'started'},
 	);
 }
 
@@ -213,10 +282,14 @@ export function finishReading(id: string, page: Redraw) {
 			return spell('Finished {title} today.', {title: b.title});
 		},
 		page,
+		{kind: 'finished', date: Text.today()},
 	);
 }
 
-/** Stop listening: you aren't listening to the book any more, and haven't finished it. */
+/**
+ * Stop listening: you aren't listening to the book any more, and haven't finished it. Your shelves on the other
+ * catalogs are left as they are (but a start still waiting isn't sent).
+ */
 export function stopReading(id: string, page: Redraw) {
 	changeReading(
 		id,
@@ -226,5 +299,23 @@ export function stopReading(id: string, page: Redraw) {
 			return spell('Stopped listening to {title}.', {title: b.title});
 		},
 		page,
+		null,
+	);
+}
+
+/**
+ * + Listened today: today is a date you listened to the book (whether or not you are listening to it now), which
+ * goes to your Read shelf on the other catalogs too.
+ */
+export function listenedToday(id: string, page: Redraw) {
+	changeReading(
+		id,
+		b => {
+			if (b.read.includes(Text.today())) return null;
+			b.read = [...b.read, Text.today()].sort();
+			return spell('Listened to {title} today.', {title: b.title});
+		},
+		page,
+		{kind: 'finished', date: Text.today()},
 	);
 }

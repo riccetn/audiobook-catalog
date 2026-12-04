@@ -116,6 +116,11 @@ export interface ShelfComparison {
 /** what sending one entry of a plan did */
 export type Sent = {shelved: number; reads: number; problems: Phrase[]};
 export type PlanGroup = 'add' | 'reads';
+/**
+ * A change of what you listen to, as a book's page and Home make it, which updateListening() puts on your shelves
+ * there: you started listening to the book (`started`), or finished it on `date` (`finished`, a YYYY-MM-DD).
+ */
+export type ListeningChange = {kind: 'started'} | {kind: 'finished'; date: string};
 
 /** Compares the catalog with your shelves on one catalog, and puts books (and reads) on them. */
 export class ShelfSync {
@@ -198,6 +203,11 @@ export class ShelfSync {
 	static FOUND = 'ids';
 	/** What it compares besides every book: a series' books, an author's (the Edit series page asks it). */
 	static PARTS = ['series', 'author'] as readonly ('series' | 'author')[];
+	/**
+	 * Whether it puts a change of what you listen to on your shelves there as you make it (updateListening()),
+	 * when your key is saved.
+	 */
+	static UPDATES_LISTENING = false;
 	/** Whether it compares every book of the catalog (Import & sync's Compare), not only a series' or an author's. */
 	static EVERY_BOOK = true;
 	/**
@@ -275,6 +285,17 @@ export class ShelfSync {
 	 */
 	async send(_entry: PlanEntry, _plan: SyncPlan, _group: PlanGroup): Promise<Sent> {
 		throw new Error(`${this.label}: send is not written`);
+	}
+
+	/**
+	 * Put a change of what you listen to (`change`) on your shelves there, for `book`: the shelf of the books you
+	 * listen to now when you start one, your Read shelf (with the date, on a catalog that takes them) when you
+	 * finish one. Only moves the book between those shelves and adds dates: nothing is taken off a shelf
+	 * otherwise. null when the book isn't known there (it has no id there) or nothing needed changing; else what
+	 * was done. Throws when the catalog can't be asked or says no.
+	 */
+	async updateListening(_book: Book, _change: ListeningChange): Promise<Phrase | null> {
+		return null;
 	}
 
 	/**
