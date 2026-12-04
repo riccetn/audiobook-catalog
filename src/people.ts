@@ -1,6 +1,6 @@
 // People (people.html): the authors, narrators and publishers, a tab each (#authors, the first; #narrators;
 // #publishers), everyone of the kind in the catalog (whether or not a book credits them still), searched by name:
-// each their monogram, their name, linking to their own page (author.html, narrator.html, publisher.html:
+// each their photo or monogram, their name, linking to their own page (author.html, narrator.html, publisher.html:
 // credit.ts), how many books they have, and when the same name is another kind too, which. It reads only the
 // records of the kind shown (each keeps how many books it has), and the other kinds' names from an index.
 // authors.html, narrators.html and publishers.html were their lists before (moved.ts sends their addresses here).
@@ -19,7 +19,7 @@ export let KIND: CreditKind = CREDIT_KINDS.author;
  * Someone of the kind shown: their name, how many books they have (and box sets, which `books` leaves out), and
  * the other kinds their name is too.
  */
-export type Person = {id: string; name: string; books: number; boxSets: number; also: Kind[]};
+export type Person = {id: string; name: string; photo?: string; books: number; boxSets: number; also: Kind[]};
 let LIST: Person[] = [];
 /** how many there are of each kind, for the tabs */
 let COUNTS: Record<Kind, number> = {author: 0, narrator: 0, publisher: 0};
@@ -68,7 +68,7 @@ export function render() {
 						buildElement(
 							'li',
 							{class: 'person'},
-							avatar(x.name),
+							avatar(x.name, '', x.photo),
 							buildElement('a', {class: 'personName', href: creditPageHref(KIND.infoKey, x.id)}, x.name),
 							buildElement(
 								'span',
@@ -101,6 +101,7 @@ async function readList(r: CatalogReader): Promise<{list: Person[]; counts: Reco
 	const list = records.map(c => ({
 		id: c.id,
 		name: c.name,
+		photo: c.photo,
 		books: c.bookCount,
 		boxSets: c.boxSetCount || 0,
 		also: KINDS.filter(k => (names.get(c.name) || []).includes(k)),

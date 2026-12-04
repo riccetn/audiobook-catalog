@@ -1,13 +1,13 @@
 # Authors
 
 _People_ (`people.html`) lists every author in the catalog on its first tab (`people.html#authors`), each with their
-monogram (their initials, on colors picked by their name, as no catalog gives portraits), how many of their books you
+photo or monogram (their initials on colors picked by their name), how many of their books you
 have, and whether the same name narrates or publishes too (_1 book, narrates too_); the search box narrows the list by
 name. Click an author (or an author's name on a book in the catalog) to open their page (`author.html`). Its address
 names the author by the id the catalog keeps for them, which stays the same when you correct the name; an address with
 the name, `author.html#a=Marisol+Quenby` (an `&` in a name written `%26`, as in `publisher.html#p=Tern+%26+Finch+Press`),
 opens the same page, and so do the addresses from when their list showed each author too (`authors.html#a=…`; the
-old list, `authors.html`, opens their tab of _People_). Their page has, at its top beside their monogram:
+old list, `authors.html`, opens their tab of _People_). Their page has, at its top beside their photo or monogram:
 
 - their name, how many of their books you have, and the other kinds their name is (_Narrates too_, linking to that
   page);
@@ -28,7 +28,10 @@ The series and titles come from the books: a book is listed for each of its auth
 written by two authors is on both pages, with a link to the other one. Each book is a cover, with its title, authors,
 narrators and dates listened under it, and each title and series links back to it in the catalog.
 
-**Add or edit the bio and links**: press **Edit** at the top of the author's page, which opens the form under it. The bio keeps its
+**Add or edit their photo, bio and links**: press **Edit** at the top of the author's page, which opens the form under it.
+Paste a direct image address starting with `https://` or `http://` into **Photo URL**. The address works on the profile
+and in People. The monogram stays visible when the photo cannot load. Clear **Photo URL** and save to remove the photo.
+The same field is available for narrators and publishers. The bio keeps its
 paragraphs (leave a blank line between them). The website must start with `https://` (or `http://`).
 _Other links_ takes any other pages about them, one address per line (an interview, their publisher's page of
 them); the page shows each by its site's name after their website and catalog pages. A catalog's page typed there

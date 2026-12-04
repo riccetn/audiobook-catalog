@@ -212,7 +212,7 @@ function renderCreditPage(id: string) {
 				})
 			: spell(KIND.none);
 	byId('pageTitle').textContent = name;
-	fillElement(byId('personAvatar'), avatar(name, 'large'));
+	fillElement(byId('personAvatar'), avatar(name, 'large', info.photo));
 	renderHeader(id, info, count > 0);
 	const out: Child[] = [];
 	series.forEach(s =>
@@ -322,6 +322,7 @@ function openCreditForm(id: string) {
 	fieldById('cf_name').value = name;
 	fieldById('cf_bio').value = info.bio || '';
 	fieldById('cf_url').value = info.url || '';
+	fieldById('cf_photo').value = info.photo || '';
 	fillExternalFields('cf_ext_', KIND.one, info.external);
 	IDS_SHOWN.clear();
 	showFilledIds('cf_ext_', KIND.one, IDS_SHOWN);
@@ -422,6 +423,7 @@ async function saveCreditForm() {
 	const entry = Contributor.tidy(newName, {
 		bio: fieldById('cf_bio').value,
 		url: fieldById('cf_url').value,
+		photo: fieldById('cf_photo').value,
 		ext: external.ids,
 		links: Text.parseLinks(fieldById('cf_links').value),
 	});
@@ -454,6 +456,7 @@ async function saveCreditForm() {
 		? Contributor.tidy(newName, {
 				bio: entry?.bio || other.bio,
 				url: entry?.url || other.url,
+				photo: entry?.photo || other.photo,
 				ext: {...other.external, ...entry?.external},
 				links: [...new Set([...other.links, ...(entry?.links || [])])],
 			})
@@ -506,6 +509,7 @@ function removeCredit() {
 	persist();
 	// their page is gone: it says so, with the way back to the list
 	byId('subtitle').textContent = '';
+	fillElement(byId('personAvatar'), avatar(name, 'large'));
 	for (const el of ['personRoles', 'personBio', 'personLinks', 'personCatalogs', 'creditEditBtn', 'creditBooksEdit'])
 		byId(el).hidden = true;
 	fillElement(

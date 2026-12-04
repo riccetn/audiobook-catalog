@@ -8248,7 +8248,7 @@ test('listening now: stored on the book record, found by the read filter, backed
 	);
 	assert.deepEqual(json(CatalogRecords.toCatalog(records).books), json(catalog.books));
 	const backup = Backup.write(catalog);
-	assert.equal(backup.version, 8);
+	assert.equal(backup.version, Backup.VERSION);
 	assert.deepEqual(
 		Object.values(backup.books).map(b => b.reading),
 		[{since: '2026-11-20', at: 42}, {at: 7}, undefined, undefined],
@@ -8267,7 +8267,7 @@ test('listening now: stored on the book record, found by the read filter, backed
 	assert.throws(() => Backup.read(bad), /reading/);
 });
 
-test('a series keeps where you are with it apart from whether it is complete, through records and backups (version 8)', () => {
+test('a series keeps where you are with it apart from whether it is complete, through records and backups', () => {
 	const info = {
 		'Gull Isles': {total: 4, status: 'ongoing', reading: 'waiting', note: 'Book 5 is announced.'},
 		'Fern Saga': {reading: 'paused'},
@@ -8294,7 +8294,7 @@ test('a series keeps where you are with it apart from whether it is complete, th
 	);
 	assert.deepEqual(json(CatalogRecords.toCatalog(records).infoByName('series')), json(catalog.infoByName('series')));
 	const backup = Backup.write(catalog);
-	assert.equal(backup.version, 8);
+	assert.equal(backup.version, Backup.VERSION);
 	assert.deepEqual(
 		Object.values(backup.series).map(s => [s.name, s.reading]),
 		[
