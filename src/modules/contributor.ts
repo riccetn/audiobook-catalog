@@ -24,6 +24,11 @@ const OLD_LINKS = ExternalCatalog.OLD_LINKS;
 
 /** An author, narrator or publisher and what you keep about them. */
 export class Contributor {
+	/** The part of a name that distinguishes one of two same-name contributors in storage. */
+	static idQualifier(source: string, id: string): string {
+		return ` (${ExternalCatalog.name(source)} ${id})`;
+	}
+
 	/** the kinds, in the order backups and the Check list them */
 	static KINDS: ContributorKind[] = ['authors', 'narrators', 'publishers'];
 	/** one of each kind, as an external catalog and the stored records call them */

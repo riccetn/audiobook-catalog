@@ -7,6 +7,7 @@ import {Series} from './series.js';
 import {Exclusions} from './exclusions.js';
 import {ExternalCatalog} from './external-catalog.js';
 import {Contributor} from './contributor.js';
+import type {ContributorKind} from './contributor.js';
 import type {Catalog} from './catalog.js';
 
 /** What merge() did: the books (as added, or the existing book) on each list. */
@@ -28,7 +29,7 @@ export interface MergeReport {
 }
 
 /**
- * What became of one incoming book (as given) in merge(): the books it found (the book it matched first,
+ * What became of one incoming book in merge(): the books it found (the book it matched first,
  * then any it gave dates read to, as a box set's titles), the books it added, and whether it was refused.
  */
 export interface MergeMatch {
@@ -97,62 +98,55 @@ export class Merger {
 	 * Add books to a catalog the way imports do (merge()), never adding one its exclusions list covers.
 	 */
 	static into(catalog: Catalog, incoming: Book[], opts?: MergeOptions): MergeReport {
-		const creditIds = (kind: 'authors' | 'narrators' | 'publishers', name: string) => {
-			const id = catalog.nameIds[kind].get(name);
-			return id ? (catalog.infoMap(kind).get(id) as Contributor | undefined)?.external || {} : {};
+		const known = (kind: ContributorKind) => {
+			const info = catalog.infoByName(kind);
+			return new Map([...catalog.namesOf(kind)].map(name => [name, info.get(name)?.external || {}]));
 		};
-		const samePerson = (
-			kind: 'authors' | 'narrators' | 'publishers',
-			name: string,
-			ids: Record<string, string>,
-		) => {
-			const names = [...catalog.namesOf(kind)];
-			if (Object.keys(ids).length)
-				for (const knownName of names) {
-					const known = creditIds(kind, knownName);
-					if (Object.entries(ids).some(([source, id]) => id && known[source] === id)) return knownName;
-				}
-			const byName = names.find(knownName => Text.key(kind, name) === Text.key(kind, knownName));
-			if (byName) {
-				const known = creditIds(kind, byName);
-				const conflicts = Object.entries(ids).some(
-					([source, id]) => id && known[source] && known[source] !== id,
-				);
-				if (!conflicts) return byName;
-			}
-			return name;
-		};
-		// Resolve incoming credit ids against saved contributor ids before the book merge; names remain the
-		// fallback where the two sides have no id in common.
-		for (const book of incoming) {
-			for (const name of book.authors) {
-				const canonical = samePerson('authors', name, book.authorExternal[name] || {});
-				if (canonical !== name) {
-					book.authors = book.authors.map(x => (x === name ? canonical : x));
-					book.authorExternal[canonical] ||= book.authorExternal[name];
-					delete book.authorExternal[name];
-				}
-			}
+		const authors = known('authors'),
+			narrators = known('narrators'),
+			publishers = known('publishers');
+		const nameCredits = (book: Book) => {
+			[book.authors, book.authorExternal] = Merger.creditNames(authors, book.authors, book.authorExternal);
 			for (const ed of book.editions) {
-				for (const name of ed.narrators) {
-					const canonical = samePerson('narrators', name, ed.narratorExternal[name] || {});
-					if (canonical !== name) {
-						ed.narrators = ed.narrators.map(x => (x === name ? canonical : x));
-						ed.narratorExternal[canonical] ||= ed.narratorExternal[name];
-						delete ed.narratorExternal[name];
-					}
-				}
-				for (const name of ed.publishers) {
-					const canonical = samePerson('publishers', name, ed.publisherExternal[name] || {});
-					if (canonical !== name) {
-						ed.publishers = ed.publishers.map(x => (x === name ? canonical : x));
-						ed.publisherExternal[canonical] ||= ed.publisherExternal[name];
-						delete ed.publisherExternal[name];
-					}
-				}
+				[ed.narrators, ed.narratorExternal] = Merger.creditNames(narrators, ed.narrators, ed.narratorExternal);
+				[ed.publishers, ed.publisherExternal] = Merger.creditNames(
+					publishers,
+					ed.publishers,
+					ed.publisherExternal,
+				);
 			}
+		};
+		const report = new Merger(catalog.books, catalog.exclusions, opts).merge(incoming, nameCredits);
+		catalog.keepImportedCreditIds([...report.added, ...report.matches.flatMap(m => m.books)]);
+		return report;
+	}
+
+	/** Resolve ids before names. Qualify an exact namesake because storage requires a unique name per credit kind. */
+	private static creditNames(
+		known: Map<string, Record<string, string>>,
+		names: string[],
+		refs: Record<string, Record<string, string>>,
+	): [string[], Record<string, Record<string, string>>] {
+		const credits = new Map<string, Record<string, string>>();
+		for (const name of names) {
+			const ids = Object.entries(Object.hasOwn(refs, name) ? refs[name] : {});
+			const byId = ids.length
+				? [...known].find(([, saved]) => ids.some(([source, id]) => saved[source] === id))
+				: undefined;
+			const saved = known.get(name) || {};
+			const conflict = ids.find(([source, id]) => saved[source] && saved[source] !== id);
+			let canonical = byId?.[0] ?? name;
+			if (!byId && conflict) {
+				const [source, id] = conflict;
+				const qualified = name + Contributor.idQualifier(source, id);
+				canonical = qualified;
+				for (let n = 2; known.has(canonical); n++) canonical = `${qualified} ${n}`;
+			}
+			const external = {...Object.fromEntries(ids), ...known.get(canonical)};
+			known.set(canonical, external);
+			credits.set(canonical, Object.fromEntries(ids.filter(([source, id]) => external[source] === id)));
 		}
-		return new Merger(catalog.books, catalog.exclusions, opts).merge(incoming);
+		return [[...credits.keys()], Object.fromEntries(credits)];
 	}
 
 	/**
@@ -179,7 +173,7 @@ export class Merger {
 	 * kept as their own book and their titles ({title, authors, titles: how many you had, added: how many were added}).
 	 * The incoming books are copied, never changed or added themselves.
 	 */
-	merge(incoming: Book[]): MergeReport {
+	merge(incoming: Book[], nameCredits?: (book: Book) => void): MergeReport {
 		const existing = this.books,
 			exclusions = this.exclusions,
 			opts = this.opts;
@@ -418,16 +412,18 @@ export class Merger {
 
 		for (const original of incoming) {
 			const counts = [report.added.length, report.excluded.length, report.notAdded.length];
+			const rec = original.clone();
+			nameCredits?.(rec);
+			const compared = nameCredits ? rec.clone() : original;
 			const record: (found: number[], boxSet: boolean) => void = (found, boxSet) =>
 				report.matches.push({
-					incoming: original,
+					incoming: compared,
 					books: found.map(i => existing[i]),
 					added: report.added.slice(counts[0]),
 					excluded: report.excluded.length > counts[1],
 					notAdded: report.notAdded.length > counts[2],
 					boxSet,
 				});
-			const rec = original.clone();
 			// an edition the exclusions keep out is left out, but its book still matches by its other editions,
 			// its Hardcover id or its title; one whose every edition is kept out is never added
 			const editionCount = rec.editions.length;

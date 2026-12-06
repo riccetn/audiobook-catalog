@@ -8,7 +8,8 @@ import {CatalogRecords} from './modules/catalog-records.js';
 import {Backup} from './modules/backup.js';
 import {CatalogSync} from './modules/catalog-sync.js';
 import type {SyncPrefer} from './modules/catalog-sync.js';
-import {CATALOG, syncedCopies, savesDone, takeInSynced, wholeCatalog} from './store.js';
+import type {BackupJSON} from './modules/backup.js';
+import {CATALOG, syncedCopies, savesDone, persist, takeInSynced, wholeCatalog} from './store.js';
 import {spell} from './dom.js';
 import {fetchFromServer} from './connections.js';
 
@@ -71,6 +72,7 @@ export async function syncCatalog(prefer?: SyncPrefer): Promise<SyncOutcome> {
 	const passphrase = savedPassphrase();
 	if (!passphrase) throw new Error(spell('save a sync passphrase first'));
 	await wholeCatalog();
+	let beforeRetry: BackupJSON | undefined;
 	// another device may send its copy between this browser's reading and sending: then it reads again
 	for (let tries = 1; tries <= 3; tries++) {
 		const got = await syncAnswer(await fetchFromServer('sync'));
@@ -78,29 +80,37 @@ export async function syncCatalog(prefer?: SyncPrefer): Promise<SyncOutcome> {
 		const opened = got.data ? await CatalogSync.open(got.data, passphrase) : null;
 		// what this browser synced last is of use only while the copy is that one, at that revision or later
 		const known = base && opened && opened.copy === base.copy && got.revision >= base.revision ? base.backup : null;
-		await savesDone();
+		if (!(await savesDone()) && !(await persist()))
+			throw new Error(spell("save this device's changes before syncing"));
 		const mine = Backup.write(CATALOG);
 		const result = CatalogSync.combine(known, mine, opened ? opened.backup : null, prefer);
 		if (result.conflicts.length && !prefer) return {taken: 0, sent: false, conflicts: result.conflicts};
 		if (result.taken) await takeInSynced(CatalogRecords.toCatalog(result.records), prefer === 'replace');
+		const now = result.taken ? Backup.write(CATALOG) : mine;
+		const taken = beforeRetry
+			? CatalogRecords.changes(CatalogRecords.snapshot(Backup.records(beforeRetry)), Backup.records(now)).count
+			: result.taken;
 		const copy = opened ? opened.copy || Catalog.newId() : Catalog.newId();
-		if (opened && !result.sent) {
+		// Once the pull is saved, the revision read is the base of the local copy, even if a push loses a race.
+		if (opened) {
 			await copies.keepSyncBase({
 				revision: got.revision,
-				copy,
+				copy: opened.copy,
 				backup: opened.backup,
 				at: new Date().toISOString(),
 			});
-			return {taken: result.taken, sent: false, conflicts: result.conflicts};
+			if (!result.sent) return {taken, sent: false, conflicts: result.conflicts};
 		}
-		const now = Backup.write(CATALOG);
 		const key = opened ? opened.key : await CatalogSync.keyFor(passphrase);
 		const body = JSON.stringify({revision: got.revision, data: await CatalogSync.seal(now, key, copy)});
 		const res = await fetchFromServer('sync', undefined, {body});
-		if (res.status === 409) continue;
+		if (res.status === 409) {
+			beforeRetry ??= mine;
+			continue;
+		}
 		const sent = await syncAnswer(res);
 		await copies.keepSyncBase({revision: sent.revision, copy, backup: now, at: new Date().toISOString()});
-		return {taken: result.taken, sent: true, conflicts: result.conflicts};
+		return {taken, sent: true, conflicts: result.conflicts};
 	}
 	throw new Error(spell('other devices kept syncing meanwhile; try again'));
 }

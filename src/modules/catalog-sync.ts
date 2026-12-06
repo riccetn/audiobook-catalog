@@ -202,6 +202,12 @@ export class CatalogSync {
 			merged = {records: {...their, exclusions}, conflicts: []};
 		} else {
 			merged = CatalogRecords.merge(before, my, their, true, prefer);
+			merged.conflicts.push(
+				...CatalogSync.reconcileReferences(
+					merged.records,
+					prefer === 'mine' ? my : prefer === 'theirs' ? their : null,
+				),
+			);
 			try {
 				Backup.checkNames(merged.records);
 			} catch (e) {
@@ -215,6 +221,93 @@ export class CatalogSync {
 			taken: CatalogRecords.changes(CatalogRecords.snapshot(my), records).count,
 			sent: CatalogRecords.changes(CatalogRecords.snapshot(their), records).count,
 		};
+	}
+
+	/**
+	 * A deletion on one device can break a new reference on the other without changing the same record.
+	 * With a preference, restore the referenced record if that side has it. Otherwise take that side's
+	 * version of the record that refers to it, including its absence when the other side added it.
+	 */
+	private static reconcileReferences(records: RecordSet, preferred: RecordSet | null): string[] {
+		const conflicts = new Set<string>();
+		const byId = <T extends {id: string}>(list: T[] = []) => new Map(list.map(rec => [rec.id, rec]));
+		const indexed = <T extends {id: string}>(current: T[], from?: T[]) => ({
+			current: byId(current),
+			preferred: preferred ? byId(from) : null,
+		});
+		const books = indexed(records.books, preferred?.books),
+			editions = indexed(records.editions, preferred?.editions),
+			places = indexed(records.places, preferred?.places),
+			contributors = indexed(records.contributors, preferred?.contributors),
+			series = indexed(records.series, preferred?.series);
+		type Indexed<T> = {current: Map<string, T>; preferred: Map<string, T> | null};
+		let changed: boolean;
+		do {
+			changed = false;
+			const check = <T extends {id: string}>(
+				store: Indexed<T>,
+				label: (rec: T) => string,
+				checkLinks: (rec: T, need: <R>(ids: string[] | undefined, target: Indexed<R>) => void) => void,
+			) => {
+				for (const rec of [...store.current.values()]) {
+					let unresolved = false;
+					checkLinks(rec, (ids, target) => {
+						for (const id of ids || []) {
+							if (target.current.has(id)) continue;
+							conflicts.add(label(rec));
+							const restored = target.preferred?.get(id);
+							if (restored) {
+								target.current.set(id, restored);
+								changed = true;
+							} else unresolved = true;
+						}
+					});
+					if (!unresolved || !store.preferred) continue;
+					const replacement = store.preferred.get(rec.id);
+					if (replacement === rec) continue;
+					if (replacement) store.current.set(rec.id, replacement);
+					else store.current.delete(rec.id);
+					changed = true;
+				}
+			};
+			check(
+				books,
+				b => `"${b.title}"`,
+				(b, need) => {
+					need(b.authorIds, contributors);
+					if (b.seriesId) need([b.seriesId], series);
+					need(b.placeIds, places);
+					need(b.editionIds, editions);
+				},
+			);
+			const booksByEdition = new Map(
+				[...books.current.values()].flatMap(b => b.editionIds.map(id => [id, b.title] as const)),
+			);
+			check(
+				editions,
+				ed => `"${booksByEdition.get(ed.id) || ed.title || ed.id}"`,
+				(ed, need) => {
+					if (booksByEdition.has(ed.id))
+						need([...ed.narratorIds, ...CatalogRecords.publisherIdsOf(ed)], contributors);
+				},
+			);
+			check(
+				places,
+				p => p.name,
+				(p, need) => {
+					need(p.parentIds, places);
+					need(p.creatorIds, contributors);
+				},
+			);
+		} while (changed);
+		if (preferred) {
+			records.books = [...books.current.values()];
+			records.editions = [...editions.current.values()];
+			records.places = [...places.current.values()];
+			records.contributors = [...contributors.current.values()];
+			records.series = [...series.current.values()];
+		}
+		return [...conflicts];
 	}
 
 	/** @returns an empty catalog's records */

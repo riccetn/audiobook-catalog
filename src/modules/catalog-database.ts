@@ -28,13 +28,12 @@ function requested<T>(req: IDBRequest<T>): Promise<T> {
 }
 
 /**
- * Resolves when the transaction commits; rejects when it is aborted or fails.
+ * Resolves when the transaction commits; rejects once a failed transaction has aborted.
  */
 function committed(tx: IDBTransaction): Promise<void> {
 	return new Promise((resolve, reject) => {
 		tx.oncomplete = () => resolve();
 		tx.onabort = () => reject(tx.error || new Error('the save was abandoned'));
-		tx.onerror = () => reject(tx.error);
 	});
 }
 
@@ -765,20 +764,30 @@ export class CatalogDatabase {
 	 * and an exclusion already stored keeps its place. Returns the new revision and the positions given.
 	 * Throws a CatalogConflict when another tab saved meanwhile, and then writes nothing.
 	 */
-	async save(changes: Changes, expected: number | null): Promise<{revision: number; positions: Map<string, number>}> {
+	async save(
+		changes: Changes,
+		expected: number | null,
+		replace = false,
+	): Promise<{revision: number; positions: Map<string, number>}> {
 		const tx = this.db.transaction(CatalogDatabase.ALL_STORES, 'readwrite');
 		const done = committed(tx);
-		const meta = tx.objectStore('meta');
-		const rec = await requested(meta.get('revision'));
-		const revision = rec ? rec.value : null;
-		if (revision !== expected) {
-			tx.abort();
-			await done.catch(() => {});
-			throw new CatalogConflict();
-		}
 		const positions: Map<string, number> = new Map();
-		try {
+		const write = async () => {
+			const meta = tx.objectStore('meta');
+			const rec = await requested(meta.get('revision'));
+			const revision = rec ? rec.value : null;
+			if (revision !== expected) throw new CatalogConflict();
+			// A full replacement can reuse names under other ids. Clear and rebuild in the same transaction.
+			if (replace) for (const store of CatalogRecords.STORE_NAMES) tx.objectStore(store).clear();
 			await new SaveTransaction(tx, this.keyRange).write(changes, positions);
+			const next = (revision || 0) + 1;
+			meta.put({key: 'revision', value: next, savedAt: new Date().toISOString()});
+			meta.delete('reshape');
+			return next;
+		};
+		try {
+			const [revision] = await Promise.all([write(), done]);
+			return {revision, positions};
 		} catch (e) {
 			try {
 				tx.abort();
@@ -788,11 +797,6 @@ export class CatalogDatabase {
 			await done.catch(() => {});
 			throw e;
 		}
-		const next = (revision || 0) + 1;
-		meta.put({key: 'revision', value: next, savedAt: new Date().toISOString()});
-		meta.delete('reshape');
-		await done;
-		return {revision: next, positions};
 	}
 
 	/**

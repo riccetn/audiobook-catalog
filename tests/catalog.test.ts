@@ -7052,6 +7052,93 @@ test('sync: takes in what the other devices changed since the last sync, and nam
 	);
 });
 
+test('import previews preserve the source credits and resolve alternate spellings by contributor id', () => {
+	const catalog = new Catalog();
+	const id = catalog.idFor('authors', 'Ann Vale');
+	catalog.authors.set(id, new Contributor('Ann Vale', {external: {hardcover: '123'}}));
+	const incoming = new Book({
+		title: 'A New Book',
+		authors: ['A. Vale'],
+		authorExternal: {'A. Vale': {hardcover: '123'}},
+	});
+
+	assert.deepEqual(Comparison.compare(catalog, [incoming]).books[0].theirs.authors, ['Ann Vale']);
+	assert.deepEqual(Comparison.compare(new Catalog(), [incoming]).books[0].theirs.authors, ['A. Vale']);
+	assert.deepEqual(incoming.authorExternal, {'A. Vale': {hardcover: '123'}});
+});
+
+test('imports keep same-name contributors with conflicting ids distinct through storage', () => {
+	const catalog = new Catalog({
+		books: [new Book({title: 'Existing Book', external: {hardcover: '321'}, authors: ['Ann Vale']})],
+	});
+	const id = catalog.idFor('authors', 'Ann Vale');
+	catalog.authors.set(id, new Contributor('Ann Vale', {external: {hardcover: '123'}}));
+	const patched = catalog.clone();
+	const namesake = {authors: ['Ann Vale'], authorExternal: {'Ann Vale': {hardcover: '999'}}};
+	Merger.into(catalog, [new Book({title: 'A New Book', ...namesake})]);
+	const stored = Backup.toCatalog(Backup.write(catalog));
+	const qualified = stored.books[1].authors[0];
+	assert.notEqual(qualified, 'Ann Vale');
+	assert.deepEqual(stored.infoByName('authors').get(qualified)?.external, {hardcover: '999'});
+	assert.deepEqual(stored.authors.get(id)?.external, {hardcover: '123'});
+
+	const incoming = new Book({title: 'Existing Book', external: {hardcover: '321'}, ...namesake});
+	const picked = Comparison.compare(patched, [incoming]).books[0].differences.find(d => d.field === 'a');
+	assert.ok(picked);
+	Comparison.apply(patched, [incoming], {take: new Set(), patch: new Set([picked.key])});
+	const storedPatch = Backup.toCatalog(Backup.write(patched));
+	assert.deepEqual(storedPatch.books[0].authors, [qualified]);
+	assert.deepEqual(storedPatch.infoByName('authors').get(qualified)?.external, {hardcover: '999'});
+});
+
+test('sync resolves new credits against a contributor deleted on another device', () => {
+	const original = new Catalog({
+		books: [new Book({title: 'Existing Book', authors: ['Ann Vale', 'Cy Hale']})],
+	});
+	const base = Backup.write(original);
+	const local = original.clone();
+	local.books.push(new Book({title: 'A New Book', authors: ['Ann Vale']}));
+	const remote = original.clone();
+	remote.removeEntry('authors', remote.idFor('authors', 'Ann Vale'));
+	remote.books.push(new Book({title: 'An Unrelated Book', authors: ['Cy Hale']}));
+	const mine = Backup.write(local),
+		theirs = Backup.write(remote);
+
+	assert.deepEqual(CatalogSync.combine(base, mine, theirs).conflicts, ['"A New Book"']);
+	const keep = (preference: 'mine' | 'theirs') =>
+		CatalogRecords.toCatalog(CatalogSync.combine(base, mine, theirs, preference).records);
+	assert.deepEqual(keep('mine').books.find(b => b.title === 'A New Book')?.authors, ['Ann Vale']);
+	assert.deepEqual(
+		keep('theirs').books.map(b => b.title),
+		['Existing Book', 'An Unrelated Book'],
+	);
+	assert.deepEqual(keep('mine').books[0].authors, ['Cy Hale']);
+	assert.ok(keep('mine').books.some(b => b.title === 'An Unrelated Book'));
+});
+
+test('a failed replacement rolls back the catalog clear along with the new records', async () => {
+	const factory = new FakeIndexedDB();
+	const db = await CatalogDatabase.open(asIndexedDB(factory), undefined, asKeyRange);
+	const original = CatalogRecords.fromCatalog(
+		new Catalog({books: [new Book({title: 'Existing Book', authors: ['Ann Vale']})]}),
+	);
+	const {revision} = await db.save(CatalogRecords.changes(new Map(), original), null);
+	const prior = await db.load();
+	const incoming = CatalogRecords.fromCatalog(
+		new Catalog({books: [new Book({title: 'Replacement', authors: ['Ann Vale']})]}),
+	);
+	const duplicate = {...incoming.contributors[0], id: 'duplicate-contributor'};
+	const invalid = {...incoming, contributors: [...incoming.contributors, duplicate]};
+	await assert.rejects(db.save(CatalogRecords.changes(new Map(), invalid), revision, true));
+	assert.deepEqual(await db.load(), prior);
+	await db.save(CatalogRecords.changes(new Map(), incoming), revision, true);
+	assert.deepEqual(
+		(await db.load())?.records.books.map(b => b.title),
+		['Replacement'],
+	);
+	db.close();
+});
+
 // ------------------------------------------------------------------ stats
 test('stats: each value counts the books, editions, series and people without it', () => {
 	const shared = {ext: {'audible.com': 'B0LANTERN3'}, n: ['Cy Hale'], p: ['Tern Press']};

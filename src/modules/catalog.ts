@@ -9,6 +9,7 @@
 import {Book} from './book.js';
 import {Series} from './series.js';
 import {Contributor} from './contributor.js';
+import {ExternalCatalog} from './external-catalog.js';
 import {Place} from './place.js';
 import {Edition} from './edition.js';
 import {Exclusions} from './exclusions.js';
@@ -286,7 +287,38 @@ export class Catalog {
 				seen.add(id);
 			}
 		}
+		this.keepImportedCreditIds(this.books);
 		this.resolveMarks();
+	}
+
+	/** Save the ids used to distinguish accepted namesake credits. Other found ids are picked separately. */
+	keepImportedCreditIds(books: Iterable<Book>) {
+		for (const b of books) {
+			this.keepCreditIds('authors', b.authors, b.authorExternal);
+			for (const ed of b.editions) {
+				this.keepCreditIds('narrators', ed.narrators, ed.narratorExternal);
+				this.keepCreditIds('publishers', ed.publishers, ed.publisherExternal);
+			}
+		}
+	}
+
+	private keepCreditIds(kind: ContributorKind, names: string[], refs: Record<string, Record<string, string>>) {
+		for (const name of names) {
+			if (!Object.hasOwn(refs, name)) continue;
+			const external = Object.fromEntries(
+				Object.entries(refs[name]).filter(([source, value]) => {
+					if (!ExternalCatalog.isId(source, Contributor.ONE[kind], value)) return false;
+					const qualifier = Contributor.idQualifier(source, value);
+					const at = name.lastIndexOf(qualifier);
+					return at > 0 && /^(?: \d+)?$/.test(name.slice(at + qualifier.length));
+				}),
+			);
+			if (!Object.keys(external).length) continue;
+			const id = this.idFor(kind, name);
+			const prior = this[kind].get(id);
+			if (prior) prior.external = {...external, ...prior.external};
+			else this[kind].set(id, new Contributor(name, {external}));
+		}
 	}
 
 	/**
