@@ -48,17 +48,19 @@ import {
 	idMenu,
 } from './id-fields.js';
 import {lookupIdFields} from './connections.js';
-import {CREDIT_KINDS, avatar} from './credit-kinds.js';
+import {CREDIT_KINDS, avatar, portraitCredit} from './credit-kinds.js';
 import {bookTile, byLine, listenedLine, statusTag, totalText} from './book-list.js';
 import {ExternalCatalog} from './modules/external-catalog.js';
 import type {CreditKind} from './credit-kinds.js';
 import type {Book} from './modules/book.js';
 import type {Child, FormField} from './dom.js';
 import type {EntryInfo} from './modules/book-source.js';
+import type {Portrait} from './modules/portrait.js';
 
 let KIND: CreditKind = CREDIT_KINDS.author;
 export let SHOWN: string | null = null; // the id of the author, narrator or publisher shown (#a=...); null until the address is read
 let EDITING: string | null = null; // the id of whom the form is editing, or null
+let EDIT_PORTRAIT: Portrait | undefined;
 /** the catalogs whose id field the form shows though it is empty (picked under + Add an id, or typed into) */
 const IDS_SHOWN: Set<string> = new Set();
 let REMOVING: string | null = null; // whom Remove was pressed for once, which a second press removes
@@ -212,7 +214,11 @@ function renderCreditPage(id: string) {
 				})
 			: spell(KIND.none);
 	byId('pageTitle').textContent = name;
-	fillElement(byId('personAvatar'), avatar(name, 'large', info.photo));
+	fillElement(
+		byId('personAvatar'),
+		avatar(name, 'large', info.photo, info.portrait),
+		!info.photo && info.portrait && portraitCredit(info.portrait),
+	);
 	renderHeader(id, info, count > 0);
 	const out: Child[] = [];
 	series.forEach(s =>
@@ -307,6 +313,15 @@ function renderHeader(id: string, info: Contributor, books: boolean) {
 }
 
 // ------------------------------------------------------------------ the form
+function formPortrait(): Portrait | undefined {
+	return EDIT_PORTRAIT?.url === fieldById('cf_photo').value.trim() ? EDIT_PORTRAIT : undefined;
+}
+
+function showFormPortrait() {
+	const portrait = formPortrait();
+	fillElement(byId('cf_photoCredit'), portrait && portraitCredit(portrait));
+}
+
 /**
  * Edits what CATALOG.authors (or .narrators, .publishers) keeps about someone; like every edit, it is kept
  * in this browser (see persist in store.ts). Remove takes them off their books and removes them.
@@ -322,7 +337,9 @@ function openCreditForm(id: string) {
 	fieldById('cf_name').value = name;
 	fieldById('cf_bio').value = info.bio || '';
 	fieldById('cf_url').value = info.url || '';
-	fieldById('cf_photo').value = info.photo || '';
+	EDIT_PORTRAIT = info.photo ? undefined : info.portrait;
+	fieldById('cf_photo').value = info.photo || EDIT_PORTRAIT?.url || '';
+	showFormPortrait();
 	fillExternalFields('cf_ext_', KIND.one, info.external);
 	IDS_SHOWN.clear();
 	showFilledIds('cf_ext_', KIND.one, IDS_SHOWN);
@@ -338,6 +355,7 @@ function openCreditForm(id: string) {
 
 function closeCreditForm() {
 	EDITING = null;
+	EDIT_PORTRAIT = undefined;
 	REMOVING = null;
 	JOINING = null;
 	const form = byId('creditForm') as HTMLFormElement;
@@ -361,6 +379,7 @@ export async function fillCredit(): Promise<void> {
 	const current = (): EntryInfo => ({
 		bio: fieldById('cf_bio').value.trim() || undefined,
 		url: fieldById('cf_url').value.trim() || undefined,
+		photo: fieldById('cf_photo').value.trim() || undefined,
 		external: readExternalFields('cf_ext_', KIND.one, had ? had.external : {}).ids,
 		links: Text.parseLinks(fieldById('cf_links').value),
 	});
@@ -376,6 +395,11 @@ export async function fillCredit(): Promise<void> {
 		onAdd: (info, added) => {
 			fieldById('cf_bio').value = info.bio || '';
 			fieldById('cf_url').value = info.url || '';
+			if (info.portrait) {
+				EDIT_PORTRAIT = info.portrait;
+				fieldById('cf_photo').value = info.portrait.url;
+				showFormPortrait();
+			}
 			fillExternalFields('cf_ext_', KIND.one, info.external);
 			showFilledIds('cf_ext_', KIND.one, IDS_SHOWN);
 			fieldById('cf_links').value = info.links.join('\n');
@@ -420,10 +444,12 @@ async function saveCreditForm() {
 	const external = readExternalFields('cf_ext_', KIND.one, had ? had.external : {});
 	if (external.bad.length)
 		return showFormError(spell('Not an id or address there: {bad}.', {bad: external.bad.join('; ')}));
+	const portrait = formPortrait();
 	const entry = Contributor.tidy(newName, {
 		bio: fieldById('cf_bio').value,
 		url: fieldById('cf_url').value,
-		photo: fieldById('cf_photo').value,
+		photo: portrait ? undefined : fieldById('cf_photo').value,
+		portrait,
 		ext: external.ids,
 		links: Text.parseLinks(fieldById('cf_links').value),
 	});
@@ -456,7 +482,8 @@ async function saveCreditForm() {
 		? Contributor.tidy(newName, {
 				bio: entry?.bio || other.bio,
 				url: entry?.url || other.url,
-				photo: entry?.photo || other.photo,
+				photo: entry?.photo || (entry?.portrait ? undefined : other.photo),
+				portrait: entry?.portrait || (entry?.photo || other.photo ? undefined : other.portrait),
 				ext: {...other.external, ...entry?.external},
 				links: [...new Set([...other.links, ...(entry?.links || [])])],
 			})
@@ -607,6 +634,7 @@ export function startCreditPage(kind: 'author' | 'narrator' | 'publisher'): Prom
 	});
 	byId('creditRemoveBtn').addEventListener('click', removeCredit);
 	byId('creditFillBtn').addEventListener('click', () => void fillCredit());
+	byId('cf_photo').addEventListener('input', showFormPortrait);
 	byId('cancelCredit').addEventListener('click', closeCreditForm);
 	addEventListener('hashchange', showAddress);
 	addEventListener('popstate', showAddress);

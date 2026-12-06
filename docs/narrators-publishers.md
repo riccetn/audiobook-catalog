@@ -2,14 +2,14 @@
 
 The _Narrators_ and _Publishers_ tabs of _People_ (`people.html#narrators`, `people.html#publishers`) work like its
 [Authors](authors.md) tab, for the narrators and publishers named on the books' editions. Each lists everyone of the
-kind in the catalog with their monogram, how many of their books you have, and whether the same name is another kind
+kind in the catalog with their photo or monogram, how many of their books you have, and whether the same name is another kind
 too (_1 book, writes too_); the search box narrows the list by name. The old lists, `narrators.html` and
 `publishers.html`, open these tabs.
 
 Click a name (or a narrator's or publisher's name on a book in the catalog) to open their page
 (`narrator.html`, `publisher.html`), named by their id in the catalog (an address with the name,
 `narrator.html#n=Ingrid+Voss` or `publisher.html#p=Kestrel+Row+Audio`, works too, and so do the addresses
-from before, `narrators.html#n=…` and `publishers.html#p=…`). Its top has their monogram, name and the other kinds
+from before, `narrators.html#n=…` and `publishers.html#p=…`). Its top has their photo or monogram, name and the other kinds
 they are (_Writes too_), a short bio if you wrote one, their website and other links, and their pages on Audible,
 Goodreads, Hardcover, AudiobookDB, ISFDB, BookBrainz and Wikidata (whichever have pages for them) as chips, if you
 added them, and **Edit**; under it:

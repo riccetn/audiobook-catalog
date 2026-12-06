@@ -2,9 +2,11 @@
 // (credit.ts); and the avatar each of them is pictured by.
 import {Cover} from './modules/cover.js';
 import {Text} from './modules/text.js';
+import {ExternalCatalog} from './modules/external-catalog.js';
 import {authorPageHref, narratorPageHref, publisherPageHref} from './store.js';
-import {buildElement} from './dom.js';
+import {buildElement, joined} from './dom.js';
 import type {ContributorKind} from './modules/contributor.js';
+import type {Portrait} from './modules/portrait.js';
 
 /** What differs between the three kinds, on their tabs of People (people.ts) and their pages. */
 export interface CreditKind {
@@ -159,18 +161,18 @@ export const CREDIT_KINDS: Record<'author' | 'narrator' | 'publisher', CreditKin
  * A screen reader passes over the avatar as their name is written beside it.
  * @param cls more classes, for its size ('large' on their page)
  */
-export function avatar(name: string, cls: string = '', photo?: string): HTMLElement {
+export function avatar(name: string, cls: string = '', photo?: string, portrait?: Portrait): HTMLElement {
 	const {initials, bg, fg} = Cover.monogram(name);
 	const slot = buildElement(
 		'span',
 		{
-			class: cls ? `avatar ${cls}` : 'avatar',
+			class: ['avatar', cls, !photo && portrait && 'catalogPortrait'].filter(Boolean).join(' '),
 			style: `--avatar-bg: ${bg}; --avatar-fg: ${fg}`,
 			'aria-hidden': 'true',
 		},
 		initials,
 	);
-	const src = photo?.trim();
+	const src = photo?.trim() || portrait?.url;
 	if (!src || !Text.webHost(src)) return slot;
 	const img = buildElement('img', {
 		alt: '',
@@ -184,4 +186,26 @@ export function avatar(name: string, cls: string = '', photo?: string): HTMLElem
 	img.setAttribute('src', src);
 	slot.append(img);
 	return slot;
+}
+
+/** Place the credit beside each use of a catalog portrait, linking to the file and its license. */
+export function portraitCredit(portrait: Portrait): HTMLElement {
+	const link = (href: string, label: string) =>
+		buildElement('a', {href, target: '_blank', rel: 'noopener noreferrer'}, label);
+	const {catalog, source, title, attribution, credit, copyright, license, licenseUrl} = portrait;
+	return buildElement(
+		'small',
+		{class: 'portraitCredit'},
+		joined(
+			[
+				link(source, title || ExternalCatalog.name(catalog)),
+				...(attribution ? [attribution] : []),
+				...(credit ? [credit] : []),
+				...(copyright && copyright !== attribution && copyright !== credit ? [copyright] : []),
+				...(license ? [licenseUrl ? link(licenseUrl, license) : license] : []),
+				...(title && catalog === 'audiobookdb' ? [link('https://audiobookdb.org', 'AudiobookDB')] : []),
+			],
+			' · ',
+		),
+	);
 }

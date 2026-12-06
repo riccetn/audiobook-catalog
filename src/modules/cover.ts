@@ -201,7 +201,7 @@ export class Cover {
 	}
 
 	/**
-	 * A person's monogram, the picture of them every list and page shows, as no catalog gives portraits: their
+	 * A person's monogram, shown when they have no loaded portrait: their
 	 * initials on the ground of a palette picked by their name (the same name always has the same one), in that
 	 * palette's type color, which reads on it at 4.5:1 or more.
 	 */

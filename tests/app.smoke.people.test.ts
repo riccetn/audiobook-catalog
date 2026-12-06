@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Backup} from '#app/modules/backup.js';
 import {fakeHardcover, hardcoverState} from './fake-hardcover.ts';
-import {fakeCatalogs} from './fake-catalogs.ts';
+import {commonsPortraitResponse, fakeCatalogs, openCatalogState} from './fake-catalogs.ts';
 import {
 	ALL_PAGES,
 	bookIdOf,
@@ -1840,6 +1840,46 @@ const LANTERN_KEEPER = {
 	ext: {openlibrary: 'OL900W'},
 	e: [{ext: {'audible.com': 'B0LANTERN2'}, n: ['Hollis Marr']}],
 };
+test('a catalog portrait keeps its license and credit through review, save, backup and replacement', async () => {
+	const catalog = openCatalogState();
+	catalog.wikidata.Q9002.claims.P18 = [{rank: 'normal', mainsnak: {datavalue: {value: 'Ann Vale.jpg'}}}];
+	const fake = fakeCatalogs(catalog);
+	const {ctx, els, storage} = await boot({
+		page: 'author.html',
+		hash: '#a=Ann+Vale',
+		files: {'books.json': JSON.stringify([LANTERN_KEEPER])},
+		catalogs: async url =>
+			url.startsWith('https://commons.wikimedia.org/') ? commonsPortraitResponse() : fake.fetch(url),
+	});
+	const photo = 'https://upload.wikimedia.org/portrait.jpg';
+	els.creditEditBtn.listeners.click[0]();
+	await ctx.fillCredit();
+	assert.match(els.cf_fill.innerHTML, /Jane Finch.*Finch Archive.*CC BY-SA 4\.0/);
+	const tick = [
+		...els.cf_fill.innerHTML.matchAll(/<label class="entryOffer" for="([^"]+)">([\s\S]*?)<\/label>/g),
+	].find(([, , html]) => html.includes(photo))?.[1];
+	assert.ok(tick);
+	assert.equal(els[tick].checked, false);
+	els[tick].checked = true;
+	els.cf_fillAdd.listeners.click[0]();
+	assert.equal(els.cf_photo.value, photo);
+	assert.match(els.cf_photoCredit.innerHTML, /Finch Archive/);
+	assert.equal((await kept(storage)).authors?.['Ann Vale']?.portrait, undefined);
+	await els.creditForm.listeners.submit[0]({preventDefault() {}});
+	assert.match(els.personAvatar.innerHTML, /Jane Finch.*Finch Archive.*CC BY-SA 4\.0/);
+
+	const people = await boot({page: 'people.html', hash: '#authors', storage});
+	assert.match(people.els.creditBody.innerHTML, /Jane Finch.*Finch Archive.*CC BY-SA 4\.0/);
+	const restored = Backup.toCatalog(Backup.write(Backup.toCatalog(await kept(storage))));
+	assert.equal(restored.infoByName('authors').get('Ann Vale')?.portrait?.copyright, 'Finch Archive');
+
+	els.creditEditBtn.listeners.click[0]();
+	els.cf_photo.value = 'https://mine.example/ann.jpg';
+	await els.creditForm.listeners.submit[0]({preventDefault() {}});
+	assert.doesNotMatch(els.personAvatar.innerHTML, /Finch Archive/);
+	assert.equal((await kept(storage)).authors?.['Ann Vale']?.portrait, undefined);
+});
+
 test("an author's form is filled in from other catalogs: what they have is offered with ticks, and nothing is kept before Save", async () => {
 	const catalogs = fakeCatalogs();
 	const {ctx, els, storage} = await boot({

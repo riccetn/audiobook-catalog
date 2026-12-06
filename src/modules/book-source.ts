@@ -11,6 +11,7 @@ import {CatalogClient} from './catalog-client.js';
 import type {Unchecked, Phrase} from './text.js';
 import {Book} from './book.js';
 import {ExternalCatalog} from './external-catalog.js';
+import type {Portrait} from './portrait.js';
 
 /** a fetch of an address */
 export type Get = (url: string) => Promise<{ok: boolean; status: number; json: () => Promise<unknown>}>;
@@ -50,6 +51,8 @@ export type EntryKind = 'series' | 'author' | 'narrator' | 'publisher';
 export interface EntryInfo {
 	bio?: string;
 	url?: string;
+	photo?: string;
+	portrait?: Portrait;
 	/** a count, or 'many' for a series kept as too long to count (no catalog answers that) */
 	total?: number | 'many';
 	status?: 'ongoing' | 'complete';
@@ -255,6 +258,7 @@ export class BookSource {
 		if (bio) out.bio = bio;
 		const [url] = Text.tidyLinks([info.url || '']) as string[];
 		if (url) out.url = url;
+		if (info.portrait) out.portrait = info.portrait;
 		if (typeof info.total === 'number' && Number.isInteger(info.total) && info.total > 0) out.total = info.total;
 		if (info.status) out.status = info.status;
 		return {catalog, source: this.label, id, name: Text.tidy(name), about, by, info: out};

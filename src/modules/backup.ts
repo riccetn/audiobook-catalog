@@ -1,4 +1,4 @@
-// A backup of the catalog. Export writes version 9 (write()): the records IndexedDB keeps, by store and uid,
+// A backup of the catalog. Export writes version 10 (write()): the records IndexedDB keeps, by store and uid,
 // without their derived fields (version 2 is the same without editions' titles, so it reads as it is). Version 1, which has no `version`, is the catalog by name ({books, seriesInfo,
 // authors, narrators, publishers, places, excluded, notDuplicates, ids}, as Catalog.toJSON() writes it), which
 // BackupV1 reads (also the old data/ files picked together, and backups from before some parts existed).
@@ -8,6 +8,7 @@ import {Edition} from './edition.js';
 import {Book} from './book.js';
 import {Series} from './series.js';
 import {Contributor} from './contributor.js';
+import {isPortrait} from './portrait.js';
 import {Place} from './place.js';
 import {Exclusions} from './exclusions.js';
 import {Duplicates} from './duplicates.js';
@@ -106,6 +107,7 @@ const SHAPES: Record<string, [(v: unknown) => boolean, string]> = {
 	bio: [v => typeof v === 'string', 'a text'],
 	url: [isText, 'a text'],
 	photo: [v => typeof v === 'string' && !!Text.webHost(v.trim()), 'a web address'],
+	portrait: [isPortrait, 'a portrait with image and source addresses'],
 	owner: [isText, 'a text'],
 	key: [isText, 'a text'],
 	name: [isText, 'a name'],
@@ -177,7 +179,7 @@ export class Backup {
 	// Version 7 added the book you are reading now (books' `reading`), which version 6 is without, so it needs no step.
 	// Version 8 added where you are with a series (series' `reading`), which version 7 is without, so it needs no step.
 	// A later version adds a step that brings an older backup up to it, so every older one still reads.
-	static VERSION = 9;
+	static VERSION = 10;
 	// What a backup keeps of each store's records, in this order, beside the uid the record is
 	// under. The rest of a record is derived (CatalogRecords.DERIVED) and is worked out again when it is
 	// saved; a book's position is its place in the backup. The exclusions are a list of their entries, sorted.
@@ -209,7 +211,7 @@ export class Backup {
 			'covers',
 		],
 		series: ['name', 'total', 'status', 'reading', 'note', 'external', 'links'],
-		contributors: ['kind', 'name', 'bio', 'url', 'photo', 'external', 'links'],
+		contributors: ['kind', 'name', 'bio', 'url', 'photo', 'portrait', 'external', 'links'],
 		places: ['name', 'parentIds', 'creatorIds', 'owner', 'note', 'external', 'links'],
 		marks: ['kind', 'bookIds', 'editionIds', 'key'],
 	};
