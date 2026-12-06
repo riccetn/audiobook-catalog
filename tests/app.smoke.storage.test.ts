@@ -7,6 +7,8 @@ import {Book} from '#app/modules/book.js';
 import {Duplicates} from '#app/modules/duplicates.js';
 import {CatalogRecords} from '#app/modules/catalog-records.js';
 import {Backup} from '#app/modules/backup.js';
+import {CatalogDatabase} from '#app/modules/catalog-database.js';
+import {catalogFixture} from './catalog-fixture.ts';
 import {
 	CATALOG_KEY,
 	DEMO,
@@ -78,81 +80,25 @@ test('the catalog is kept in this browser, from one page load to the next', asyn
 		'each book keeps its id',
 	);
 });
-test('records saved before ids were kept by external catalog are read, and saved again the current way', async () => {
-	const storage = new Map<string, string>();
-	const {database} = await boot({storage});
-	await kept(storage);
-	// make the stored records look as the app before this one wrote them
-	const stores = database.data.get('audiobook-catalog')!.stores;
-	for (const {value} of stores.get('editions')!.records.values()) {
-		const {external = {}} = value;
-		delete value.external;
-		value.asins = Object.fromEntries(Object.entries(external).filter(([k]) => k.includes('.')));
-		if (external.goodreads) value.goodreadsId = external.goodreads;
-	}
-	for (const {value} of stores.get('contributors')!.records.values()) {
-		if (value.external && value.external.hardcover)
-			value.hardcover = `https://hardcover.app/authors/${value.external.hardcover}`;
-		delete value.external;
-		delete value.externalKeys;
-	}
-	for (const {value} of stores.get('books')!.records.values()) delete value.externalKeys;
-	const revision = database.records('meta').find(m => m.key === 'revision').value;
-	const again = await boot({storage, page: 'tidy.html'});
-	await kept(storage);
-	assert.ok(database.records('meta').find(m => m.key === 'revision').value > revision, 'saved again at once');
-	assert.ok(database.records('editions').every(ed => ed.external && !ed.asins));
-	assert.ok(database.records('books').every(b => Array.isArray(b.externalKeys)));
-	assert.deepEqual(again.get('CATALOG.books'), demoBooks);
-	assert.deepEqual(
-		again.get("CATALOG.infoByName('authors').get('Marisol Quenby').external.hardcover"),
-		'marisol-quenby-sample',
-	);
-});
-test('the catalog localStorage kept is moved to IndexedDB on the first load, and kept aside as it was', async () => {
-	const storage = new Map<string, string>();
-	const {get, withIds, database} = await boot({
-		storage,
-		page: 'tidy.html',
-		files: {...DEMO, 'not-duplicates.txt': 'x\n'},
-	});
-	const before = storage.get(CATALOG_KEY + '.moved-to-indexeddb');
-	assert.ok(before, 'the old copy is renamed, not deleted');
-	assert.equal(storage.has(CATALOG_KEY), false);
-	assert.equal(storage.get(NOT_DUP_KEY + '.moved-to-indexeddb'), '["x"]');
-	assert.deepEqual((await kept(storage)).books, demoBooks, 'IndexedDB holds the same books');
-	assert.deepEqual((await kept(storage)).notDuplicates, ['x'], 'a mark that matches no book is kept as its text');
-	assert.equal(database.records('books').length, demoBooks.length);
-	// a box set's titles share one edition record, which lists them all
-	const shared = database.records('editions').filter(ed => ed.bookIds.length > 1);
-	assert.ok(shared.length, 'the demo has a box set');
-	for (const ed of shared)
-		for (const id of ed.bookIds)
-			assert.ok(
-				database
-					.records('books')
-					.find(b => b.id === id)
-					.editionIds.includes(ed.id),
-			);
-	assert.deepEqual(get('CATALOG.books'), demoBooks);
-	assert.ok(
-		withIds('CATALOG.books').every((b: any) => b.uid),
-		'every book has its id',
-	);
-	// a second load reads IndexedDB, not what localStorage has now
-	storage.set(CATALOG_KEY, JSON.stringify({books: [{t: 'Not this', a: ['Me']}]}));
-	const again = await boot({storage, page: 'tidy.html'});
-	assert.equal(again.get('CATALOG.books.length'), demoBooks.length);
-});
-test('a catalog with values that are not what their field holds is shown but not moved, until fixed', async () => {
-	const storage = new Map<string, string>([
-		[CATALOG_KEY, JSON.stringify({books: [{t: 'Odd', a: ['Me'], g: 5, x: 1}]})],
+test('a catalog in localStorage is ignored and left intact', async () => {
+	const old = JSON.stringify({books: [{t: 'Old', a: ['Me']}]});
+	const storage = new Map([
+		[CATALOG_KEY, old],
+		[NOT_DUP_KEY, '["mark"]'],
 	]);
-	const {get, els} = await boot({storage, files: null});
-	assert.equal(get('CATALOG.books[0].title'), 'Odd', 'the page shows it');
-	assert.equal(await kept(storage), null, 'nothing is written');
-	assert.ok(storage.has(CATALOG_KEY), 'localStorage still has it');
-	assert.match(els.ioStatus.textContent, /^Not saved: these values can't be kept.*book #0 \('Odd'\): 'g', 'x'/);
+	const page = await boot({storage, files: null, page: 'tidy.html'});
+	assert.deepEqual(page.get('CATALOG.books'), []);
+	assert.equal(await kept(storage), null);
+	page.run("CATALOG.books.push(new Book({title: 'New', authors: ['Me']}))");
+	assert.equal(await page.run('persist()'), true);
+	assert.deepEqual((await kept(storage)).books, [{t: 'New', a: ['Me']}]);
+	assert.deepEqual(
+		storage,
+		new Map([
+			[CATALOG_KEY, old],
+			[NOT_DUP_KEY, '["mark"]'],
+		]),
+	);
 });
 test('the status line clears a message after a while, but keeps an error until it is dismissed', async () => {
 	const timers: {fn: () => unknown; ms: number}[] = [];
@@ -175,11 +121,11 @@ test('the status line clears a message after a while, but keeps an error until i
 	els.ioStatus.querySelector('.dismiss')!.listeners.click[0]();
 	assert.equal(els.ioStatus.textContent, '');
 });
-test('without IndexedDB the page shows the catalog localStorage has, and says nothing is saved', async () => {
-	const storage = new Map<string, string>();
+test('without IndexedDB the catalog starts empty and the page says nothing is saved', async () => {
+	const storage = new Map([[CATALOG_KEY, JSON.stringify({books: [{t: 'Old', a: ['Me']}]})]]);
 	databaseOf(storage).broken = true;
 	const {get, els, run} = await boot({storage});
-	assert.deepEqual(get('CATALOG.books'), demoBooks);
+	assert.deepEqual(get('CATALOG.books'), []);
 	assert.match(els.ioStatus.textContent, /^Not saved: this browser won't keep the catalog/);
 	await run('persist()');
 	assert.match(els.ioStatus.textContent, /^Not saved/);
@@ -207,150 +153,31 @@ test('a stored catalog that does not fit together is set aside, and the catalog 
 	assert.equal(aside.value.books.length, demoBooks.length, 'what was stored is kept');
 	assert.equal(database.records('books').length, 0);
 });
-test('a catalog another tab saves while this page saves it again in a new shape is read again, never set aside', async () => {
-	// A browser whose stored catalog waits to be saved again (a database of version 3), where another tab's save
-	// lands just before each of this page's first `saves` saves: the stored revision moves on under it.
-	const open = async (saves: any) => {
+test('an older IndexedDB catalog stays intact and the app reports its format', async () => {
+	for (const version of [CatalogDatabase.VERSION - 1, CatalogDatabase.VERSION]) {
 		const storage = new Map<string, string>();
-		const first = await boot({storage});
-		await first.saved();
-		const {db} = await new Promise<any>(resolve => {
-			const req = first.database.open('audiobook-catalog', 7);
-			req.onsuccess = () => resolve({db: req.result});
-		});
-		first.database.data.get('audiobook-catalog')!.version = 3;
-		const fake = Object.getPrototypeOf(db),
-			transaction = fake.transaction;
-		let left = saves;
-		fake.transaction = function (storeNames: any, mode: any) {
-			if (left > 0 && mode === 'readwrite' && Array.isArray(storeNames) && storeNames.includes('books')) {
-				left--;
-				for (const rec of this.data.stores.get('meta').records.values())
-					if (rec.key === 'revision') rec.value = {...rec.value, value: rec.value.value + 1};
-			}
-			return transaction.call(this, storeNames, mode);
-		};
-		try {
-			const page = await boot({storage, page: 'library.html', hash: '#view=books'});
-			await page.saved();
-			return page;
-		} finally {
-			fake.transaction = transaction;
+		const {database} = await boot({storage});
+		await kept(storage);
+		const data = database.data.get(CatalogDatabase.NAME)!;
+		if (version === CatalogDatabase.VERSION) {
+			// A previous app upgraded the schema but did not finish rewriting the records.
+			const db = await CatalogDatabase.open(database as unknown as IDBFactory);
+			const tx = db.db.transaction('meta', 'readwrite');
+			tx.objectStore('meta').put({key: 'reshape', value: 5});
+			await new Promise<void>(resolve => {
+				tx.oncomplete = () => resolve();
+			});
+			db.db.close();
 		}
-	};
-	const has = (database: any, key: string) => database.records('meta').some((m: any) => m.key === key);
-
-	// once: the page reads what the other tab saved, and saves that
-	const once = await open(1);
-	assert.equal(once.database.records('books').length, demoBooks.length);
-	assert.equal(has(once.database, 'unreadable'), false);
-	assert.equal(has(once.database, 'reshape'), false, 'saved again in the new shape');
-	assert.equal(once.els.ioStatus.textContent, '');
-	assert.deepEqual((await kept(once.storage)).books, demoBooks);
-
-	// every time: the page gives up saving, says so, and still shows the catalog, which stays stored
-	const always = await open(Infinity);
-	assert.equal(always.database.records('books').length, demoBooks.length);
-	assert.equal(has(always.database, 'unreadable'), false);
-	assert.match(always.els.ioStatus.textContent, /^The catalog was changed in another tab while this page opened/);
-	assert.equal(always.get('CATALOG.books.length'), demoBooks.length);
-});
-test("a series' site, from before authors kept their own, goes to its author when the page opens", async () => {
-	const storage = new Map<string, string>();
-	const first = await boot({storage});
-	await first.saved();
-	// a database of version 3, whose series kept a site
-	const {db} = await new Promise<any>(resolve => {
-		const req = first.database.open('audiobook-catalog', 7);
-		req.onsuccess = () => resolve({db: req.result});
-	});
-	const series = first.database.records('series').find(x => x.name === 'The Lantern Coast');
-	await new Promise(resolve => {
-		const tx = db.transaction('series', 'readwrite');
-		tx.objectStore('series').put({...series, url: 'https://example.com/lantern'});
-		tx.oncomplete = resolve;
-	});
-	first.database.data.get('audiobook-catalog')!.version = 3;
-	// a page that shows only a slice still finds it moved
-	const {database} = await boot({storage, page: 'library.html', hash: '#view=books'});
-	const stored = await kept(storage);
-	assert.deepEqual(stored.seriesInfo['The Lantern Coast'], {
-		total: 5,
-		status: 'ongoing',
-		note: 'book 5 is announced (fictional demo data)',
-		ext: {goodreads: '90001', hardcover: 'the-lantern-coast-sample'},
-	});
-	assert.deepEqual(
-		[stored.authors['Marisol Quenby'].url, stored.authors['Marisol Quenby'].links],
-		['https://example.com/', ['https://example.com/lantern']],
-	);
-	assert.ok(!('url' in database.records('series').find(x => x.name === 'The Lantern Coast')));
-	assert.equal(
-		database.records('meta').some(m => m.key === 'reshape'),
-		false,
-	);
-});
-test('an edition stored with one publisher, from before database version 5, is saved again with a list of them', async () => {
-	const storage = new Map<string, string>();
-	const first = await boot({storage});
-	await first.saved();
-	const {db} = await new Promise<any>(resolve => {
-		const req = first.database.open('audiobook-catalog', 7);
-		req.onsuccess = () => resolve({db: req.result});
-	});
-	const before = first.database.records('editions');
-	await new Promise(resolve => {
-		const tx = db.transaction('editions', 'readwrite');
-		for (const {publisherIds, ...rec} of before)
-			tx.objectStore('editions').put(publisherIds.length ? {...rec, publisherId: publisherIds[0]} : rec);
-		tx.oncomplete = resolve;
-	});
-	first.database.data.get('audiobook-catalog')!.version = 4;
-	// a page that shows only a slice still finds it moved
-	const {database} = await boot({storage, page: 'library.html', hash: '#view=books'});
-	const after = database.records('editions');
-	assert.deepEqual(
-		after.map(ed => [ed.id, ed.publisherIds]),
-		before.map(ed => [ed.id, ed.publisherIds]),
-	);
-	assert.ok(after.every(ed => !('publisherId' in ed)));
-	assert.ok(after.some(ed => ed.publisherIds.length));
-	assert.equal(
-		database.records('meta').some(m => m.key === 'reshape'),
-		false,
-	);
-	assert.deepEqual((await kept(storage)).books, demoBooks);
-});
-test('a person whose box sets were counted among their books, before database version 6, is counted again', async () => {
-	const storage = new Map<string, string>();
-	const first = await boot({storage});
-	await first.saved();
-	const {db} = await new Promise<any>(resolve => {
-		const req = first.database.open('audiobook-catalog', 7);
-		req.onsuccess = () => resolve({db: req.result});
-	});
-	const before = first.database.records('contributors');
-	await new Promise(resolve => {
-		const tx = db.transaction('contributors', 'readwrite');
-		for (const {boxSetCount, ...rec} of before)
-			tx.objectStore('contributors').put({...rec, bookCount: rec.bookCount + boxSetCount});
-		tx.oncomplete = resolve;
-	});
-	first.database.data.get('audiobook-catalog')!.version = 5;
-	const {database} = await boot({storage, page: 'people.html'});
-	const after = database.records('contributors');
-	assert.deepEqual(
-		after.map(c => [c.id, c.bookCount, c.boxSetCount]),
-		before.map(c => [c.id, c.bookCount, c.boxSetCount]),
-	);
-	assert.ok(after.some(c => c.boxSetCount === 1));
-});
-test("a catalog this browser can't read is set aside, not overwritten", async () => {
-	const {get, els, storage} = await boot({storage: new Map<string, string>([[CATALOG_KEY, '{not json']])});
-	assert.deepEqual(get('CATALOG.books'), []);
-	assert.equal(storage.get(CATALOG_KEY + '.unreadable'), '{not json');
-	assert.equal(storage.has(CATALOG_KEY), false);
-	assert.match(els.ioStatus.textContent, /set aside/);
+		data.version = version;
+		const before = database.records('books');
+		const page = await boot({storage, page: 'tidy.html'});
+		assert.deepEqual(page.get('CATALOG.books'), []);
+		assert.match(page.els.ioStatus.textContent, /catalog in an older format/);
+		assert.equal(await page.run('persist()'), false);
+		assert.equal(data.version, version);
+		assert.deepEqual(database.records('books'), before);
+	}
 });
 test('importing an Audible CSV previews first, then adds only new books', async () => {
 	const mine = JSON.stringify([{t: 'A Spark of Dawn', a: ['Ilse Marlowe'], s: 'A Crown of Embers', sn: '5'}]);
@@ -414,16 +241,15 @@ test('importing an Audible CSV previews first, then adds only new books', async 
 	assert.match(els.importPreviewBody.innerHTML, /Nothing to take or send: both have the same\./);
 	assert.equal(els.importConfirm.style.display, 'none');
 });
-test('a date listened written as a plain string loads, renders, and round-trips through Export / Import', async () => {
-	const mine = JSON.stringify([
-		{t: 'Hand Edited', a: ['Ann Vale'], r: '2024-03-15'},
-		{t: 'Odd', a: ['Ann Vale'], r: 5},
-	]);
+test('a date listened loads, renders, and round-trips through Export / Import', async () => {
+	const mine = JSON.stringify([{t: 'Hand Edited', a: ['Ann Vale'], r: ['2024-03-15']}]);
 	const {els} = await boot({page: 'library.html', hash: '#view=books', files: {'books.json': mine}});
 	assert.match(els.results.innerHTML, /<div class="tileMeta">Listened Mar 15, 2024<\/div>/);
 	assert.match(els.readFilter.innerHTML, /Listened in 2024/);
 
-	const backup = JSON.stringify({books: [{t: 'From Backup', a: ['Ann Vale'], r: '2023-01-05'}], seriesInfo: {}});
+	const backup = JSON.stringify(
+		Backup.write(catalogFixture({books: [{t: 'From Backup', a: ['Ann Vale'], r: ['2023-01-05']}]})),
+	);
 	const storage = new Map<string, string>();
 	const imp = await boot({page: 'import.html', files: {'books.json': mine}, storage});
 	await imp.els.importFile.listeners.change[0]({target: {files: [{name: 'b.json', text: backup}], value: ''}});
@@ -846,15 +672,6 @@ test('Export includes series and author info, and Import brings them back', asyn
 	await idle();
 	assert.equal(other.els.ioStatus.textContent, 'Not restored: no author is stored under nobody. Dismiss');
 	assert.equal(other.get('CATALOG.books.length'), demoBooks.length);
-
-	// an older backup (a plain list of books) still imports and keeps the current series and author info
-	const legacy = await boot({page: 'import.html'});
-	await legacy.els.importFile.listeners.change[0]({target: {files: [{name: 'b.json', text: mine}], value: ''}});
-	await idle();
-	assert.deepEqual(legacy.get('CATALOG.books'), [{t: 'Mine', a: ['Me']}]);
-	assert.deepEqual(legacy.get('CATALOG.toJSON().seriesInfo'), JSON.parse(DEMO_INFO));
-	assert.deepEqual(legacy.get('CATALOG.toJSON().authors'), JSON.parse(DEMO_AUTHORS));
-	assert.deepEqual(legacy.get('CATALOG.toJSON().narrators'), JSON.parse(DEMO_NARRATORS));
 });
 test('Restore takes a backup of a catalog made apart from this one, with its series and people under other ids', async () => {
 	const {els, database, storage, run, saved} = await boot({page: 'import.html'});
@@ -863,7 +680,7 @@ test('Restore takes a backup of a catalog made apart from this one, with its ser
 	await run('persist()');
 	// this catalog's backup as another browser would have written it: the same names, each under an id of its own
 	const other = (id: any) => 'other-' + id;
-	const backup: Record<string, any> = {version: 5, exclusions: [], marks: {}};
+	const backup: Record<string, any> = {version: Backup.VERSION, exclusions: [], marks: {}};
 	for (const store of ['books', 'editions', 'series', 'contributors'] as const) {
 		backup[store] = {};
 		// (a book's place in a backup is its place in the catalog)
@@ -895,76 +712,25 @@ test('Restore takes a backup of a catalog made apart from this one, with its ser
 		'the exclusions stay',
 	);
 });
-test('Restore takes the data files of a catalog from before it lived in the browser, picked together', async () => {
-	const {els, get, storage} = await boot({page: 'import.html', files: null});
-	const books = [
-		{t: 'Tidewater', a: ['Ann Vale'], s: 'Gull Isle', sn: '1'},
-		{t: 'Tide Water', a: ['Ann Vale']},
-	];
-	const pair = Duplicates.pairKey(Book.fromJSON(books[0]), Book.fromJSON(books[1]));
-	await els.importFile.listeners.change[0]({
-		target: {
-			value: '',
-			files: [
-				{name: 'books.json', text: JSON.stringify(books)},
-				{name: 'series-info.json', text: '{"Gull Isle":{"total":3,"status":"ongoing"}}'},
-				{name: 'authors.json', text: '{"Ann Vale":{"bio":"Writes about the sea."}}'},
-				{name: 'narrators.json', text: '{"Cy Hale":{"bio":"Reads sea stories."}}'},
-				{name: 'excluded.txt', text: '# books imports skip\nBGONE\n'},
-				{name: 'not-duplicates.txt', text: pair + '\n'},
-			],
-		},
-	});
-	assert.match(
-		els.ioStatus.textContent,
-		/^Restored 2 books and the release details of 1 series; 1 more excluded from imports\.$/,
-	);
-	assert.deepEqual(await kept(storage), {
-		books,
-		seriesInfo: {'Gull Isle': {total: 3, status: 'ongoing'}},
-		authors: {'Ann Vale': {bio: 'Writes about the sea.'}},
-		narrators: {'Cy Hale': {bio: 'Reads sea stories.'}},
-		publishers: {},
-		places: {},
-		excluded: ['BGONE'],
-		notDuplicates: [pair],
-	});
-	assert.deepEqual(get('CATALOG.markTexts()'), [pair]);
-	assert.deepEqual(
-		get('[...CATALOG.marks.values()].map(m => [m.kind, m.bookIds])'),
-		[['notDuplicates', get('CATALOG.books.map(b => b.id).sort()')]],
-		'pointing at the books restored',
-	);
-	assert.equal(els.dupCount.textContent, '');
-
-	// without books.json, or with a file that is none of these, nothing changes
-	for (const files of [
-		[{name: 'series-info.json', text: '{}'}],
-		[
-			{name: 'books.json', text: '[]'},
-			{name: 'notes.txt', text: 'hi'},
-		],
-	]) {
-		await els.importFile.listeners.change[0]({target: {value: '', files}});
+test('Restore and Merge refuse old backups without changing the catalog', async () => {
+	const {els, storage} = await boot({page: 'import.html'});
+	const before = await kept(storage);
+	const current = Backup.write(catalogFixture({books: [{t: 'Old', a: ['Me']}]}));
+	for (const backup of [{...current, version: Backup.VERSION - 1}, [{t: 'Old', a: ['Me']}], {books: []}]) {
+		const files = [{name: 'backup.json', text: JSON.stringify(backup)}];
+		await els.importFile.listeners.change[0]({target: {files, value: ''}});
 		await idle();
-		assert.match(els.ioStatus.textContent, /Couldn't read that/);
-		assert.equal(get('CATALOG.books.length'), 2);
+		assert.match(els.ioStatus.textContent, /^Not restored: /);
+		await els.mergeFile.listeners.change[0]({target: {files, value: ''}});
+		await idle();
+		assert.match(els.ioStatus.textContent, /^Not merged: /);
+		assert.deepEqual(await kept(storage), before);
 	}
-	// nor with a value the catalog has no place for, which is named
-	await els.importFile.listeners.change[0]({
-		target: {value: '', files: [{name: 'b.json', text: JSON.stringify({books: [{t: 'Odd', a: ['Me'], g: 5}]})}]},
-	});
-	await idle();
-	assert.equal(
-		els.ioStatus.textContent,
-		"Not restored: fix these values in the backup first (they aren't what their field holds): book #0 ('Odd'): 'g'. Dismiss",
-	);
-	assert.equal(get('CATALOG.books.length'), 2);
 });
 test("Remove book on a book's Edit page asks once more, then removes it and opens its series' page, or Books", async () => {
 	const mine = JSON.stringify([
 		{t: 'Keep', a: ['Ann Vale']},
-		{t: 'Gone', a: ['Ann Vale'], id: 'BGONE2'},
+		{t: 'Gone', a: ['Ann Vale'], e: [{ext: {'audible.com': 'BGONE2'}}]},
 		{t: 'Fern 1', a: ['Bo Reed'], s: 'Fern Saga', sn: '1'},
 	]);
 	const edit = await bootEditBook('Gone', {files: {'books.json': mine}});
@@ -1285,7 +1051,7 @@ test("Home's This year line counts this year's listens and their hours, and link
 test('removing a book excludes it from imports, and Export / Import carry the exclusions', async () => {
 	const mine = JSON.stringify([
 		{t: 'Keep', a: ['Ann Vale']},
-		{t: 'Gone', a: ['Ann Vale'], id: 'BGONE2'},
+		{t: 'Gone', a: ['Ann Vale'], e: [{ext: {'audible.com': 'BGONE2'}}]},
 	]);
 	const files = {'books.json': mine, 'excluded.txt': '# header\nBOLD\n'};
 	const {ctx, get, storage} = await removeBook('Gone', {files});
@@ -1788,23 +1554,22 @@ test("Tidy up's possible duplicates: found, merged with the picked title, or kep
 			a: ['Marisol Quenby'],
 			s: 'Lantern Coast',
 			sn: '2',
-			e: [{ext: {'audible.com': 'BBOX'}, p: 'Gull Audio'}],
+			e: [{ext: {'audible.com': 'BBOX'}, p: ['Gull Audio']}],
 		},
 		{
 			t: 'Salt Road',
 			a: ['Marisol Quenby'],
-			n: ['Tobias Frane'],
 			s: 'Lantern Coast',
 			sn: '1',
 			r: ['2023-06-02'],
-			e: [{ext: {goodreads: '4242'}}],
+			e: [{ext: {goodreads: '4242'}, n: ['Tobias Frane']}],
 		},
 		{
 			t: 'The Drowned Chart',
 			a: ['Marisol Quenby'],
 			s: 'Lantern Coast',
 			sn: '3',
-			e: [{ext: {'audible.com': 'BBOX'}, p: 'Gull Audio'}],
+			e: [{ext: {'audible.com': 'BBOX'}, p: ['Gull Audio']}],
 		},
 		{t: 'The Ledger', a: ['Priya Ostrander']},
 		{t: 'The Ledger, Book 1', a: ['Priya Ostrander']},
@@ -1812,6 +1577,7 @@ test("Tidy up's possible duplicates: found, merged with the picked title, or kep
 	const files = {'books.json': mine};
 	// every page's link says how many there are; a box set's titles share an edition but are not duplicates
 	const home = await boot({files});
+	await home.saved();
 	assert.equal(home.els.dupCount.textContent, '2');
 
 	const {ctx, els, get, run, storage} = await boot({page: 'tidy.html', files});
@@ -2009,7 +1775,7 @@ test('merging keeps editions apart when asked, and books merged that way can be 
 			a: ['Marisol Quenby'],
 			s: 'Lantern Coast',
 			sn: '1',
-			e: [{ext: {goodreads: '4242'}, p: 'Gull Audio'}],
+			e: [{ext: {goodreads: '4242'}, p: ['Gull Audio']}],
 		},
 		{
 			t: 'Beacons',
@@ -2118,7 +1884,7 @@ test('"Not duplicates" marks are kept in this browser and travel in backups', as
 	const backup = {books, seriesInfo: {}, notDuplicates: [ledger, pairKey(2, 3)]};
 	const other = await boot({page: 'import.html', files: {'books.json': JSON.stringify(books)}});
 	await other.els.importFile.listeners.change[0]({
-		target: {files: [{name: 'b.json', text: JSON.stringify(backup)}], value: ''},
+		target: {files: [{name: 'b.json', text: JSON.stringify(Backup.write(catalogFixture(backup)))}], value: ''},
 	});
 	await idle();
 	const after = await boot({page: 'tidy.html', storage: other.storage});

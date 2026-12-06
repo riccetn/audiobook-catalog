@@ -1,9 +1,7 @@
 // The catalog itself: the books, the series info, the author info, the places, the exclusions list and the "Not
 // duplicates" marks, and what is done to them as a whole. Inside, an entry is known by the id it is stored
 // under: a book by Book.id, a series or person by their id in nameIds (the books name them, so a name leads
-// to its id), and their info and the marks by those ids. toJSON() writes it by name, as a version 1 backup has it
-// ({books, seriesInfo, authors, narrators, publishers, places, excluded, notDuplicates, ids}), which the Check reads, and
-// Backup.toCatalog() reads a backup of any version; Export writes version 5, the stored records (Backup.write).
+// to its id), and their info and the marks by those ids. toJSON() writes it by name for Check.
 // Reading backups, imports (Merger) and the Check (Validator) live in their own modules, so a page that only
 // shows the catalog doesn't load them.
 import {Book} from './book.js';
@@ -17,7 +15,6 @@ import {Duplicates} from './duplicates.js';
 import {Text, PhraseError} from './text.js';
 import type {Phrase} from './text.js';
 import type {ContributorKind} from './contributor.js';
-import type {Backup} from './backup.js';
 import type {Mark} from './duplicates.js';
 
 /** what is known by its name on the books: a series, an author, narrator or publisher, or a place */
@@ -130,30 +127,7 @@ export class Catalog {
 	}
 
 	/**
-	 * A catalog made of a backup; what the backup lacks is empty.
-	 */
-	static fromBackup(backup: Backup): Catalog {
-		const catalog = new Catalog({
-			books: backup.books,
-			series: backup.series || new Map(),
-			authors: backup.authors || new Map(),
-			narrators: backup.narrators || new Map(),
-			publishers: backup.publishers || new Map(),
-			places: backup.places || new Map(),
-			exclusions: Exclusions.parse((backup.excluded || []).join('\n')),
-			notDuplicates: backup.marks ? [] : backup.notDuplicates || [],
-			nameIds: backup.nameIds || Catalog.emptyNameIds(),
-		});
-		// a version 2 backup's marks point at its books by id, as the catalog's do
-		if (backup.marks) {
-			catalog.addMarks(backup.marks.map(m => ({...m})));
-			catalog.resolveMarks();
-		}
-		return catalog;
-	}
-
-	/**
-	 * The catalog as a version 1 backup holds it, by name; `ids` (the ids of series and people by name) only when there are any.
+	 * The catalog as JSON, by name; `ids` (the ids of series and people by name) only when there are any.
 	 */
 	toJSON(): {
 		books: Book[];
@@ -319,14 +293,6 @@ export class Catalog {
 			if (prior) prior.external = {...external, ...prior.external};
 			else this[kind].set(id, new Contributor(name, {external}));
 		}
-	}
-
-	/**
-	 * Move the series' sites, kept from before authors and publishers kept their own, to them (Series.moveSites).
-	 * Only for a whole catalog, as it goes by every book of a series. Returns whether any series had one.
-	 */
-	moveSeriesSites(): boolean {
-		return Series.moveSites(this.series, this.books, this, (kind, name) => this.idFor(kind, name));
 	}
 
 	/**

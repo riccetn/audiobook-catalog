@@ -1,8 +1,4 @@
-// A backup of the catalog. Export writes version 10 (write()): the records IndexedDB keeps, by store and uid,
-// without their derived fields (version 2 is the same without editions' titles, so it reads as it is). Version 1, which has no `version`, is the catalog by name ({books, seriesInfo,
-// authors, narrators, publishers, places, excluded, notDuplicates, ids}, as Catalog.toJSON() writes it), which
-// BackupV1 reads (also the old data/ files picked together, and backups from before some parts existed).
-// Reading either, and merging one made on another device into this catalog.
+// Export writes the current catalog records by store and id, without their derived fields.
 import {Text, PhraseError} from './text.js';
 import {Edition} from './edition.js';
 import {Book} from './book.js';
@@ -12,7 +8,6 @@ import {isPortrait} from './portrait.js';
 import {Place} from './place.js';
 import {Exclusions} from './exclusions.js';
 import {Duplicates} from './duplicates.js';
-import {BackupV1} from './backup-v1.js';
 import {CatalogRecords} from './catalog-records.js';
 import {ExternalCatalog} from './external-catalog.js';
 import {Cover} from './cover.js';
@@ -63,25 +58,6 @@ export interface BackupMerge {
 	placesKept: string[];
 }
 
-/**
- * The parts of a backup; what a backup from before a part existed lacks is null, so the catalog keeps its own.
- */
-export interface BackupInit {
-	books: Book[];
-	series?: Map<string, Series> | null;
-	authors?: Map<string, Contributor> | null;
-	narrators?: Map<string, Contributor> | null;
-	publishers?: Map<string, Contributor> | null;
-	places?: Map<string, Place> | null;
-	/** the exclusions list's entries */
-	excluded?: string[] | null;
-	/** the "Not duplicates" marks, as text */
-	notDuplicates?: string[] | null;
-	/** the marks as the catalog keeps them, by the ids of their books, from a versioned backup */
-	marks?: Mark[] | null;
-	/** the ids of series and people by name (`ids`), from a backup that has them */
-	nameIds?: NameIds | null;
-}
 /**
  * A backup as write() gives it: a field per store, each the store's records by their uid, without
  * the uid; the exclusions, which have none, are a sorted list of their entries.
@@ -169,16 +145,6 @@ export class NewerBackup extends PhraseError {
 
 /** A backup of the catalog. */
 export class Backup {
-	// The version write() writes. A backup without `version` is version 1, the catalog by name. Version 3
-	// added an edition's title, which a page reading version 2 refuses as a field no backup has, so it says
-	// the backup is newer instead (NewerBackup); version 2 needs no step, as it is version 3 without titles.
-	// Version 4 lets an edition have several publishers: `publisherId` became the list `publisherIds`, and
-	// records() reads an older backup's one id as a list of one.
-	// Version 5 added links to books, editions and series (`links`), which version 4 is without, so it needs no step.
-	// Version 6 added places (`places`, and books' `placeIds`), which version 5 is without, so it needs no step.
-	// Version 7 added the book you are reading now (books' `reading`), which version 6 is without, so it needs no step.
-	// Version 8 added where you are with a series (series' `reading`), which version 7 is without, so it needs no step.
-	// A later version adds a step that brings an older backup up to it, so every older one still reads.
 	static VERSION = 10;
 	// What a backup keeps of each store's records, in this order, beside the uid the record is
 	// under. The rest of a record is derived (CatalogRecords.DERIVED) and is worked out again when it is
@@ -218,38 +184,27 @@ export class Backup {
 	static STORES: BackupStore[] = ['books', 'editions', 'series', 'contributors', 'places', 'marks'];
 
 	books: Book[];
-	series: Map<string, Series> | null;
-	authors: Map<string, Contributor> | null;
-	narrators: Map<string, Contributor> | null;
-	publishers: Map<string, Contributor> | null;
-	places: Map<string, Place> | null;
-	excluded: string[] | null;
-	notDuplicates: string[] | null;
-	marks: Mark[] | null;
-	nameIds: NameIds | null;
+	series: Map<string, Series>;
+	authors: Map<string, Contributor>;
+	narrators: Map<string, Contributor>;
+	publishers: Map<string, Contributor>;
+	places: Map<string, Place>;
+	excluded: string[];
+	notDuplicates: string[];
+	marks: Mark[];
+	nameIds: NameIds;
 
-	constructor({
-		books,
-		series = null,
-		authors = null,
-		narrators = null,
-		publishers = null,
-		places = null,
-		excluded = null,
-		notDuplicates = null,
-		marks = null,
-		nameIds = null,
-	}: BackupInit) {
-		this.books = books;
-		this.series = series;
-		this.authors = authors;
-		this.narrators = narrators;
-		this.publishers = publishers;
-		this.places = places;
-		this.excluded = excluded;
-		this.notDuplicates = notDuplicates;
-		this.marks = marks;
-		this.nameIds = nameIds;
+	constructor(catalog: Catalog) {
+		this.books = catalog.books;
+		this.series = catalog.infoByName('series');
+		this.authors = catalog.infoByName('authors');
+		this.narrators = catalog.infoByName('narrators');
+		this.publishers = catalog.infoByName('publishers');
+		this.places = catalog.infoByName('places');
+		this.nameIds = catalog.nameIds;
+		this.excluded = catalog.exclusions.entries;
+		this.notDuplicates = catalog.markTexts();
+		this.marks = [...catalog.marks.values()];
 	}
 
 	/**
@@ -272,61 +227,54 @@ export class Backup {
 		return out;
 	}
 
-	/**
-	 * A catalog from the way it is stored, or a backup (read() says what it takes). Throws when it is not a catalog.
-	 */
+	/** Read a catalog from a backup in the current format. */
 	static toCatalog(data: Unchecked): Catalog {
-		return Catalog.fromBackup(Backup.read(data));
-	}
-
-	/**
-	 * Read a backup exported from the page: version 2 onward (write(), readRecords()), or one without a `version`,
-	 * from before (BackupV1.read() says what it takes; what a backup predates is null, so callers leave theirs
-	 * alone). A backup of a version after this page's throws NewerBackup. Throws when it is none of these, or
-	 * a part of it is not what it should be.
-	 */
-	static read(data: Unchecked): Backup {
-		// a backup without a version is from before version 2 (BackupV1, which goes when this line does)
-		if (!(Text.isObject(data) && 'version' in data)) return new Backup(BackupV1.read(data));
-		const {version} = data;
-		if (!Number.isInteger(version) || version < 2) throw new PhraseError('version is not a version number');
-		if (version > Backup.VERSION) throw new NewerBackup(version);
+		const records = Backup.records(data);
 		try {
-			return Backup.readRecords(data);
+			return CatalogRecords.toCatalog(records);
 		} catch (exc) {
 			throw new UnreadableBackup(Text.errorPhrase(exc), {}, {cause: exc});
 		}
 	}
 
-	/**
-	 * Read a versioned backup (write()): its records are put together as the stored ones are (CatalogRecords.toCatalog).
-	 * Throws when a record is not an object, has a field FIELDS doesn't list or one that is not what SHAPES says,
-	 * or when they don't fit together (a book lists an edition, author or series the backup has no record of, two series have one name).
-	 */
-	static readRecords(data: Record<string, unknown>): Backup {
-		const catalog = CatalogRecords.toCatalog(Backup.records(data));
-		return new Backup({
-			books: catalog.books,
-			series: catalog.infoByName('series'),
-			authors: catalog.infoByName('authors'),
-			narrators: catalog.infoByName('narrators'),
-			publishers: catalog.infoByName('publishers'),
-			places: catalog.infoByName('places'),
-			nameIds: catalog.nameIds,
-			excluded: catalog.exclusions.entries,
-			notDuplicates: catalog.markTexts(),
-			marks: [...catalog.marks.values()],
-		});
+	/** Read a backup in the current format. */
+	static read(data: Unchecked): Backup {
+		return new Backup(Backup.toCatalog(data));
+	}
+
+	/** Check the backup format before reading records or using a synced copy. */
+	static checkVersion(data: unknown): asserts data is BackupJSON {
+		if (!Text.isObject(data) || !('version' in data))
+			throw new UnreadableBackup('choose a catalog backup in version {reads}', {reads: Backup.VERSION});
+		const {version} = data;
+		if (typeof version !== 'number' || !Number.isInteger(version) || version < 1)
+			throw new UnreadableBackup('version is not a version number');
+		if (version > Backup.VERSION) throw new NewerBackup(version);
+		if (version < Backup.VERSION)
+			throw new UnreadableBackup(
+				'backup version {version} is no longer supported. This app reads version {reads}',
+				{
+					version,
+					reads: Backup.VERSION,
+				},
+			);
 	}
 
 	/**
 	 * A versioned backup's records, as IndexedDB keeps them (no derived fields or credits; a book's
-	 * position is its place in the backup), checked as readRecords() says. What syncing compares (CatalogSync).
+	 * position is its place in the backup), validated before restoring or syncing (CatalogSync).
 	 */
-	static records(data: Record<string, unknown>): RecordSet {
+	static records(data: unknown): RecordSet {
+		Backup.checkVersion(data);
+		try {
+			return Backup.parseRecords(data);
+		} catch (exc) {
+			throw new UnreadableBackup(Text.errorPhrase(exc), {}, {cause: exc});
+		}
+	}
+
+	private static parseRecords(data: BackupJSON): RecordSet {
 		const records: Record<string, Record<string, unknown>[]> = {credits: []};
-		// before version 4 an edition had one publisher, `publisherId`
-		const onePublisher = typeof data.version === 'number' && data.version < 4;
 		for (const store of Backup.STORES) {
 			const part = data[store] === undefined ? {} : data[store];
 			if (!Text.isObject(part)) throw new PhraseError('{store} is not an object', {store});
@@ -337,16 +285,6 @@ export class Backup {
 				const rec: Record<string, unknown> = {id};
 				for (const list of LISTS[store] || []) rec[list] = [];
 				for (const [field, v] of Object.entries(value)) {
-					if (store === 'editions' && field === 'publisherId' && onePublisher) {
-						if (!isText(v))
-							throw new PhraseError('{store} {id}: {field} is not an id', {
-								store,
-								id: Text.repr(id),
-								field,
-							});
-						rec.publisherIds = [v];
-						continue;
-					}
 					if (!fields.includes(field))
 						throw new PhraseError('{store} {id} has a field no backup has: {field}', {
 							store,
@@ -400,15 +338,6 @@ export class Backup {
 				seen.add(nameOf(rec));
 			}
 		}
-	}
-
-	/**
-	 * What Restore was given, as read() reads it: a backup is one file; several are the data files a catalog
-	 * kept before it lived in the browser, picked together, which only a backup from before version 2 has
-	 * (read() hands them to BackupV1). `files` are [{name, text}].
-	 */
-	static readFiles(files: {name: string; text: string}[]): Backup {
-		return Backup.read(files.length === 1 ? JSON.parse(files[0].text) : files);
 	}
 
 	/**
@@ -488,15 +417,14 @@ export class Backup {
 				}
 		};
 		for (const kind of Catalog.NAMED_KINDS) {
-			for (const [theirName, id] of this.nameIds ? this.nameIds[kind] || [] : []) {
+			for (const [theirName, id] of this.nameIds[kind]) {
 				const ourName = catalog.nameOf(kind, id);
 				if (ourName === undefined || ourName === theirName) continue;
 				if (takeBackup) {
 					if (catalog.nameIds[kind].has(theirName)) continue;
 					rename(out, ourInfo, kind, ourName, theirName);
 					renamed.push({kind, from: ourName, to: theirName});
-				} else if (!((this.nameIds as NameIds)[kind] || new Map()).has(ourName))
-					rename(theirBooks, theirInfo, kind, theirName, ourName);
+				} else if (!this.nameIds[kind].has(ourName)) rename(theirBooks, theirInfo, kind, theirName, ourName);
 			}
 		}
 		const result: Omit<BackupMerge, 'books' | 'series' | 'authors' | 'narrators' | 'publishers' | 'places'> = {
@@ -530,9 +458,7 @@ export class Backup {
 		result.excluded = (this.excluded || []).map(e => ours.add(e)).filter(e => typeof e === 'string');
 		result.excluded.forEach(e => theirsOnly.add(e));
 		const oursMarks = new Set(catalog.markTexts());
-		result.notDuplicates = Duplicates.parseMarks((this.notDuplicates || []).join('\n')).filter(
-			k => !oursMarks.has(k),
-		);
+		result.notDuplicates = Duplicates.parseMarks(this.notDuplicates.join('\n')).filter(k => !oursMarks.has(k));
 
 		// Each key leads to every book that has it: a box set's titles share their edition's ASIN.
 		const index: Map<string, number[]> = new Map();

@@ -2,6 +2,7 @@
 // pages that hold only what they show, Insights, links, Fill in from other catalogs, places and Search. The pages run in Node against a fake DOM (boot() in smoke.ts).
 // Run with:  make test
 import test from 'node:test';
+import {catalogFixture} from './catalog-fixture.ts';
 import assert from 'node:assert/strict';
 import {Backup} from '#app/modules/backup.js';
 import {fakeHardcover, hardcoverState} from './fake-hardcover.ts';
@@ -385,7 +386,7 @@ test('a linked portrait is saved, shown in People, backed up and removable', asy
 
 	const people = await boot({page: 'people.html', hash: '#narrators', storage});
 	assert.ok(people.els.creditBody.innerHTML.includes(`src="${photo}"`));
-	const backup = Backup.write(Backup.toCatalog(await kept(storage)));
+	const backup = Backup.write(catalogFixture(await kept(storage)));
 	const restored = Backup.toCatalog(backup);
 	assert.equal(restored.infoByName('narrators').get('Ingrid Voss')?.photo, photo);
 
@@ -748,18 +749,13 @@ test('a narrator or publisher can be edited on their page, with links checked, a
 	assert.equal(pub.els.cf_ext_hardcover.getAttribute('title'), 'id, or its address on hardcover.app');
 	assert.ok(!pub.els.cf_ext.innerHTML.includes('cf_ext_goodreads'), 'Goodreads has no publisher pages');
 });
-test('Check on Tidy up lists problems as the page opens, and again when asked; a catalog in an older format is kept in the current one at once', async () => {
+test('Check on Tidy up lists problems as the page opens and again when asked', async () => {
 	const mine = JSON.stringify([
-		{t: 'Old Favorite', a: 'Ann Vale', id: 'B0OLD00001'},
-		{t: 'Far Away', a: 'Ann Vale', s: 'Elsewhere', sn: '1'},
-	]);
-	const info = JSON.stringify({Nowhere: {total: 3, status: 'ongoing'}, Elsewhere: {status: 'complete'}});
-	const {els, run, storage} = await boot({page: 'tidy.html', files: {'books.json': mine, 'series-info.json': info}});
-	// moving it to IndexedDB wrote it the current way
-	assert.deepEqual((await kept(storage)).books, [
 		{t: 'Old Favorite', a: ['Ann Vale'], e: [{ext: {'audible.com': 'B0OLD00001'}}]},
 		{t: 'Far Away', a: ['Ann Vale'], s: 'Elsewhere', sn: '1'},
 	]);
+	const info = JSON.stringify({Nowhere: {total: 3, status: 'ongoing'}, Elsewhere: {status: 'complete'}});
+	const {els, run} = await boot({page: 'tidy.html', files: {'books.json': mine, 'series-info.json': info}});
 	// checked as the page opens, in its own section, and said in the summary
 	const report = els.checkBody.innerHTML;
 	assert.match(
@@ -1870,7 +1866,7 @@ test('a catalog portrait keeps its license and credit through review, save, back
 
 	const people = await boot({page: 'people.html', hash: '#authors', storage});
 	assert.match(people.els.creditBody.innerHTML, /Jane Finch.*Finch Archive.*CC BY-SA 4\.0/);
-	const restored = Backup.toCatalog(Backup.write(Backup.toCatalog(await kept(storage))));
+	const restored = Backup.toCatalog(Backup.write(catalogFixture(await kept(storage))));
 	assert.equal(restored.infoByName('authors').get('Ann Vale')?.portrait?.copyright, 'Finch Archive');
 
 	els.creditEditBtn.listeners.click[0]();
@@ -2513,9 +2509,9 @@ test('authors are lists: the author filter offers each author on its own, and it
 		'Cass Merriweather',
 	]);
 
-	// authors and narrators written as comma separated text, from before, load as lists
+	// The list shows each author and narrator as a separate link.
 	const mine = JSON.stringify([
-		{t: 'Old Style', a: 'Ann Vale, Bo Reed', e: [{ext: {'audible.com': 'B1'}, n: 'Cy Hale, Di Moss'}]},
+		{t: 'Old Style', a: ['Ann Vale', 'Bo Reed'], e: [{ext: {'audible.com': 'B1'}, n: ['Cy Hale', 'Di Moss']}]},
 	]);
 	const old = await boot({
 		page: 'library.html',

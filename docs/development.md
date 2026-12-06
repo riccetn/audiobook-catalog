@@ -220,29 +220,27 @@ Nothing outside `external-catalog.ts`, `catalog-connectors.ts` and a catalog's o
 removed by editing `external-catalog.ts`, and, when the app reads or writes it, its classes and their line in
 `catalog-connectors.ts` (a list of its own, as every page loads `external-catalog.ts` and only two load the classes).
 
-| In the definition                                         | What it says                                                                          | Asked with                                                | Used by                                  |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---------------------------------------- |
-| a family's `sites` (`FAMILIES`)                           | its ids are one edition's on several sites (ASINs), shown as one part, a field a site | `siteFamily(key)`, `SITE_FAMILIES`, `Edition.siteIds()`   | `Edition`, `Validator`, `CatalogStats`   |
-| a family's `idName`                                       | what one of its ids is called ("ASIN", "Goodreads id")                                | `idName(family)`                                          | the merge report, Check, lookups         |
-| a family's `exclusion`                                    | its edition ids keep books out of imports, and how the list writes them               | `EXCLUDING`, `exclusionEntry(family, id)`                 | `Exclusions`, `Book.exclusionEntries`    |
-| a family's `mark`                                         | what a "Keep separate" mark writes before its ids                                     | `markPrefix(family)`                                      | `Duplicates`                             |
-| a catalog's `matchesBooks`                                | a book's own id there finds the book in an import                                     | `BOOK_MATCHING`                                           | `Merger`                                 |
-| a catalog's `lookups`                                     | the kinds whose id its client can be asked for (`CatalogClient.lookupId`)             | `looksUp(key, kind)`, `CatalogConnectors.client(catalog)` | `connections.ts`, the forms' id fields   |
-| a catalog's `cover`                                       | where its covers are: by an edition's id, by ISBN, or by a key the edition keeps      | `coverOf(key)`                                            | `Cover`                                  |
-| a catalog's `alias`                                       | another word an edition's text names it by ("gr")                                     | `byLabel(label)`                                          | `Edition.parse`                          |
-| a group's `mark`, `color`, `favicon`                      | its icon                                                                              | `groupOf(key)`                                            | the Edit page's `catalogIcon`            |
-| `oldField` (a catalog's, a family's), a group's `oldLink` | where records from before ids were kept by catalog had its ids                        | `oldIds(record)`, `OLD_LINKS`                             | `CatalogRecords`, `Contributor.fixLinks` |
+| In the definition                    | What it says                                                                          | Asked with                                                | Used by                                |
+| ------------------------------------ | ------------------------------------------------------------------------------------- | --------------------------------------------------------- | -------------------------------------- |
+| a family's `sites` (`FAMILIES`)      | its ids are one edition's on several sites (ASINs), shown as one part, a field a site | `siteFamily(key)`, `SITE_FAMILIES`, `Edition.siteIds()`   | `Edition`, `Validator`, `CatalogStats` |
+| a family's `idName`                  | what one of its ids is called ("ASIN", "Goodreads id")                                | `idName(family)`                                          | the merge report, Check, lookups       |
+| a family's `exclusion`               | its edition ids keep books out of imports, and how the list writes them               | `EXCLUDING`, `exclusionEntry(family, id)`                 | `Exclusions`, `Book.exclusionEntries`  |
+| a family's `mark`                    | what a "Keep separate" mark writes before its ids                                     | `markPrefix(family)`                                      | `Duplicates`                           |
+| a catalog's `matchesBooks`           | a book's own id there finds the book in an import                                     | `BOOK_MATCHING`                                           | `Merger`                               |
+| a catalog's `lookups`                | the kinds whose id its client can be asked for (`CatalogClient.lookupId`)             | `looksUp(key, kind)`, `CatalogConnectors.client(catalog)` | `connections.ts`, the forms' id fields |
+| a catalog's `cover`                  | where its covers are: by an edition's id, by ISBN, or by a key the edition keeps      | `coverOf(key)`                                            | `Cover`                                |
+| a catalog's `alias`                  | another word an edition's text names it by ("gr")                                     | `byLabel(label)`                                          | `Edition.parse`                        |
+| a group's `mark`, `color`, `favicon` | its icon                                                                              | `groupOf(key)`                                            | the Edit page's `catalogIcon`          |
 
-`BackupV1` (backups from before version 2) still names the catalogs of its time: it is the old format, kept apart
-so it can be dropped whole. The server's proxy routes (`server/proxy.ts`) are its own list, as it is deployed apart.
+The server's proxy routes (`server/proxy.ts`) are its own list, as it is deployed apart.
 
 ## Tests
 
 - `make test` runs `node --experimental-vm-modules --enable-source-maps --test tests/*.test.ts` on what `make pages`
   compiled into `public/` (so run that first when you run one suite by hand): the classes (`catalog.test.ts`), the server (`server.test.ts`: the catalog proxy, sync and `make serve`), the service worker (`service-worker.test.ts`),
   and the browser smoke test (`app.smoke.*.test.ts`, split by topic so they run side by side, sharing `smoke.ts`), which executes each page's real modules against a small fake DOM built from
-  its HTML, with a fake `localStorage` holding the demo data, which the page moves into a fake IndexedDB
-  (`tests/fake-indexeddb.ts`) as a browser would (running ES modules in `node:vm` is what needs the flag;
+  its HTML and a fake IndexedDB seeded with demo records in the current schema
+  (`tests/fake-indexeddb.ts`) (running ES modules in `node:vm` is what needs the flag;
   Node prints an ExperimentalWarning for it, and for `node:sqlite`, which the server's tests use). With the source
   maps, a failure's stack trace names the line in `src/`. They need Node 22.18 or later, which runs the tests' and
   the server's TypeScript as it is.
@@ -287,9 +285,8 @@ make typecheck    # check src/, server/ and tests/ without writing anything (tsc
 - A class declares its fields with their types above its constructor; a type that isn't a class (a report of an
   import, a merge or a Hardcover run: `MergeReport`, `Picks`, ...) is an exported `interface` or `type` in the
   module that makes it.
-- The checker only knows what the code says. A catalog read from the old localStorage, a backup or a CSV is
-  `Unchecked` (any) until the code has checked it: `Backup.read()` (with `BackupV1`, for a backup
-  from before version 2 and the old localStorage catalog) brings it to the current format, and `Validator.validate()` is what makes sure it describes `Book`s before `Book.fromJSON()` makes them.
+- Backup JSON is `Unchecked` until `Backup.read()` verifies the version, record fields and references.
+  `Validator.validate()` checks the name-keyed catalog JSON used by Check.
 - `byId(id)` and `fieldById(id)` in `dom.ts` get the page's elements; they throw when the page lacks
   one, so a typo in an id fails at once with its name.
 - CI runs `make typecheck` as part of `make check` (below), and `make pages` checks the app again as it compiles it.

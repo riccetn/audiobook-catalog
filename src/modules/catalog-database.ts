@@ -511,7 +511,7 @@ class SaveTransaction {
 				const ed = editions.get(edId);
 				if (!ed) continue;
 				for (const n of ed.narratorIds) await name(n, 'narrator');
-				for (const p of CatalogRecords.publisherIdsOf(ed)) await name(p, 'publisher');
+				for (const p of ed.publisherIds) await name(p, 'publisher');
 			}
 			const book = CatalogRecords.bookOf(rec, editions, x => this.names.get(x) as string);
 			const derived = CatalogRecords.bookRecord(
@@ -593,22 +593,12 @@ class SaveTransaction {
 	}
 }
 
+/** The existing catalog uses a format this version of the app no longer opens. */
+export class OlderCatalogDatabase extends Error {}
+
 /** The open database. */
 export class CatalogDatabase {
 	static NAME = 'audiobook-catalog';
-	// Bump it, and add to upgrade(), whenever the stores or their indexes change.
-	// 2: the books' `hardcoverId` index became `externalKeys`, which series and contributors have too.
-	// 3: indexes for pages that load only what they show (books by position, edition, read year, search
-	// text and standalone; exclusions by position), and derived fields for them; records from before are
-	// saved again in the new shape (`reshape` in meta says they wait for that).
-	// 4: a series no longer keeps a site; records from before are saved again with it moved to the series'
-	// author or publisher (Catalog.moveSeriesSites), the stores as they were.
-	// 5: an edition may have several publishers: `publisherId` became the list `publisherIds`, and its index
-	// a multi-entry one; records from before are saved again with the list.
-	// 6: a person's box sets are counted apart from their books (`boxSetCount`); records from before are saved
-	// again with it, the stores as they were.
-	// 7: places, where a book's story takes place: the store `places`, and the books' `placeIds` index.
-	// Records from before have none, so they need not be saved again.
 	static VERSION = 7;
 	/** every store, the records' and meta */
 	static ALL_STORES: (StoreName | 'meta')[] = [...CatalogRecords.STORE_NAMES, 'meta'];
@@ -633,48 +623,41 @@ export class CatalogDatabase {
 	): Promise<CatalogDatabase> {
 		return new Promise((resolve, reject) => {
 			const req = factory.open(name, CatalogDatabase.VERSION);
-			req.onupgradeneeded = event =>
-				CatalogDatabase.upgrade(req.result, req.transaction as IDBTransaction, event.oldVersion);
-			req.onsuccess = () => {
-				const db = req.result;
-				// a newer version of the app, opened in another tab, needs this connection out of its way
-				db.onversionchange = () => db.close();
-				resolve(new CatalogDatabase(db, keyRange));
+			let older = false;
+			req.onupgradeneeded = event => {
+				if (event.oldVersion !== 0) {
+					older = true;
+					req.transaction!.abort();
+					return;
+				}
+				CatalogDatabase.createStores(req.result);
 			};
-			req.onerror = () => reject(req.error);
+			req.onsuccess = async () => {
+				const db = req.result;
+				db.onversionchange = () => db.close();
+				try {
+					// Earlier versions could upgrade the schema before rewriting the records.
+					const meta = db.transaction('meta', 'readonly').objectStore('meta');
+					if (await requested(meta.get('reshape'))) throw new OlderCatalogDatabase();
+					resolve(new CatalogDatabase(db, keyRange));
+				} catch (e) {
+					db.close();
+					reject(e);
+				}
+			};
+			req.onerror = () => reject(older ? new OlderCatalogDatabase() : req.error);
 			req.onblocked = () => reject(new Error('an older version of the app is open in another tab; close it'));
 		});
 	}
 
-	/**
-	 * Make the stores and indexes the database lacks, and remove the indexes it no longer has. The records
-	 * stay as they are: CatalogRecords.toCatalog() reads an older record too, and the next save writes it
-	 * in the current shape.
-	 * @param tx the upgrade's
-	 * @param oldVersion the version it had (0 for a new database)
-	 */
-	static upgrade(db: IDBDatabase, tx: IDBTransaction, oldVersion: number = 0) {
+	/** Create the current schema in an empty database. */
+	static createStores(db: IDBDatabase) {
 		for (const store of CatalogRecords.STORE_NAMES) {
-			const spec = CatalogRecords.STORES[store];
-			const os = db.objectStoreNames.contains(store)
-				? tx.objectStore(store)
-				: db.createObjectStore(store, {keyPath: spec.keyPath});
-			const wanted = spec.indexes.map(([index]) => index);
-			for (const index of [...os.indexNames]) if (!wanted.includes(index)) os.deleteIndex(index);
-			for (const [index, keyPath, options] of spec.indexes)
-				if (!os.indexNames.contains(index)) os.createIndex(index, keyPath, options);
+			const {keyPath, indexes} = CatalogRecords.STORES[store];
+			const os = db.createObjectStore(store, {keyPath});
+			for (const [index, path, options] of indexes) os.createIndex(index, path, options);
 		}
-		if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', {keyPath: 'key'});
-		// records from before version 3 lack the derived fields its indexes read, from before version 4
-		// a series may keep a site, from before version 5 an edition has one publisher's id, and from before
-		// version 6 a person's book count takes in their box sets
-		if (oldVersion > 0 && oldVersion < 6) tx.objectStore('meta').put({key: 'reshape', value: oldVersion});
-	}
-
-	/** @returns whether the records wait to be saved again in the current shape (see VERSION) */
-	async needsReshape(): Promise<boolean> {
-		const tx = this.db.transaction('meta', 'readonly');
-		return !!(await requested(tx.objectStore('meta').get('reshape')));
+		db.createObjectStore('meta', {keyPath: 'key'});
 	}
 
 	/**
@@ -782,7 +765,6 @@ export class CatalogDatabase {
 			await new SaveTransaction(tx, this.keyRange).write(changes, positions);
 			const next = (revision || 0) + 1;
 			meta.put({key: 'revision', value: next, savedAt: new Date().toISOString()});
-			meta.delete('reshape');
 			return next;
 		};
 		try {

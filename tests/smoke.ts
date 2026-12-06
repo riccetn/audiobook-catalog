@@ -1,6 +1,6 @@
 // What the browser smoke tests (app.smoke.*.test.ts) share: boot() runs a page's real HTML and modules
 // (library.html + library.js and the modules it imports, ...) in Node against a tiny fake DOM, a fake localStorage
-// holding the demo data and a fake IndexedDB, so they need no dependencies and no browser. The modules run as ES
+// and a fake IndexedDB seeded with demo data, so they need no dependencies and no browser. The modules run as ES
 // modules in node:vm, which needs --experimental-vm-modules. The tests are in several files so that node --test
 // runs them side by side.
 import test from 'node:test';
@@ -11,6 +11,8 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Exclusions} from '#app/modules/exclusions.js';
 import {Duplicates} from '#app/modules/duplicates.js';
+import {CatalogDatabase} from '#app/modules/catalog-database.js';
+import {catalogFixture} from './catalog-fixture.ts';
 import {CatalogRecords} from '#app/modules/catalog-records.js';
 import type {RecordSet} from '#app/modules/catalog-records.js';
 import {FakeIndexedDB, FakeKeyRange} from './fake-indexeddb.ts';
@@ -500,19 +502,33 @@ export const DEMO: DataFiles = {
 	'narrators.json': DEMO_NARRATORS,
 	'publishers.json': DEMO_PUBLISHERS,
 };
-// The catalog in localStorage, made of data files ({'books.json': text, 'series-info.json': ..., 'excluded.txt': ...}) as written.
-export function stored(files: DataFiles): string {
+// Seed the current IndexedDB schema directly, without running a page or importing a backup.
+async function seedCatalog(database: FakeIndexedDB, files: DataFiles) {
 	const json = (name: string, empty: string) => JSON.parse(files[name] || empty);
-	const catalog = {
-		books: json('books.json', '[]'),
-		seriesInfo: json('series-info.json', '{}'),
-		authors: json('authors.json', '{}'),
-		narrators: json('narrators.json', '{}'),
-		publishers: json('publishers.json', '{}'),
-		places: json('places.json', '{}'),
-		excluded: Exclusions.parse(files['excluded.txt'] || '').entries,
-	};
-	return JSON.stringify(catalog);
+	const catalog = catalogFixture(
+		{
+			books: json('books.json', '[]'),
+			seriesInfo: json('series-info.json', '{}'),
+			authors: json('authors.json', '{}'),
+			narrators: json('narrators.json', '{}'),
+			publishers: json('publishers.json', '{}'),
+			places: json('places.json', '{}'),
+			excluded: Exclusions.parse(files['excluded.txt'] || '').entries,
+			notDuplicates: Duplicates.parseMarks(files['not-duplicates.txt'] || ''),
+		},
+		database.newId,
+	);
+	const records = CatalogRecords.fromCatalog(catalog, database.newId);
+	const db = await CatalogDatabase.open(
+		database as unknown as IDBFactory,
+		undefined,
+		FakeKeyRange as unknown as typeof IDBKeyRange,
+	);
+	try {
+		await db.save(CatalogRecords.changes(new Map(), records), null);
+	} finally {
+		db.db.close();
+	}
 }
 // A backup (or anything else) without the ids books, editions, series and people are stored under.
 export const withoutIds = (json: unknown): any =>
@@ -594,11 +610,7 @@ export interface Booted {
 	readable: (html: string) => string;
 }
 
-/**
- * Load the page into a fresh fake browser. `storage` is a Map standing in for localStorage; unless it
- * holds a catalog already, the catalog is made of `files` (see stored(); default: the demo data), or
- * there is none when `files` is null.
- */
+/** Load a page with the given storage and seed a fresh browser from the supplied data files. */
 export async function boot({
 	page = 'library.html',
 	files = DEMO,
@@ -613,10 +625,8 @@ export async function boot({
 	session = new Map(),
 }: BootOptions = {}): Promise<Booted> {
 	await settled(storage); // a page loaded after another saved reads what it saved
-	if (files && !storage.has(CATALOG_KEY)) storage.set(CATALOG_KEY, stored(files));
-	if (files && files['not-duplicates.txt'] && !storage.has(NOT_DUP_KEY)) {
-		storage.set(NOT_DUP_KEY, JSON.stringify(Duplicates.parseMarks(files['not-duplicates.txt'])));
-	}
+	const database = databaseOf(storage);
+	if (files && !database.broken && !database.data.has(CatalogDatabase.NAME)) await seedCatalog(database, files);
 	const html = read(page);
 	const body = parseBody(html);
 	// the whole page: its <head> (whose theme-color metas the theme switch changes) and <body>
@@ -730,7 +740,6 @@ export async function boot({
 	const addEventListener = (type: string, fn: Listener) => (windowListeners[type] ||= []).push(fn);
 	const navigator = {languages};
 	const Node = {ELEMENT_NODE: 1, TEXT_NODE: 3};
-	const database = databaseOf(storage);
 	// ids from the fake IndexedDB, and the browser's WebCrypto (syncing encrypts with it)
 	const crypto = {
 		randomUUID: () => database.newId(),

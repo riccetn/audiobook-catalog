@@ -738,8 +738,7 @@ export class Edition {
 	}
 
 	// ------------------------------------------------------------------ as stored
-	// What follows works on editions as they are stored, which may not be right at all (a backup from
-	// before version 2 is brought to the current format by BackupV1 first).
+	// These helpers work on the edition JSON that Check validates.
 
 	/**
 	 * A stored edition with its keys in the usual order (unknown keys last, for the Check to report).

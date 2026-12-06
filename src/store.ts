@@ -7,7 +7,7 @@ import {Catalog} from './modules/catalog.js';
 import {CatalogRecords} from './modules/catalog-records.js';
 import {Contributor} from './modules/contributor.js';
 import {Place} from './modules/place.js';
-import {CatalogDatabase, CatalogConflict, MemoryReader} from './modules/catalog-database.js';
+import {CatalogDatabase, CatalogConflict, MemoryReader, OlderCatalogDatabase} from './modules/catalog-database.js';
 import type {CatalogReader} from './modules/catalog-database.js';
 import type {
 	RecordSet,
@@ -21,7 +21,7 @@ import type {
 import type {Book} from './modules/book.js';
 import type {NamedKind} from './modules/catalog.js';
 import type {ContributorKind} from './modules/contributor.js';
-import type {Unchecked, Phrase} from './modules/text.js';
+import type {Phrase} from './modules/text.js';
 import {spell, plural, firstThree, buildElement, fillElement, byId, showIoStatus} from './dom.js';
 
 /**
@@ -465,7 +465,7 @@ async function readWanted(
 	const people = lacking('contributors', [
 		...places.flatMap(s => s.creatorIds || []),
 		...books.flatMap(b => b.authorIds),
-		...editions.flatMap(ed => [...ed.narratorIds, ...CatalogRecords.publisherIdsOf(ed)]),
+		...editions.flatMap(ed => [...ed.narratorIds, ...ed.publisherIds]),
 		...(want.contributors || []),
 	]);
 	return {
@@ -709,7 +709,6 @@ async function saveNow(): Promise<boolean> {
 		const changes = CatalogRecords.changes(SAVED, records);
 		if (!changes.count && SEEN_REVISION !== null) return true;
 		try {
-			const first = SEEN_REVISION === null;
 			const saved = await DATABASE.save(changes, SEEN_REVISION);
 			SEEN_REVISION = saved.revision;
 			SAVED = changes.snapshot;
@@ -723,7 +722,6 @@ async function saveNow(): Promise<boolean> {
 					CatalogRecords.ownText('books', {...rec, position}),
 				);
 			}
-			if (first) setAsideOldCatalog();
 			if (WHOLE) await DATABASE.keepDuplicateCount(saved.revision, duplicateCount(CATALOG)).catch(() => {});
 			return true;
 		} catch (e) {
@@ -763,7 +761,7 @@ async function saveNow(): Promise<boolean> {
  * then CATALOG is as it was.
  */
 async function catchUp(): Promise<string[] | null> {
-	// a page that never read a stored catalog (its first save moves the one localStorage kept) has nothing to go by
+	// A page that never read a stored catalog has nothing to go by.
 	if (!DATABASE || SEEN_REVISION === null) return [];
 	let before: Book[];
 	try {
@@ -808,74 +806,37 @@ function askToKeepStorage() {
 	}
 }
 
-// Load the catalog kept in this browser (all of it with `whole`; otherwise the page loads what it shows
-// itself, with loadRecords()); with none, it starts empty. One that can't be read is set aside (under
-// meta's `unreadable`), not overwritten by the next edit. When nothing was saved yet, the catalog
-// localStorage kept before is moved over; records from an older version of the app are saved again in
-// the current shape (a series' site moved to its author or publisher).
+// Load all of the catalog, or just the places a page needs before loading its own records.
 async function loadCatalog(whole: boolean) {
 	try {
 		DATABASE = await CatalogDatabase.open(indexedDB);
-	} catch {
-		SAVE_REFUSED = spell(
-			"Not saved: this browser won't keep the catalog for this page (it has no IndexedDB here). Export a backup before you leave.",
-		);
+	} catch (e) {
+		SAVE_REFUSED =
+			e instanceof OlderCatalogDatabase
+				? spell(
+						'This browser has a catalog in an older format. Open it with an earlier version of the app to access your books.',
+					)
+				: spell(
+						"Not saved: this browser won't keep the catalog for this page (it has no IndexedDB here). Export a backup before you leave.",
+					);
 		STARTUP_NOTICE = SAVE_REFUSED;
 		WHOLE = true;
-		await readOldCatalog();
 		return;
 	}
 	let stored: {records: RecordSet; revision: number} | null = null;
 	try {
-		const revision = await DATABASE.revision();
-		if (revision === null) {
-			// a catalog from before it lived in IndexedDB is saved there at once (and is in the current format then)
-			WHOLE = true;
-			if (await readOldCatalog()) await persist();
-			// one that can't be saved (persist() said why) stays shown as it is
-			if (!whole && (await DATABASE.revision()) !== null) {
-				holdNothing();
-				await holdPlaces();
-			}
-			return;
-		}
-		const reshape = await DATABASE.needsReshape();
-		if (!whole && !reshape) {
-			SEEN_REVISION = revision;
-			await holdPlaces();
-			return;
-		}
-		for (let tries = 1; ; tries++) {
-			stored = await DATABASE.load();
-			if (!stored) return;
-			CATALOG.replaceWith(CatalogRecords.toCatalog(stored.records));
-			SEEN_REVISION = stored.revision;
-			SAVED = CatalogRecords.snapshot(stored.records);
-			WHOLE = true;
-			CATALOG.moveSeriesSites();
-			if (!((await DATABASE.needsReshape()) || CatalogRecords.outdated(stored.records))) break;
-			// Saving them again may fail though they were read: that is no reason to set the catalog aside.
-			try {
-				await saveAll();
-				break;
-			} catch (e) {
-				// another tab saved meanwhile (most likely it opened with this one, and saved them again too): read what it saved
-				const conflict = e instanceof CatalogConflict;
-				if (conflict && tries < 3) continue;
-				// shown as it was read, all of it; when the browser refused the save, the next one writes every record again
-				if (!conflict) SAVED = new Map();
-				STARTUP_NOTICE = spell(
-					conflict
-						? 'The catalog was changed in another tab while this page opened. Reload the page.'
-						: "Couldn't update the catalog kept in this browser for this version of the app (is its storage full?). Export a backup.",
-				);
-				return;
-			}
-		}
 		if (!whole) {
-			holdNothing();
-			await holdPlaces();
+			SEEN_REVISION = await DATABASE.revision();
+			if (SEEN_REVISION !== null) await holdPlaces();
+			else WHOLE = true;
+			return;
 		}
+		stored = await DATABASE.load();
+		WHOLE = true;
+		if (!stored) return;
+		CATALOG.replaceWith(CatalogRecords.toCatalog(stored.records));
+		SEEN_REVISION = stored.revision;
+		SAVED = CatalogRecords.snapshot(stored.records);
 	} catch (e) {
 		try {
 			SEEN_REVISION = await DATABASE.setAside(stored ? stored.records : Text.errorText(e));
@@ -894,93 +855,12 @@ async function loadCatalog(whole: boolean) {
 	}
 }
 
-// Save every record again, so each has the derived fields this version of the app reads (the page holds them all).
-async function saveAll() {
-	const db = DATABASE as CatalogDatabase;
-	await SAVING;
-	const changes = CatalogRecords.changes(new Map(), recordsNow());
-	const saved = await db.save(changes, SEEN_REVISION);
-	SEEN_REVISION = saved.revision;
-	SAVED = changes.snapshot;
-}
-
-// After a page that loads only what it shows moved or reshaped the catalog: it holds nothing yet.
-function holdNothing() {
-	CATALOG.replaceWith(new Catalog());
-	SAVED = new Map();
-	POSITIONS = new Map();
-	WHOLE = false;
-}
-
 // A page that holds only some of the catalog holds every place from the start (readWanted reads them all with
 // any books): a place's page and the forms need the ones it is part of and within it, and there are few.
 async function holdPlaces() {
 	if (!DATABASE) return;
 	const {result} = await DATABASE.read(r => readWanted(r, {}, loaded));
 	takeIn(result);
-}
-
-// localStorage held the catalog before IndexedDB did: under CATALOG_KEY as a backup ({books, seriesInfo, authors, narrators,
-// publishers, excluded}; the key is the one the installed app kept its own catalog under), with the "Not duplicates"
-// marks under NOT_DUP_KEY. Once moved, each is kept under its name + MOVED_SUFFIX, a copy that is never read again.
-const CATALOG_KEY = 'audiobook-catalog-device';
-const NOT_DUP_KEY = 'audiobook-catalog-not-duplicates';
-const MOVED_SUFFIX = '.moved-to-indexeddb';
-
-/**
- * Read the catalog localStorage kept into CATALOG; returns whether there was one. One that can't be read
- * is set aside (under CATALOG_KEY + '.unreadable'), and the catalog starts empty. Reading backups is loaded
- * only then, as no page needs it otherwise.
- */
-async function readOldCatalog(): Promise<boolean> {
-	const item: (key: string) => string | null = key => {
-		try {
-			return localStorage.getItem(key);
-		} catch {
-			return null;
-		}
-	};
-	try {
-		const raw = item(CATALOG_KEY);
-		if (!raw) return false;
-		const saved: Unchecked = JSON.parse(raw);
-		const {Backup} = await import('./modules/backup.js');
-		const catalog = Backup.toCatalog(saved);
-		let marks: Unchecked = [];
-		try {
-			marks = JSON.parse(item(NOT_DUP_KEY) || '[]');
-		} catch {
-			// These optional marks don't make a readable catalog unreadable.
-		}
-		if (Array.isArray(marks)) catalog.addMarkTexts(marks.filter(x => typeof x === 'string'));
-		CATALOG.replaceWith(catalog);
-		return true;
-	} catch {
-		try {
-			localStorage.setItem(CATALOG_KEY + '.unreadable', item(CATALOG_KEY) || '');
-			localStorage.removeItem(CATALOG_KEY);
-		} catch {
-			/* the notice below still tells what happened */
-		}
-		STARTUP_NOTICE = spell(
-			"Couldn't read the catalog kept in this browser; it was set aside and the catalog starts empty. Restore a backup.",
-		);
-		return false;
-	}
-}
-
-// Once IndexedDB holds the catalog, what localStorage kept is renamed, so it is never read again but not lost.
-function setAsideOldCatalog() {
-	for (const key of [CATALOG_KEY, NOT_DUP_KEY]) {
-		try {
-			const value = localStorage.getItem(key);
-			if (value === null) continue;
-			localStorage.setItem(key + MOVED_SUFFIX, value);
-			localStorage.removeItem(key);
-		} catch {
-			/* left as it was, and moved on the next load */
-		}
-	}
 }
 
 // ------------------------------------------------------------ what syncing devices needs

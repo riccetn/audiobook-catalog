@@ -58,32 +58,25 @@ ids shortened.)
 }
 ```
 
-| field          | holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `version`      | `10`; version 9 is 10 without contributor portraits; version 8 is 9 without contributors' `photo`; version 7 is 8 without series' `reading`; version 6 is 7 without books' `reading`; version 5 is 6 without places (`places`, books' `placeIds`); version 4 is 5 without `links` on books, editions and series; version 3 had one publisher's `publisherId` on an edition, read as a list of one; version 2 is 3 without editions' `title`. A backup without it is version 1 (below) |
-| `books`        | `title`, `authorIds`, `seriesId`, `number`, `genres`, `placeIds`, `read`, `reading`, `external`, `links`, `editionIds`, in the catalog's order (what _recently added_ sorts by)                                                                                                                                                                                                                                                                                                       |
-| `editions`     | `title`, `external`, `isbn`, `narratorIds`, `publisherIds`, `released`, `minutes`, `description`, `links`, `covers`; the books it is on are the ones that list it (a box set's edition is listed by each of its titles)                                                                                                                                                                                                                                                               |
-| `series`       | `name`, `total`, `status`, `reading`, `note`, `external`, `links`                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `contributors` | `kind` (`author`, `narrator` or `publisher`), `name`, `bio`, `url`, `photo`, `portrait`, `external`, `links`                                                                                                                                                                                                                                                                                                                                                                          |
-| `places`       | `name`, `parentIds` (the places it is part of), `creatorIds` (the authors who created it), `owner` (who holds its rights), `note`, `external`, `links`                                                                                                                                                                                                                                                                                                                                |
-| `marks`        | the marks of Tidy up's Possible duplicates: "Not duplicates" (`kind` `notDuplicates`, `bookIds`), "Keep separate" (`keepSeparate`, `bookIds`, `editionIds`, `key`), or a mark from an older backup that matched no book (`text`, `key`)                                                                                                                                                                                                                                               |
-| `exclusions`   | the entries imports skip (an ASIN, `ISBN 978…`, `Goodreads 12345`, `Title \| Author`; `Edition` and an id, `Edition B0…`, skips that edition only)                                                                                                                                                                                                                                                                                                                                    |
+| field          | holds                                                                                                                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`      | `10`                                                                                                                                                                                                                      |
+| `books`        | `title`, `authorIds`, `seriesId`, `number`, `genres`, `placeIds`, `read`, `reading`, `external`, `links`, `editionIds`, in the catalog's order (what _recently added_ sorts by)                                           |
+| `editions`     | `title`, `external`, `isbn`, `narratorIds`, `publisherIds`, `released`, `minutes`, `description`, `links`, `covers`; the books it is on are the ones that list it (a box set's edition is listed by each of its titles)   |
+| `series`       | `name`, `total`, `status`, `reading`, `note`, `external`, `links`                                                                                                                                                         |
+| `contributors` | `kind` (`author`, `narrator` or `publisher`), `name`, `bio`, `url`, `photo`, `portrait`, `external`, `links`                                                                                                              |
+| `places`       | `name`, `parentIds` (the places it is part of), `creatorIds` (the authors who created it), `owner` (who holds its rights), `note`, `external`, `links`                                                                    |
+| `marks`        | the marks of Tidy up's Possible duplicates: "Not duplicates" (`kind` `notDuplicates`, `bookIds`), "Keep separate" (`keepSeparate`, `bookIds`, `editionIds`, `key`), or a text mark for an unmatched entry (`text`, `key`) |
+| `exclusions`   | the entries imports skip (an ASIN, `ISBN 978…`, `Goodreads 12345`, `Title \| Author`; `Edition` and an id, `Edition B0…`, skips that edition only)                                                                        |
 
-The values mean what the same fields of the browser's records mean ([below](#how-the-browser-keeps-it), and
-the version 1 tables for the books, editions, series and people). The credits and the browser's own `meta`
-are left out, and so is every derived field; the page works them out again when it saves what it restored.
-A part left out counts as empty. Restore and Merge refuse a backup whose records don't fit
-together (a book lists an author, series or edition the backup has no record of; two series have one
-name; a field no backup has, or a value that isn't what its field holds), saying which, and one from a newer version of the page than the one open
-(reload it to update). A later version will bring the ones before it up to date when it reads them.
+Backup fields use the [database record format](#how-the-browser-keeps-it).
+The app recreates the derived fields and credits on save and keeps its own metadata.
+A part left out counts as empty. Restore, Merge and Sync use backup version 10.
+Restore and Merge explain validation errors, including missing references, duplicate names and invalid field values.
 
-### Version 1
+## Catalog JSON used by Check
 
-Backups exported before version 2, which have no `version`, are the catalog by name:
-`{"books": [...], "seriesInfo": {...}, "authors": {...}, "narrators": {...}, "publishers": {...}, "places": {...}, "excluded": [...], "notDuplicates": [...], "ids": {...}}`.
-Restore and Merge still read them, and the old `data/` files picked together, and so does the Check, which
-reads the catalog in this shape. The rest of this section, and the sections up to _Ids_, describe it.
-The books (`books.json` before the catalog moved into the browser) are a list of titles, with short keys to keep it small:
+Check uses the catalog's name-keyed JSON representation. The books form a list of titles with short keys.
 
 | key     | meaning                                                                                                                                                                                                                                                                                                                                                                                                               | required |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
@@ -93,7 +86,7 @@ The books (`books.json` before the catalog moved into the browser) are a list of
 | `sn`    | position in series, as text (`"3"`, `"4-6"` for a box set, which is listed after the series' titles)                                                                                                                                                                                                                                                                                                                  |          |
 | `g`     | list of genre/tag strings                                                                                                                                                                                                                                                                                                                                                                                             |          |
 | `pl`    | list of the book's [places](#places), where its story takes place (`["Port Wren"]`); a place implies the ones it is part of, so the book needn't list them                                                                                                                                                                                                                                                            |          |
-| `r`     | dates listened: the dates you listened to it, oldest first (`["2023-06-02", "2025-11-20"]`); `"2024-03"` or `"2024"` when you don't remember the day. A single date may be written as a plain string (`"r": "2024-03-15"`); it is read as a list. No `r` means the date is unknown, not that you never listened to it                                                                                                 |          |
+| `r`     | dates listened: the dates you listened to it, oldest first (`["2023-06-02", "2025-11-20"]`); `"2024-03"` or `"2024"` when you don't remember the day. No `r` means the date is unknown, not that you never listened to it                                                                                                                                                                                             |          |
 | `cr`    | listening now: you are listening to it, `{"since": "2026-11-20", "at": 11565}`, the date you started (as in `r`) and where you are in it, in whole seconds from its start (`3:12:45`); either may be left out, not both. A book you are listening to with no `r` is one you haven't finished yet, so exports and Hardcover and AudiobookDB leave it off their _Read_ shelves; with `r`, you are listening to it again |          |
 | `ext`   | the book's own ids in [external catalogs](#external-catalogs) (`{"hardcover": "77", "goodreads": "99"}`): Hardcover's book, whose every edition is an edition of this book, and Goodreads' work                                                                                                                                                                                                                       |          |
 | `links` | other pages about the book, a list of web addresses in the order typed (`["https://gullwing.example/the-salt-road"]`): its publisher's page, say. They are only shown and linked; imports never match by them or bring any                                                                                                                                                                                            |          |
@@ -144,8 +137,7 @@ whenever it saves, however they were added or changed:
 
 **Which site an ASIN is from**: an Audible import's ASINs are from the Audible site you pick (audible.com
 unless you pick another, see [Audible](audible.md)); ASINs from Hardcover or Goodreads are amazon.com's,
-the site they use; AudiobookDB's are the sites its release's links name (`audible.co.uk`, ...). An edition's ASIN from before ASINs were kept by site (`"id": "B0…"`) is read as its
-audible.com ASIN.
+the site they use; AudiobookDB's are the sites its release's links name (`audible.co.uk`, ...).
 
 **Box sets**: an edition that holds several titles (a box set, an omnibus) is listed on each of those
 titles, with the same ASIN, Goodreads id or ISBN; that shared identifier is what ties them together.
@@ -156,21 +148,7 @@ way, as its own book and as its titles ([Box sets](imports.md#box-sets)), and **
 _Tidy up_ page brings older box sets up to date. (A box set with nothing to tie it to its titles is just the one book
 with a range.)
 
-**Older files**: before editions, a book held its `id`, `gr` and `isbn` itself, and its narrator (`n`)
-until narrators moved to editions. Such books are still read: the ids become one edition, and the
-narrator goes on each edition that has none (on a new edition, for a book without any). Until
-2026-10 an edition could hold a list of ISBNs and the Hardcover book id (`hcb`); an edition with
-several ISBNs is read as one edition per ISBN (the first keeps everything else, each other ISBN becomes
-an edition of its own), and the Hardcover book id moves to the book (a box set's, which is on each of
-its titles, gives way to the book's own). Until 2026-10 the authors and narrators were one comma
-separated text (`"a": "Ann Vale, Bo Reed"`); that is read as a list, split at commas, semicolons, `&`
-and `and` (a suffix such as `Jr.` stays with its name). Until 2026-10 an edition had one ASIN, `id`,
-which is read as its audible.com ASIN. Until 2026-10 the ids had keys of their own: an edition's ASINs
-by site in `asin`, its Goodreads id in `gr` and its Hardcover id in `hc`, and the book's Hardcover id
-in `hcb`; they are read into `ext`. A backup or Restore in an older shape is read this way, and the
-browser keeps the catalog in the current one.
-
-The series info (`seriesInfo`, `series-info.json` before) maps a series name (as `s` has it; a series no book is in has one too) to
+The series info (`seriesInfo`) maps a series name (as `s` has it; a series no book is in has one too) to
 `{"total": 12, "status": "ongoing" | "complete", "reading": "waiting", "note": "...", "ext": {...}, "links": [...]}`.
 `status` is whether the series' author means to write more; `reading` is your listening status, where you are with it: `reading` (_Listening now_),
 `waiting` (for its next book), `paused` (to come back to), `planned` (meaning to start it), `finished` or
@@ -186,15 +164,10 @@ A book's, an edition's and a series' `links` are kept as typed, one per line in 
 moves an address that is the page of a catalog it has an id field for to that field (when it is empty), as the
 id is what is kept. **Check** warns on a link that isn't an `http://` or `https://` address, one listed twice, and
 a catalog's page (keep its id in `ext` instead).
-Until 2026-10 a series could keep an author's or publisher's site, `url`; the authors and publishers keep
-their own now, so it is read into theirs: when every book of the series has the same one author, it becomes
-that author's `url` (or one of their `links` when they have a site already); otherwise, when every edition
-of its books has the same one publisher, that publisher's; otherwise it goes at the end of the series' `note`
-(`"site: https://..."`).
 
 ## Authors
 
-The author info (`authors`, `authors.json` before) maps an author's name (as the books' `a` write it; an author
+The author info (`authors`) maps an author's name (as the books' `a` write it; an author
 no book names any more is one too) to what you keep about them; every field is optional:
 
 ```json
@@ -213,7 +186,7 @@ no book names any more is one too) to what you keep about them; every field is o
 | `url`   | the author's own website                                                                                                                                                                                                                                                                     |
 | `photo` | a direct image address to display on the profile and in People                                                                                                                                                                                                                               |
 | `ext`   | their ids in [external catalogs](#external-catalogs): their author page's ASIN on an Audible or Amazon site, the number of their Goodreads page, their number on Hardcover (or, when Hardcover couldn't be asked for it, the name in their Hardcover page's address). The page links to each |
-| `links` | other pages about them, as a list of addresses: where an author page's address from before could not be read as an id, it is kept here                                                                                                                                                       |
+| `links` | other pages about them, as a list of addresses                                                                                                                                                                                                                                               |
 
 A selected catalog image is stored as `portrait`, with its `url`, `source` page and `catalog` key. When supplied,
 the image's title, attribution, credit, copyright notice, license name and license URL are stored with it.
@@ -297,12 +270,9 @@ from one site matches an edition another site gave. **Check** reports an id its 
 
 ## Ids
 
-In version 1, `ids` maps each series, author, narrator and publisher name to the id it is stored under:
-`{"series": {"The Lantern Coast": "3f2b…"}, "authors": {…}, "narrators": {…}, "publishers": {…}}`. With the books' and
-editions' `uid`, it lets a Restore put back the same records, and a **Merge** find a book by its id first
-(before its ASIN, title or place in a series), even when it was retitled on the other device. It also
-lists the series and people no book names (and with no info), which are entries of their own. Backups
-without ids still work: whatever has none gets a new one.
+`ids` maps series, contributor and place names to their record IDs in the name-keyed catalog JSON.
+The backup stores records and references by ID. Restore preserves those IDs, and Merge can identify
+a book by its ID after a rename.
 
 ## How the browser keeps it
 
@@ -327,21 +297,12 @@ and an edition's `bookIds`.
 | `credits`      | [contributorId, bookId] | derived: who is credited on which book, as what, with the book's `sortTitle`, `seriesId` and `numberKey`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `byTitle` [contributorId, sortTitle, bookId], `bySeries` [contributorId, seriesId, numberKey, bookId], `bookId`                                                                                                                                                                                                                                                     |
 | `marks`        | `id`                    | "Not duplicates" (`bookIds`), "Keep separate" (`bookIds`, `editionIds`), or a mark that matched no book (`key`, its text)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `bookIds` (multiEntry)                                                                                                                                                                                                                                                                                                                                              |
 | `exclusions`   | `entry`                 | an entry of the exclusions list, and its `position` in it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `byPosition` [position, entry]                                                                                                                                                                                                                                                                                                                                      |
-| `meta`         | `key`                   | `revision` (bumped by every save; when another tab saved since the page read it, the page takes in the records that tab changed before it saves, and refuses when both changed the same record), `duplicates` (how many the Duplicates link counts, with the `revision` it was counted at), `reshape` (while the records still need saving again after an upgrade), `unreadable` (a catalog set aside), and `sync` (the copy this browser last synced with the catalog proxy: its `revision` there, the `copy` id, the `backup` it was and when, `at`)                                                                                                                                                                                                                 |                                                                                                                                                                                                                                                                                                                                                                     |
+| `meta`         | `key`                   | `revision` (bumped by every save; when another tab saved since the page read it, the page takes in the records that tab changed before it saves, and refuses when both changed the same record), `duplicates` (how many the Duplicates link counts, with the `revision` it was counted at), `unreadable` (a catalog set aside), and `sync` (the copy this browser last synced with the catalog proxy: its `revision` there, the `copy` id, the `backup` it was and when, `at`)                                                                                                                                                                                                                                                                                         |                                                                                                                                                                                                                                                                                                                                                                     |
 
 Every series, every person and every place has a record, with info or without, and keeps it when no book names them any
 more: it goes only when they are removed (**Remove series**, **Remove author**, ...).
-The database is version 7: version 6 had no `places` store and no `placeIds` index, which the upgrade adds; its
-records have no places, so they need not be saved again. (Books', editions' and series' `links`, and series' `reading`, came without a new
-version, as nothing indexes them: a record without them has none.) Version 5 counted a person's box sets among their books, so the first page
-opened after the upgrade saves every record again with `boxSetCount`. Version 4's editions had one publisher, `publisherId`, which the first page
-opened after the upgrade reads as a list of one and saves again as `publisherIds`. Version 3's series could keep a site (`url`), which the first page opened
-after the upgrade moves to the series' author or publisher (as a backup's, above) and saves every record
-again; so does version 2, which had none of the indexes and derived fields a page that reads only
-what it shows needs. Version 1 kept the ids under fields of their own (an edition's `asins`,
-`goodreadsId` and `hardcoverId`, a book's `hardcoverId`, a person's `audible`, `goodreads` and
-`hardcover` addresses) and indexed the books' `hardcoverId`; a page that finds records like that reads
-them, and saves them again the current way at once.
+The app opens IndexedDB version 7 and creates this schema for a new catalog. It leaves databases
+in older formats intact.
 A value the classes keep aside because it isn't what its field holds has no place in a record, so a
 catalog or backup with one is not stored until it is fixed (see [Where the catalog lives](saving.md#where-the-catalog-lives)).
 

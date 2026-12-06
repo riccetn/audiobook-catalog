@@ -3,7 +3,6 @@
 // series, numbers and box sets' ranges ("4-6"), and a series written into a title ("Title (Series, #3)").
 import {Text, PhraseError} from './text.js';
 import {ExternalCatalog} from './external-catalog.js';
-import {Contributor} from './contributor.js';
 import type {Book} from './book.js';
 import type {Unchecked} from './text.js';
 
@@ -155,63 +154,6 @@ export class Series {
 	 */
 	missing(books: Book[]): number[] | null {
 		return Series.missingNumbers(books, this.total);
-	}
-
-	/**
-	 * Until 2026-10 a series kept an author's or publisher's site (`url`, which fromJSON() keeps aside); the
-	 * authors and publishers keep their own now. The site leaves the series for the one the series' books
-	 * all agree on, through `give(kind, name, site)` (false when it can't take it): their one author, else
-	 * their editions' one publisher. When there is no such one, it goes at the end of the series' note, so
-	 * nothing is lost. Returns whether the series had a site.
-	 * @param books the series' books
-	 */
-	moveSite(books: Book[], give: (kind: 'authors' | 'publishers', name: string, site: string) => boolean): boolean {
-		const url = this.extra.url;
-		// a note that isn't text stays as it is for the Check, and so does the site then
-		if (typeof url !== 'string' || 'note' in this.extra) return false;
-		delete this.extra.url;
-		const site = url.trim();
-		if (!site) return true;
-		const authors = [...new Set(books.flatMap(b => b.authors))];
-		// an edition without a publisher counts as one that isn't theirs
-		const publishers = [
-			...new Set(books.flatMap(b => b.editions.flatMap(ed => (ed.publishers.length ? ed.publishers : [''])))),
-		];
-		if (authors.length === 1 && give('authors', authors[0], site)) return true;
-		if (publishers.length === 1 && publishers[0] && give('publishers', publishers[0], site)) return true;
-		this.note = [this.note, `site: ${site}`].filter(Boolean).join('; ');
-		return true;
-	}
-
-	/**
-	 * Move every series' site (moveSite) to its author or publisher, in a whole catalog or backup: `series`
-	 * and the people are kept under `keyOf(kind, name)` (an id, or in a backup the name); people missing
-	 * (null, a backup from before they were kept) can't take one. A series left with no info is taken out
-	 * of `series`. Returns whether any series had a site.
-	 */
-	static moveSites(
-		series: Map<string, Series>,
-		books: Book[],
-		people: {authors: Map<string, Contributor> | null; publishers: Map<string, Contributor> | null},
-		keyOf: (kind: 'authors' | 'publishers', name: string) => string,
-	): boolean {
-		let moved = false;
-		for (const [key, s] of [...series]) {
-			const own = books.filter(b => b.series === s.name);
-			const had = s.moveSite(own, (kind, name, site) => {
-				const map = people[kind];
-				if (!map) return false;
-				const k = keyOf(kind, name),
-					info = map.get(k) || new Contributor(name);
-				if (!info.addSite(site)) return false;
-				map.set(k, info);
-				return true;
-			});
-			if (!had) continue;
-			moved = true;
-			if (!Object.keys(s.toJSON()).length) series.delete(key);
-		}
-		return moved;
 	}
 
 	// ------------------------------------------------------------------ names and numbers

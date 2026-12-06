@@ -228,26 +228,14 @@ function exportFile(exporter: FileExporter) {
 	);
 }
 
-/**
- * Pick the files to read; resolves to [{name, text}].
- */
-function readFiles(files: Iterable<File>): Promise<{name: string; text: string}[]> {
-	return Promise.all(
-		[...files].map(
-			file =>
-				new Promise((resolve, reject) => {
-					const reader = new FileReader();
-					// the event's target is the reader, which read a string
-					reader.onload = e =>
-						resolve({
-							name: file.name,
-							text: (e.target as FileReader).result as string,
-						});
-					reader.onerror = () => reject(new Error(spell("couldn't read {file}", {file: file.name})));
-					reader.readAsText(file);
-				}) as Promise<{name: string; text: string}>,
-		),
-	);
+/** Read a selected file as text. */
+function readFile(file: File): Promise<string> {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = e => resolve((e.target as FileReader).result as string);
+		reader.onerror = () => reject(new Error(spell("couldn't read {file}", {file: file.name})));
+		reader.readAsText(file);
+	});
 }
 
 /**
@@ -262,25 +250,25 @@ function namedUnderOtherIds(ours: NameIds, theirs: NameIds): boolean {
 	);
 }
 
-/**
- * Restore: a backup, or the data files of a catalog from before it lived in the browser
- * (books.json, series-info.json, ... picked together; Backup.readFiles), replaces the catalog.
- */
-async function importBackup(files: File[]) {
+/** Restore a backup JSON file. */
+async function importBackup(file: File) {
 	if (!(await holdWholeCatalog())) return; // what it replaces is all of it
 	try {
-		const {books, series, authors, narrators, publishers, excluded, notDuplicates, marks, nameIds} =
-			Backup.readFiles(await readFiles(files));
+		const text = await readFile(file);
+		const {books, series, authors, narrators, publishers, places, excluded, marks, nameIds} = Backup.read(
+			JSON.parse(text),
+		);
 		const bad = books.some(b => !b.title || !b.authors.length);
 		if (bad) throw new Error('missing title/author');
 		// the catalog is kept as records, which have no place for a value that isn't what its field holds
 		const unstorable = CatalogRecords.unstorable(
 			new Catalog({
 				books,
-				series: series || undefined,
-				authors: authors || undefined,
-				narrators: narrators || undefined,
-				publishers: publishers || undefined,
+				series,
+				authors,
+				narrators,
+				publishers,
+				places,
 			}),
 		);
 		if (unstorable.length) {
@@ -295,16 +283,12 @@ async function importBackup(files: File[]) {
 			);
 			return;
 		}
-		// the info kept is by name here, as it is moved over to the ids its names have
-		const keptInfo = (['series', 'authors', 'narrators', 'publishers'] as const).map(
-			kind => [kind, CATALOG.infoByName(kind)] as const,
-		);
 		// and the marks are taken as text, to point them at the books restored
 		const keptMarks = CATALOG.markTexts();
 		// A backup of a catalog made apart from this one (the same export imported on two devices) has this one's
 		// series and people under other ids, which can't be stored beside this one's names, as each name is stored
 		// once: this catalog goes first, as when a sync replaces it (takeInSynced in store.ts).
-		if (nameIds && namedUnderOtherIds(CATALOG.nameIds, nameIds)) {
+		if (namedUnderOtherIds(CATALOG.nameIds, nameIds)) {
 			const had = new Catalog();
 			had.replaceWith(CATALOG);
 			const emptied = new Catalog();
@@ -317,30 +301,24 @@ async function importBackup(files: File[]) {
 		}
 		CATALOG.books = books;
 		CATALOG.marks = new Map();
-		if (nameIds) CATALOG.nameIds = nameIds; // the ids series and people were stored under, when the backup has them
-		for (const [kind, had] of keptInfo) {
-			// older backups have no series info, nor author, narrator and publisher info: keep the current one
-			const restored = {series, authors, narrators, publishers}[kind];
-			CATALOG.replaceInfo(kind, restored || had);
-		}
-		const newlyExcluded = CATALOG.addExclusions(excluded || []); // added to, never replaced: removing one is a hand edit
-		// likewise the pairs marked "Not duplicates": a backup's from version 2 on by the ids of its books, an older one's as text
-		CATALOG.addMarkTexts([...keptMarks, ...(marks ? [] : notDuplicates || [])]);
-		if (marks) {
-			CATALOG.addMarks(marks.map(m => ({...m})));
-			CATALOG.resolveMarks();
-		}
+		CATALOG.nameIds = nameIds;
+		for (const kind of Catalog.NAMED_KINDS)
+			CATALOG.replaceInfo(kind, {series, authors, narrators, publishers, places}[kind]);
+		const newlyExcluded = CATALOG.addExclusions(excluded); // added to, never replaced
+		CATALOG.addMarkTexts(keptMarks);
+		CATALOG.addMarks(marks.map(m => ({...m})));
+		CATALOG.resolveMarks();
 		persist();
 		noteBackup().then(refreshPage); // what was restored is in that backup
 		// one whole sentence for each case, as spell() wants
-		const restored = series
+		const restored = series.size
 			? newlyExcluded
 				? 'Restored {books} books and the release details of {series} series; {excluded} more excluded from imports.'
 				: 'Restored {books} books and the release details of {series} series.'
 			: newlyExcluded
 				? 'Restored {books} books; {excluded} more excluded from imports.'
 				: 'Restored {books} books.';
-		showIoStatus(spell(restored, {books: books.length, series: series ? series.size : 0, excluded: newlyExcluded}));
+		showIoStatus(spell(restored, {books: books.length, series: series.size, excluded: newlyExcluded}));
 	} catch (exc) {
 		showIoStatus(
 			exc instanceof NewerBackup
@@ -349,9 +327,7 @@ async function importBackup(files: File[]) {
 					)
 				: exc instanceof UnreadableBackup
 					? spell('Not restored: {problem}.', {problem: spell(exc.message)})
-					: spell(
-							"Couldn't read that — pick a catalog backup JSON, or your books.json with the other data files.",
-						),
+					: spell("Couldn't read that file. Choose a catalog backup JSON file."),
 			true,
 		);
 	}
@@ -1325,7 +1301,7 @@ function applyMerge() {
 async function mergeBackupFile(file: File) {
 	if (!(await holdWholeCatalog())) return;
 	try {
-		const [{text}] = await readFiles([file]);
+		const text = await readFile(file);
 		const backup = Backup.read(JSON.parse(text));
 		if (backup.books.some(b => !b.title || !b.authors.length)) throw new Error('missing title/author');
 		forgetPending();
@@ -2156,7 +2132,7 @@ function closeImportPreview() {
 async function importCsv(Importer: ImporterClass, file: File) {
 	if (!(await holdWholeCatalog())) return;
 	try {
-		const [{text}] = await readFiles([file]);
+		const text = await readFile(file);
 		compareExport(Importer, text, file.name);
 	} catch {
 		closeImportPreview();
@@ -2239,7 +2215,7 @@ onFilesPicked('mergeFile', files => mergeBackupFile(files[0]));
 byId('mergePreferSelect').addEventListener('change', () => {
 	if (PENDING_MERGE) previewMerge();
 });
-onFilesPicked('importFile', importBackup);
+onFilesPicked('importFile', files => importBackup(files[0]));
 
 export const READY = startPage(
 	() => {

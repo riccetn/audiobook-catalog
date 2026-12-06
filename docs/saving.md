@@ -53,20 +53,10 @@ backup (below), and combine two that both changed with **Merge** ([Merge a backu
 
 The first time the app opens somewhere, the catalog is empty. The app asks the browser to keep its
 storage when space runs low, but clearing the site's data (or the browser deciding to) deletes it.
-If the stored catalog can't be read, it is set aside (in the database's `meta` store, under `unreadable`)
-and the catalog starts empty; restore a backup. A catalog that was read is never set aside: when a new
-version of the app can't save it again in its own shape (another tab saved first, or the storage is full),
-the page shows it and says so. A browser that keeps no IndexedDB for the page (some
-private windows) shows the catalog but saves nothing, and says so: export a backup before you leave.
-
-**From localStorage**: until 2026-10 the catalog was kept in `localStorage`, under the key
-`audiobook-catalog-device`, with the "Not duplicates" marks under `audiobook-catalog-not-duplicates`. The
-first time the app opens in a browser that still has those, it moves them into IndexedDB (in the current
-format) and renames the keys to `audiobook-catalog-device.moved-to-indexeddb` and
-`audiobook-catalog-not-duplicates.moved-to-indexeddb`, a copy that is never read again. A catalog with a
-value IndexedDB has no place for (a value that isn't what its field holds, or a key no book has, which
-**Check** lists) is shown but not moved, and nothing is saved until it is fixed: export a backup, fix
-the values the message names, and Restore it.
+If the current catalog is damaged, the app sets it aside (in the database's `meta` store under `unreadable`)
+and starts empty. If the browser has a catalog in an older IndexedDB format, the app leaves it in place
+and reports that an earlier app version is needed to open it. If IndexedDB is unavailable, the page starts
+empty and edits last only until you leave the page. You can export those edits as a backup.
 
 ## Backups
 
@@ -77,7 +67,4 @@ outside the browser, so export now and then and keep the files somewhere safe.
 **Restore** replaces the catalog with a backup; the books, editions, series and people keep the ids they
 were stored under (a backup carries them), so a Restore of this browser's own backup puts back the same
 records. A backup with a value the catalog has no place for is not restored, and the message names it.
-It also takes the data files of a catalog from
-before it lived in the browser: pick `books.json`, `series-info.json`, `authors.json`, `excluded.txt` and
-`not-duplicates.txt` (from `data/`) together. Only `books.json` is needed; series info and author info
-the files don't have are kept as they are, and the exclusions and marks are added to those kept already.
+Restore and Merge accept a single JSON file in the current backup format.

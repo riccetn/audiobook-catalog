@@ -55,8 +55,7 @@ transitions (`@view-transition`, only under `prefers-reduced-motion: no-preferen
 - A page loads only the modules it needs. `store.js` and `Catalog` (which every page loads) import no connector, `Backup`, `Merger`
   or `Validator`; what only Import & sync uses stays there (the smoke test's `IMPORT_PAGE_ONLY` checks it), but for what
   Tidy up loads too (`Merger` and `Comparison`, for Box sets: `TIDY_TOO`; and `Validator`, for Check and merging), and what a page
-  needs only for one action is loaded with `import()` when used (the Edit page's _Fill in_ and other catalogs, the Hardcover lookups, the old
-  localStorage catalog's move). `modules/` imports stay static.
+  needs only for one action is loaded with `import()` when used (the Edit page's _Fill in_ and other catalogs, the Hardcover lookups). `modules/` imports stay static.
 - Node 22.18+ for the tests and `make serve` (`node:sqlite`, and the tests' and the server's TypeScript run as it is; CI uses 24).
 
 ## Commands
@@ -102,7 +101,7 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
     `marks` ("Not duplicates" and "Keep separate", by id: `markNotDuplicates`, `markKeepSeparate`, `markTexts`/`addMarkTexts`, `resolveMarks`),
     `nameIds` (the ids series and people are known by, by name, each an entry of its own: `idFor` (gives a new name one), `nameOf`, `namesOf`, `booksOf`, `removeEntry`/`removeProblem`, `seriesInfo`,
     `infoByName`/`replaceInfo` for the name-keyed backup shape; `renameEntry` renames a series or person on every book and keeps their id), `assignIds` (before every save);
-    `fromBackup`/`toJSON`/`clone`/`replaceWith`, `book(id)`, `saveBook(id, book)`,
+    `toJSON`/`clone`/`replaceWith`, `book(id)`, `saveBook(id, book)`,
     `duplicates()`, `addExclusions`, `renameEntry`, `seriesBooks`, `works(kind, name)` (an
     author's, narrator's or publisher's books, by `namesOn`: `authorsOf`/`narratorsOf`/`publishersOf`). It is the data alone: reading a backup into one is
     `Backup.toCatalog`, an import `Merger.into(catalog, books, opts)` (box sets `Merger.boxSets`), and the Check `Validator.check(catalog)` (`Validator.bookErrors`:
@@ -112,28 +111,22 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   - `Edition` (`id title external isbn narrators publishers released minutes description links`; `publishers` a list like `narrators`, parted only by commas in a field (`Text.splitPublishers`, as "&" is part of many a name); `title` only when it was released under another title than the book's): `idOn`/`ids`/`idKeys`/`idAndIsbnKeys` (its ids and "isbn 978…", what finds it and its box set's copies), `sameAs`/`conflictsWith`/`fillFrom`,
     `joinable`/`join`, `format`/`parse` and `fields`/`fromFields` (the Edit page's edition cards; both also return the book's ids found), `siteIds`/`siteIdsText`/`parseSiteIds` (the ids several sites share, ASINs, by site), `idFromAddress`, `splitIsbns`.
   - **No module, page or template names an external catalog** outside `external-catalog.ts`, `catalog-connectors.ts`, a
-    catalog's own classes (`*-client.ts`, `*-source.ts`, `*-importer.ts`, `*-exporter.ts`, `*-sync.ts`) and `backup-v1.ts`
-    (comments and examples aside): a catalog is added or removed by editing `external-catalog.ts` and its classes'
+    catalog's own classes (`*-client.ts`, `*-source.ts`, `*-importer.ts`, `*-exporter.ts`, `*-sync.ts`) (comments and examples aside): a catalog is added or removed by editing `external-catalog.ts` and its classes'
     list. Ask `ExternalCatalog` what a catalog's ids can do instead (`docs/development.md`, _What a catalog's ids can do_):
     `siteFamily`/`SITE_FAMILIES` (ids several sites share: ASINs; `FamilyDefinition`, `FAMILIES`), `idName`, `EXCLUDING`/`exclusionEntry`,
     `markPrefix`, `BOOK_MATCHING` (`matchesBooks`), `looksUp` (`lookups`, with `CatalogClient.lookupId`), `coverOf` (`CoverDefinition`),
-    `byLabel` (`alias`), a group's `mark`/`color`/`favicon`, `oldIds`/`OLD_LINKS` (records from before ids were kept by catalog).
+    `byLabel` (`alias`), a group's `mark`/`color`/`favicon`.
   - `ExternalCatalog` (the external catalogs as plain data, `ALL`: each Audible and Amazon site, Goodreads, Hardcover, AudiobookDB, Open Library, ISFDB, BookBrainz and Wikidata, with a
     description and, per kind (`book edition series author narrator publisher`), the id's pattern and its page's address; `GROUPS` (one form
     field each), families (every ASIN is family `asin`, so they match across sites)): `url` (id to address), `fromAddress`/`readId` (address or
     typed text to id), `siteOf`, `fieldText`, `order`, `tidy`, `problems` (Check's errors and warnings), `ASIN_SITES`.
-  - `Series` (series info `total status reading note external links`; `status` is whether the author means to write more, `reading` where you are with it (`READINGS`: `reading waiting paused planned finished dropped`, `isReading`), and series numbers, all read by `NUMBER`: `bounds`, `range`, `wholeRange` (a box set's), `owned`, `missingNumbers`, `numberList` ("#5–7"), `numbersText` ("5–7"), `parseTitle`; `moveSites` gives an old series' site (`url`) to its one author or publisher, else its note), `Contributor` (an author's, narrator's or publisher's info, `bio url external links`: `KEYS`, `ONE`, `KINDS`, `tidy`, `fixLinks`),
+  - `Series` (series info `total status reading note external links`; `status` is whether the author means to write more, `reading` where you are with it (`READINGS`: `reading waiting paused planned finished dropped`, `isReading`), and series numbers, all read by `NUMBER`: `bounds`, `range`, `wholeRange` (a box set's), `owned`, `missingNumbers`, `numberList` ("#5–7"), `numbersText` ("5–7"), `parseTitle`), `Contributor` (an author's, narrator's or publisher's info, `bio url external links`: `KEYS`, `ONE`, `KINDS`, `tidy`),
     `Exclusions` (`parse`, `covers`, `entries`; `Edition …` entries keep out one edition, not its book: `coversEdition`, `editionEntries`, which `Merger` drops from an incoming book before matching; `remove`, `Catalog.removeExclusion`, Tidy up's _Excluded_ list), `Text` (tidying, names, dates in words in the languages asked for (`dateInWords`, as much of a date as is kept: "February 2024"; `listInWords`; `languages` passes over a tag Intl refuses), the stored values' checks `nonEmpty`/`isNameList` and `setStored` (`Book.set` and `Edition.set` read a stored key by a table of `StoredField`s), dates, links (`tidyLink`/`tidyLinks`: trimmed, `https://` added, each once; `parseLinks` one per line; `linkLabel` the site), `spelled`/`prefersBritish`/`BRITISH_WORDS`, `filled`/`templateParts` (a `{marker}` template respelled, its values put in as they are), `Phrase` (a module's message: `phrase`, `counted`, `joinPhrases`, `firstThreePhrase`, `isPhrase`; `PhraseError` an error whose message is one, `errorPhrase` any error's), `errorText`, `plural` for a count with its word, `firstThree` for a long list, `matchRank`/`matchParts` for Search),
     `Place` (where stories take place: a world or a place in one, `parents` the places it is part of (`in`), `creators` the authors who created it (`by`, names of authors), `owner` its rights holder, `note`, `external`, `links`; `KEYS`, `fromJSON`, `toJSON`, `tidy`), `Cover` (`drawn(DrawnBook)`: the cover drawn for every book, a `DrawnCover` `{bg, fg, motif, x, y, number, title, author}`: its `palette` (`PALETTES`, ten, each fg on bg at 4.5:1 or more) by the FNV-1a `hash` of its series' id (so a series' books match), else of the book's id, its circle's place in `POSITIONS` by its number mod 6 (a range's first), else by the hash; `addresses`: a book's cover addresses, first by the cover keys its editions keep (`img`, `Edition.covers`; `CATALOGS`, `isKeys`, `keyOf` reads one from the address a catalog's answer gives, `AudiobookdbClient.coverKey`), then by their ids and ISBNs in the catalogs that have covers (`ExternalCatalog.coverOf`), nothing stored; `isCover`; `initials(name)` and `monogram(name)`, a person's picture: their initials (the first and last words', a suffix left out) on the palette `palette(name)` picks, `{initials, bg, fg}`, a `Monogram`), `Isbn`, `Csv`, `Validator` (`validate`, `validateContributors`, `checkLinks`; its messages Phrases named by a label, `labelOf`/`unlabeled`, `SERIES_LABEL`, `EDITION_LABEL`, `PAGE_ON_CATALOG`), `Merger` (the matching order below), `Duplicates` (`groups`, `splitEditions`),
-    `Backup` (`write` (version 6; 5 is 6 without `places` and books' `placeIds`; 4 is 5 without books', editions' and series' `links`; 3 had one `publisherId` on an edition, which `records` reads as a list of one; 2 is 3 without editions' titles), `read` (any version), `readRecords`, `readFiles` for Restore of a backup or the old `data/` files, `mergeInto`, which matches series and people by uid too: `renamed`; `NewerBackup`),
-    `BackupV1` (everything about backups before version 2, which `Backup.read` hands anything without a `version`: `read` (the catalog by name, a plain list of books, or several
-    files) gives a `BackupInit`, `readIds`, `fromFiles` (the old `data/` files picked together), and the migrations of old book and edition shapes: `fixBooks`, `fixReadDates`,
-    `fixEditions`, `fixBookIds`, `fixEditionIds`, `fixPeople`/`fixNames`). Nothing else imports it: dropping version 1 is deleting `backup-v1.js` and that one line in `Backup.read`.
-    Keep anything only the old format needs there, not in `Backup`, `Book`, `Edition` or `Text`. (`Contributor.fixLinks` and `Series.moveSites` stay
-    where they are: IndexedDB's older records need them too.)
+    `Backup` (`write`, `read` and `records` for the current format; `mergeInto` matches series and people by id too; `NewerBackup` and `UnreadableBackup` report failures).
   - `DeviceSetup` (the settings kept in each browser only, your server, the sync passphrase and your keys, handed to another device in one link,
     `import.html#setup=<base64url JSON>`: `link`, `fromHash` (a value that isn't what its setting holds is left out), `isEmpty`).
-  - `CatalogSync` (syncing devices through your server's `/sync`: `keyFor` (PBKDF2 from the passphrase), `seal`/`open` (a version 5 backup, gzipped
+  - `CatalogSync` (syncing devices through your server's `/sync`: `keyFor` (PBKDF2 from the passphrase), `seal`/`open` (a current-format backup, gzipped
     (`squeeze`) and encrypted with AES-GCM, with a `copy` id; `WrongPassphrase`), `combine(base, mine, theirs, prefer)` (`CatalogRecords.merge` of the backups'
     records (`Backup.records`) against the copy this device last synced; `prefer` `mine`/`theirs` settles conflicts, `replace` takes the synced copy (but keeps the exclusions);
     `UnrelatedCatalogs` when the two name a series or person under other ids, `Backup.checkNames`)).
@@ -203,9 +196,8 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   (and what they need) by id, series or edition key, `queryCatalog(ask)` asks the database with a `CatalogReader` (`storedBookId`, `storedContributorId`: what an address names, by id or an older link's title or name), and
   `wholeCatalog()` (or `startPage`'s `{whole: true}`, Tidy up) holds every record from then on (`WHOLE`); `afterSaving(task)`
   runs a read once the saves are done, and `whenSaved` waits for those reads too. Reading all of it (`CatalogDatabase`, `CatalogRecords.toCatalog`); with none
-  it starts **empty**, never with the demo data; one that can't be read is set aside (meta `unreadable`); when nothing was saved
-  yet, the catalog localStorage kept (`audiobook-catalog-device`, backup-shaped, plus `audiobook-catalog-not-duplicates`) is read through `Backup.toCatalog` (loaded with `import()` only then), saved, and its keys renamed `….moved-to-indexeddb`;
-  without IndexedDB the page shows that catalog and saves nothing),
+  it starts empty. The app sets corrupt catalogs in the current format aside (meta `unreadable`) and reports
+  older IndexedDB formats before reading their records.
   `persist` (async, queued; writes only the records that changed, with the ids `fromCatalog` gives; when another tab saved
   since this page last read or wrote (`SEEN_REVISION`), first takes in what it changed (`catchUp`: `CatalogRecords.merge`, then
   the page's `refresh(before)` from `startPage`), and refuses when both changed the same record, or when `CatalogRecords.unstorable` names values a record can't hold;
@@ -332,7 +324,7 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   `#hardcover-series=<id>`/`#audiobookdb-author=<id>`/`#all-series=<id>`, go there, `movedCompareAddress`), opens (`PENDING_COMPARE`, with `online` for a shelf sync, its ticks in
   `picks`; `drawCompare`, `shelfSections`; Apply runs `Comparison.apply` on a copy, then for a shelf sync saves and `push`es the ticked part of the plan, `applyShelfSync`, whose result shows at the Apply step),
   full screen (`showPreview`, `compare-sheet.js`; `forgetPending` when it closes, `closeImportPreview`),
-  file exports (`exportFile`), Export / Restore (`Backup.readFiles`) / Merge of backups (previewed in the sheet, `#mergePrefer`),
+  file exports (`exportFile`), Export / Restore (`Backup.read`) / Merge of backups (previewed in the sheet, `#mergePrefer`),
   and _Sync between devices_ (`runSync(prefer)`, `showSync`, `saveSyncPassphrase`, `showSyncChoice` for what both changed or a catalog made apart),
   and _Set up another device_ (`showSetupPicks`, the saved settings ticked; `setupLink` (this page's address, or the server's on `make serve`); `showSetupCode`,
   hidden after `SETUP_SHOWN_MS`; the device that opens the link: `takeSettingsFromAddress` clears the address at once and shows `#setupReceived`,
@@ -396,7 +388,7 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
     (`boot`, the fake DOM and the helpers, exported; it keeps each module's text and V8 code cache across boots, and `idle()` waits only on the current test's pages): runs a page's real HTML and its modules (`boot({page})`) as `vm.SourceTextModule`s
     (hence `--experimental-vm-modules`) with a hand-rolled fake DOM (the page's `<head>` and `<body>` parsed into elements (`parseBody(html, 'head')`; a `<script>`'s text kept as it is), `document.documentElement` holding both; tests read
     what the page drew as `innerHTML`, written as a browser writes it, and setting `innerHTML` throws; a `<dialog>`'s `showModal()`/`close()` (`open` a property, `close` fired), a field's `select()` and `getBoundingClientRect()` (all zeros, as nothing is laid out); window events, keydown included, by `fire`), a fake localStorage (`boot`'s `files`
-    seed the old localStorage catalog, by default from `sample/`, which the page moves to IndexedDB; `files: null` for none) and a fake
+    seed the current IndexedDB catalog, by default from `sample/`; `files: null` for none) and a fake
     IndexedDB (`tests/fake-indexeddb.ts`; pages booted with the same `storage` Map share it, like tabs, and their ids are `id-1`, ...;
     `await kept(storage)` is what is stored, once the saves are done; a page draws what it reads after its saves, so `await idle()`
     after a step that changes what is shown; `database.reads(store)` counts the records handed out; `get` leaves out `uid`, `withIds` keeps it; `boot()` boots the Library unless given a `page`, `bootBook(title)` a book's page, `bootSeries(name)` a series', `cards(html)` counts book cards and tiles, `sheet(els)` is the full-screen comparison's state (`{open, catalog, step}`), `listedTitles(html)` their titles, `seriesNames(html)` the Library's series cards, `tracks(html)` a tracklist's books, `listLayout(storage)` sets the Library to its list, `SETTING_FILES` a catalog with invented places, `PAGES`/`ALL_PAGES`/`MOVED_PAGES` the pages,
@@ -410,44 +402,37 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
 
 ## Data model (short form; full table in `docs/data-format.md`)
 
-A backup (`Backup.write`, version 8) is the IndexedDB records: `{version: 8, books, editions, series, contributors, places, marks, exclusions}`, each store's
+A backup (`Backup.write`, version 10) is the IndexedDB records: `{version: 10, books, editions, series, contributors, places, marks, exclusions}`, each store's
 records by uid (the uid not repeated inside), without derived fields (`Backup.FIELDS` lists what is kept), references by uid, books in the catalog's order, exclusions a sorted list;
-no credits or meta. `Backup.readRecords` checks every field's type (`SHAPES`, and `STORE_SHAPES` for a field whose name two stores use for different things: a series' `reading` is not a book's; a value that isn't what its field holds is refused, as a record can't keep it aside) and puts it together with `CatalogRecords.toCatalog`; a
-later version adds a step from 8 (version 7 is 8 without series' `reading`; version 6 is 7 without books' `reading`; version 5 is 6 without places, read as it is; version 4 is 5 without `links`, read as it is; version 3's edition `publisherId` becomes `publisherIds`; version 2 is 3 without editions' `title`), and a version above `Backup.VERSION` throws `NewerBackup`. Version 1 (no `version`, still read, and what `Catalog.toJSON` writes for the Check
-and the tests) is `{books, seriesInfo, authors, narrators, publishers, places, excluded, notDuplicates, ids}`. `books` is a list of titles with short keys `uid t a s sn g pl r cr ext links e` (the id it is stored under, title, list of authors, series,
+no credits or meta. `Backup.records` checks the backup version and each field's type. `CatalogRecords.toCatalog`
+follows references between records. `Catalog.toJSON` produces `{books, seriesInfo, authors, narrators, publishers, places, excluded, notDuplicates, ids}` for Check and tests. `books` is a list of titles with short keys `uid t a s sn g pl r cr ext links e` (the id it is stored under, title, list of authors, series,
 series number as text, genres, places' names, dates listened, listening now (`{since, at}`), its own external ids (`{"hardcover": "77", "goodreads": "99"}`), web addresses of other pages about it, editions). Each edition in `e` has `uid t ext isbn n p d len desc links img`
 (its stored id (a box set's copies share it), the title it was released under when not the book's (a box set's: the set's other title), its ids by external catalog, `{"audible.com": "B0…", "amazon.com": "B0…", "goodreads": "4242", "hardcover": "501"}`, one ISBN, list of narrators, list of publishers, release date,
 length in minutes, free-text description, links to other pages about it, and its cover's key by catalog, `{"audiobookdb": "<the image's hash>"}`, filled in by Fill in and AudiobookDB's Compare (`AudiobookdbSync.addIds`), kept through the Edit page's edition fields, which show none) and must not be empty (a cover alone is empty). Entries keep only ids, never addresses: `ExternalCatalog` makes the link
 from an id and reads the id out of a pasted address. An edition's `ext` names it
 (`idKeys`, `"asin B0…"` for any site's ASIN; `ids('asin')` gives an ASIN of any site, and only another id under the same key disagrees) and matches books; the ISBN names an edition too (`conflictsWith`: another ISBN is another
-edition) but never matches books. Editions with an ISBN list or an `hcb`, from before, are split and the
-id lifted to the book on load (`Edition.splitIsbns`, `BackupV1.fixBooks`); the old keys `id`/`asin`/`gr`/`hc` on an edition and `hcb` on a book become `ext` (`BackupV1.fixEditionIds`, `fixBookIds`).
+edition) but never matches books.
 Audible imports' ASINs are the picked Audible site's (audible.com by default), Hardcover's and Goodreads' amazon.com's. A box set is one edition copied onto each of its titles, linked by the shared
-identifier (`sameAs`), and also a book of its own numbered with its range (`"1-3"`). Books from before editions (with `id`/`gr`/`isbn`/`n` on the book) are
-migrated on load by `BackupV1.fixBooks`, and so are authors and narrators written as one comma separated
-string, and an edition's one publisher as text (`BackupV1.fixPeople`/`Text.splitNames`; a publisher's name is never split; `namesText` joins a list back for display). Matching and "Not duplicates"
+identifier (`sameAs`), and also a book of its own numbered with its range (`"1-3"`). Matching and "Not duplicates"
 keys use the first author (`Book.firstAuthor`/`firstName`). A missing `r` means the date listened is unknown, not that you never listened to it. `seriesInfo` maps a series
-name (must equal `s` exactly) to `{total, status: "ongoing"|"complete", reading: "reading"|"waiting"|"paused"|"planned"|"finished"|"dropped", note, ext, links}` (each optional: a series may be kept by an id alone; an old `url` is moved, `Catalog.moveSeriesSites`). `authors` (optional;
-missing means `{}`) maps an author's name (as in `a`) to `{bio, url, ext, links}` (ids by catalog, and other addresses; the old `audible`/`goodreads`/`hardcover`
-addresses are read into `ext` by `Contributor.fixLinks`), and `narrators` and `publishers` (likewise optional) map a narrator's name (as in an edition's `n`) or
+name (must equal `s` exactly) to `{total, status: "ongoing"|"complete", reading: "reading"|"waiting"|"paused"|"planned"|"finished"|"dropped", note, ext, links}` (each optional). `authors` (optional;
+missing means `{}`) maps an author's name (as in `a`) to `{bio, url, ext, links}` (ids by catalog and other addresses), and `narrators` and `publishers` (likewise optional) map a narrator's name (as in an edition's `n`) or
 a publisher's (as in `p`) to the same; they travel like series info.
 A series or person is an entry of its own once it has an id: it stays when no book names it any more (`assignIds` keeps its id,
 the save keeps its record; a backup's `ids` carries it), and goes only by `Catalog.removeEntry` (Remove series/author/... in their
 forms; it takes the name off every book, and refuses to leave a book without an author, `removeProblem`). The UI never says "info".
-`ids` maps series, author, narrator and publisher names to their ids (`Catalog.nameIds`); a backup without ids gets new ones.
+`ids` maps series, author, narrator and publisher names to their ids (`Catalog.nameIds`).
 `places` maps a place's name to `{in, by, owner, note, ext, links}` (the places it is part of and its creators by name; records keep `parentIds` and `creatorIds`, authors' ids); a place is never part of itself or a place within it (Check).
 IndexedDB (`CatalogRecords.STORES`, documented in `docs/data-format.md`): stores `books editions series contributors places credits marks exclusions meta`,
 plain objects with descriptive fields, ids from `crypto.randomUUID()` that never change, references by id (a box set's edition is
 one record with `bookIds`), derived fields (sort keys, counts, `credits`) rewritten on every save and never read back, and every
 sorting index ending in the key so lists can be paged. There is no `extra`: a value a class keeps aside is not stored.
-The database is version 7 (`CatalogDatabase.VERSION`; 7 added the `places` store and the books' `placeIds` index, records unchanged; `upgrade` adds and drops indexes to match `STORES`, and from versions 1 to 5
-puts meta `reshape`, so the next page loads all of it, moves the series' sites and saves every record again with the derived fields this version reads (a person's `boxSetCount`) and editions' `publisherIds`); `toCatalog` still reads
-version 1's records (ids under fields of their own) and an edition's one `publisherId` from before version 5 (`CatalogRecords.publisherIdsOf`), and `startPage` saves them again at once (`CatalogRecords.outdated`).
+The database is version 7 (`CatalogDatabase.VERSION`). `createStores` creates the current schema in a new database.
+Older database versions and databases with a pending legacy rewrite are refused at open.
 `excluded` lists ASINs, `ISBN 978…`, `Goodreads 12345`, `Hardcover 12345` or `Title | Author` entries that imports must never re-add, and `Edition <id>`
 entries for one edition (its book still matches); code only adds to it (Restore and Merge add a backup's to it too), but for Tidy up's
 _Excluded_ list, where you remove an entry (`Catalog.removeExclusion`). `notDuplicates` (pairs marked "Not duplicates" in
-Tidy up's possible duplicates) is add-only too. Restore also reads the old `data/` files (`books.json`, `series-info.json`, `authors.json`, `narrators.json`, `publishers.json`,
-`excluded.txt`, `not-duplicates.txt`) picked together (`Backup.readFiles`).
+Tidy up's possible duplicates) is add-only too.
 
 Invariants the code relies on:
 

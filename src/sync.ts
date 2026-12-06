@@ -79,7 +79,13 @@ export async function syncCatalog(prefer?: SyncPrefer): Promise<SyncOutcome> {
 		const base = await copies.syncBase();
 		const opened = got.data ? await CatalogSync.open(got.data, passphrase) : null;
 		// what this browser synced last is of use only while the copy is that one, at that revision or later
-		const known = base && opened && opened.copy === base.copy && got.revision >= base.revision ? base.backup : null;
+		const known =
+			base?.backup.version === Backup.VERSION &&
+			opened &&
+			opened.copy === base.copy &&
+			got.revision >= base.revision
+				? base.backup
+				: null;
 		if (!(await savesDone()) && !(await persist()))
 			throw new Error(spell("save this device's changes before syncing"));
 		const mine = Backup.write(CATALOG);
