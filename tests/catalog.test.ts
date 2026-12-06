@@ -22,7 +22,7 @@ import {Merger} from '#app/modules/merger.js';
 import type {MergeOptions} from '#app/modules/merger.js';
 import {Duplicates} from '#app/modules/duplicates.js';
 import {Backup, NewerBackup} from '#app/modules/backup.js';
-import {BackupV1} from '../public/modules/backup-v1.js';
+import {catalogFixture} from './catalog-fixture.ts';
 import {Catalog} from '#app/modules/catalog.js';
 import {CatalogStats} from '#app/modules/catalog-stats.js';
 import {Comparison} from '#app/modules/comparison.js';
@@ -107,20 +107,24 @@ const mergeBackup = (
 	books: any[],
 	info: any,
 	exclusions: Exclusions | null,
-	backup: unknown,
+	backup: Parameters<typeof catalogFixture>[0],
 	prefer?: 'mine' | 'backup',
 	notDuplicates?: Iterable<string>,
 	authors?: any,
 ) => {
-	const catalog = Backup.toCatalog({
+	const catalog = catalogFixture({
 		books,
 		seriesInfo: info,
 		authors: authors || {},
 		excluded: exclusions ? exclusions.entries : [],
 		notDuplicates: [...(notDuplicates || [])],
 	});
-	const m = Backup.read(backup).mergeInto(catalog, prefer);
-	return {...json(m), seriesInfo: json(Object.fromEntries(m.series)), authors: json(Object.fromEntries(m.authors))};
+	const m = Backup.read(Backup.write(catalogFixture(backup))).mergeInto(catalog, prefer);
+	return {
+		...withoutIds(m),
+		seriesInfo: json(Object.fromEntries(m.series)),
+		authors: json(Object.fromEntries(m.authors)),
+	};
 };
 // "Not duplicates" marks as text (a backup's), as the catalog keeps them.
 const textMarks = (texts: string[]) =>
@@ -388,7 +392,7 @@ test('stored entries: the keys in order, else what was kept aside, then the rest
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(root, 'sample');
 const read = (file: any) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-const loadBooks = (file: any) => BackupV1.fixBooks(JSON.parse(read(file)));
+const loadBooks = (file: any) => JSON.parse(read(file));
 const loadSeriesInfo = (file: any) => JSON.parse(read(file));
 const loadContributors = (file: any) => JSON.parse(read(file));
 
@@ -710,7 +714,7 @@ test('Goodreads ids: validated, excluded, and kept apart from ASINs', () => {
 	assert.equal(ex.add('GOODREADS 4242'), null);
 	assert.ok(ex.covers(B({t: 'Renamed', a: ['Someone'], ...ed({ext: {goodreads: '77'}})})));
 	assert.ok(
-		!ex.covers(B(BackupV1.fixBooks([{t: 'Renamed', a: ['Someone'], ...ed({id: '77'})}])[0])),
+		!ex.covers(B({t: 'Renamed', a: ['Someone'], ...ed({ext: {'audible.com': '77'}})})),
 		'a Goodreads id is not an ASIN',
 	);
 	assert.ok(
@@ -815,17 +819,6 @@ test('dates listened: full, month-only and year-only dates, in order', () => {
 			w.includes('not in order'),
 		),
 	);
-});
-
-test('dates listened: a plain string becomes a list', () => {
-	assert.deepEqual(BackupV1.fixReadDates({t: 'A', a: ['B'], r: '2024/3/15'}), {t: 'A', a: ['B'], r: ['2024-03-15']});
-	assert.deepEqual(BackupV1.fixReadDates({t: 'A', a: ['B'], r: '2025, 2021-06'}).r, ['2021-06', '2025']);
-	assert.deepEqual(BackupV1.fixReadDates({t: 'A', a: ['B'], r: '  '}), {t: 'A', a: ['B']});
-	assert.deepEqual(BackupV1.fixReadDates({t: 'A', a: ['B'], r: 'soon'}).r, ['soon']); // left for validate() to report
-	const listed = {t: 'A', a: ['B'], r: ['2024']};
-	assert.equal(BackupV1.fixReadDates(listed), listed);
-	assert.deepEqual(Backup.read({books: [{t: 'A', a: ['B'], r: '2024'}], seriesInfo: {}}).books[0].read, ['2024']);
-	assert.deepEqual(Backup.read([{t: 'A', a: ['B'], r: '2024'}]).books[0].read, ['2024']);
 });
 
 // -------------------------------------------------------------------- CSV
@@ -998,8 +991,8 @@ test('Goodreads titles with the series after a colon', () => {
 	]);
 });
 
-test('books imported with the series in the title are split on load, never changing a series', () => {
-	const [plain, same, numbered, other, otherNumber, paren, nothing] = BackupV1.fixBooks([
+test('books imported with the series in the title can be split, never changing a series', () => {
+	const [plain, same, numbered, other, otherNumber, paren, nothing] = [
 		{t: 'The First Adventure: Fantasy Adventures, Book 1', a: ['Ann']},
 		{t: 'The First Adventure: Fantasy Adventures, Book 1', a: ['Ann'], s: 'The Fantasy Adventures Series'},
 		{t: 'Second Wind: Fantasy Adventures, Book 2', a: ['Ann'], s: 'Fantasy Adventures', sn: '2', r: ['2024']},
@@ -1007,7 +1000,7 @@ test('books imported with the series in the title are split on load, never chang
 		{t: 'Second Wind: Fantasy Adventures, Book 2', a: ['Ann'], s: 'Fantasy Adventures', sn: '7'},
 		{t: 'Kept (Fantasy Adventures, #3)', a: ['Ann']},
 		{t: 'Lantern (Unabridged)', a: ['Ann']},
-	]);
+	].map(Book.fixSeriesTitle);
 	assert.deepEqual(plain, {t: 'The First Adventure', a: ['Ann'], s: 'Fantasy Adventures', sn: '1'});
 	assert.deepEqual(same, {t: 'The First Adventure', a: ['Ann'], s: 'The Fantasy Adventures Series', sn: '1'});
 	assert.deepEqual(numbered, {t: 'Second Wind', a: ['Ann'], s: 'Fantasy Adventures', sn: '2', r: ['2024']});
@@ -1302,23 +1295,6 @@ test('ISBNs: one per edition, so another ISBN becomes another edition, stored in
 	assert.deepEqual(Edition.splitIsbns({ext: {'audible.com': 'B1'}, isbn: 'soon'}), [
 		{ext: {'audible.com': 'B1'}, isbn: 'soon'},
 	]); // left for validate() to report
-	// the lists of ISBNs from before one ISBN per edition are migrated on load; an ISBN another edition has is that edition
-	assert.deepEqual(
-		BackupV1.fixBooks([
-			{
-				t: 'A',
-				a: ['B'],
-				...ed({ext: {'audible.com': 'B1'}, isbn: [ISBN_A, ISBN_B]}, {ext: {goodreads: '7'}, isbn: [ISBN_B]}),
-			},
-		])[0].e,
-		[
-			{ext: {'audible.com': 'B1'}, isbn: ISBN_A},
-			{ext: {goodreads: '7'}, isbn: ISBN_B},
-		],
-	);
-	assert.deepEqual(BackupV1.fixBooks([{t: 'A', a: ['B'], ...ed({isbn: '978-0-00-000000-2'})}])[0].e, [
-		{isbn: ISBN_A},
-	]);
 	assert.deepEqual(Book.tidyJSON({t: 'A', a: ['B'], ...ed({isbn: ['0-306-40615-2', ISBN_BOX, ' bad  one ']})}).e, [
 		{isbn: ISBN_BOX},
 		{isbn: 'bad one'},
@@ -1437,7 +1413,7 @@ test('exclusions read an ASIN in any case, and keep a line that is no entry with
 	assert.equal(ex.add('the lost voyage'), 'the lost voyage', 'kept as written');
 	assert.equal(ex.add('The Lost Voyage'), null, 'once');
 	// the Check names it
-	const catalog = Backup.toCatalog({books: [{t: 'Kept', a: ['Ann Vale']}], excluded: ['The Lost Voyage']});
+	const catalog = catalogFixture({books: [{t: 'Kept', a: ['Ann Vale']}], excluded: ['The Lost Voyage']});
 	assert.ok(
 		Check.check(catalog).warnings.some((w: any) =>
 			/^exclusions: 'The Lost Voyage' is not an id \(ASIN, "ISBN 978…", "Goodreads 12345", "Hardcover 12345"\) or "Title \| Author"/.test(
@@ -1513,36 +1489,6 @@ test('missing: a total far above any series is taken for a typo, not listed numb
 });
 
 // ---------------------------------------------------------------- editions
-test('editions: a book from before editions gets its ids and ISBNs as its first edition', () => {
-	const [old] = BackupV1.fixBooks([{t: 'A', a: ['B'], id: 'B1', gr: '7', isbn: '978-0-00-000000-2', r: ['2024']}]);
-	assert.deepEqual(old, {
-		t: 'A',
-		a: ['B'],
-		r: ['2024'],
-		e: [{ext: {'audible.com': 'B1', goodreads: '7'}, isbn: ISBN_A}],
-	});
-	// half migrated by hand: the old fields fill in the edition with the same ASIN, or come first
-	assert.deepEqual(
-		BackupV1.fixEditions({
-			t: 'A',
-			a: ['B'],
-			gr: '7',
-			e: [{ext: {'audible.com': 'B2'}}, {ext: {'audible.com': 'B1'}, isbn: ISBN_A}],
-		}).e,
-		[{ext: {goodreads: '7'}}, {ext: {'audible.com': 'B2'}}, {ext: {'audible.com': 'B1'}, isbn: ISBN_A}],
-	);
-	assert.deepEqual(
-		BackupV1.fixEditions({t: 'A', a: ['B'], id: 'B1', gr: '7', e: [{ext: {'audible.com': 'B1'}, p: ['P']}]}).e,
-		[{ext: {'audible.com': 'B1', goodreads: '7'}, p: ['P']}],
-	);
-	assert.deepEqual(BackupV1.fixEditions({t: 'A', a: ['B'], e: []}), {t: 'A', a: ['B']});
-	const current = {t: 'A', a: ['B'], e: [{ext: {'audible.com': 'B1'}}]};
-	assert.deepEqual(BackupV1.fixEditions(current), current);
-	assert.deepEqual(json(Backup.read([{t: 'A', a: ['B'], id: 'B1'}]).books[0].editions), [
-		{ext: {'audible.com': 'B1'}},
-	]);
-});
-
 test('editions: validation of fields, and of a box set edition shared by several titles', () => {
 	const box = {ext: {'audible.com': 'BBOX'}, isbn: ISBN_BOX, p: ['Gull Audio'], len: 1200};
 	const clean = [
@@ -2018,7 +1964,7 @@ test('editions as text: formatted for the card and read back from the form', () 
 	);
 });
 
-test('ASINs by site: read from text, an ASIN without a site is audible.com\'s, and old "id" ASINs are audible.com\'s', () => {
+test("ASINs by site: read from text, an ASIN without a site is audible.com's", () => {
 	assert.deepEqual(
 		Edition.parseSiteIds(
 			'asin',
@@ -2064,23 +2010,6 @@ test('ASINs by site: read from text, an ASIN without a site is audible.com\'s, a
 		E({ext: {'amazon.com': 'B2', 'audible.co.uk': 'B1'}}).format(),
 		'ASIN audible.co.uk B1, amazon.com B2',
 	);
-	// an edition's ASIN from before sites ("id") is audible.com's
-	assert.deepEqual(
-		BackupV1.fixBooks([
-			{
-				t: 'A',
-				a: ['B'],
-				e: [
-					{id: 'B1', gr: '7'},
-					{id: 'B2', asin: {'amazon.com': 'B3'}},
-				],
-			},
-		])[0].e,
-		[{ext: {'audible.com': 'B1', goodreads: '7'}}, {ext: {'audible.com': 'B2', 'amazon.com': 'B3'}}],
-	);
-	// one that disagrees with the audible.com ASIN it has is left for validate() to report
-	const [odd] = BackupV1.fixBooks([{t: 'A', a: ['B'], e: [{id: 'B1', asin: {'audible.com': 'B2'}}]}]);
-	assert.ok(Check.validate([odd], {}).errors.some((e: any) => e.includes("unknown key 'id'")));
 	assert.ok(
 		Check.validate([book('A', 'B', ed({ext: {'kobo.com': 'B1'}}))], {}).warnings.some((e: any) =>
 			e.includes("'kobo.com' is not an external catalog this app knows"),
@@ -2412,58 +2341,6 @@ test('editions that do not disagree on an ASIN, Goodreads id or ISBN can be join
 	);
 });
 
-test('narrators: a narrator on the book moves onto its editions', () => {
-	// a narrator on the book was one text, from before narrators were lists
-	assert.deepEqual(
-		BackupV1.fixBooks([
-			{
-				t: 'A',
-				a: 'B',
-				n: 'Ann Vale',
-				e: [{ext: {'audible.com': 'B1'}}, {ext: {'audible.com': 'B2'}, n: 'R. T. Hale'}],
-			},
-		]),
-		[
-			{
-				t: 'A',
-				a: ['B'],
-				e: [
-					{ext: {'audible.com': 'B1'}, n: ['Ann Vale']},
-					{ext: {'audible.com': 'B2'}, n: ['R. T. Hale']},
-				],
-			},
-		],
-	);
-	assert.deepEqual(BackupV1.fixBooks([{t: 'A', a: 'B', n: 'Ann Vale'}]), [
-		{t: 'A', a: ['B'], e: [{n: ['Ann Vale']}]},
-	]);
-	assert.deepEqual(BackupV1.fixEditions({t: 'A', a: ['B'], n: ' '}), {t: 'A', a: ['B']});
-	// from before editions: ids and narrator make one edition
-	assert.deepEqual(BackupV1.fixBooks([{t: 'A', a: 'B', n: 'Ann Vale', id: 'B1'}])[0].e, [
-		{ext: {'audible.com': 'B1'}, n: ['Ann Vale']},
-	]);
-	assert.deepEqual(Check.validate(BackupV1.fixBooks([{t: 'A', a: 'B', n: 'Ann Vale', id: 'B1'}]), {}), {
-		errors: [],
-		warnings: [],
-	});
-	assert.ok(
-		Check.validate([{t: 'A', a: ['B'], n: ['Ann Vale']}], {}).errors.some((e: any) =>
-			e.includes("unknown key 'n'"),
-		),
-	);
-
-	assert.deepEqual(
-		B(
-			book('A', 'B', ed({n: ['Ann Vale']}, {n: ['R. T. Hale']}, {n: ['Ann Vale']}, {ext: {'audible.com': 'B3'}})),
-		).narrators(),
-		['Ann Vale', 'R. T. Hale'],
-	);
-	// an import's narrator never replaces the one you have
-	const existing = [book('One', 'Author', ed({ext: {'audible.com': 'B1'}, n: ['Mine']}))];
-	merge(existing, [book('One', 'Author', ed({ext: {goodreads: '7'}, n: ['A guess']}))]);
-	assert.deepEqual(existing[0].e, [{ext: {'audible.com': 'B1', goodreads: '7'}, n: ['Mine']}]);
-});
-
 test('text helpers: a count with its word, a long list cut to its first three, and what went wrong, whatever was thrown', () => {
 	assert.equal(Text.plural(1, 'book'), '1 book');
 	assert.equal(Text.plural(0, 'book'), '0 books');
@@ -2487,7 +2364,7 @@ test('an edition is found by its external ids and its ISBN', () => {
 });
 
 test("the errors that stop an import are the books', not the series info's", () => {
-	const catalog = Backup.toCatalog({
+	const catalog = catalogFixture({
 		books: [
 			{t: 'Gull Song', a: ['Ann Vale'], s: 'Gull Isle', e: [{d: '2020-01-01'}]},
 			{t: 'Lone', a: ['Ann Vale'], sn: '2', e: [{d: '2020-01-01'}]},
@@ -2513,7 +2390,7 @@ test('a Hardcover book starts a stored book with its title, authors and featured
 	});
 });
 
-test('authors and narrators are lists; comma separated text from before is split on load', () => {
+test('authors and narrators are lists', () => {
 	assert.deepEqual(Text.splitNames('Ann Vale, R. T. Hale; Bo Reed & Cy Hale and Di Moss'), [
 		'Ann Vale',
 		'R. T. Hale',
@@ -2526,25 +2403,6 @@ test('authors and narrators are lists; comma separated text from before is split
 	assert.deepEqual(Text.splitNames(''), []);
 	assert.equal(Text.namesText(['Ann Vale', 'Bo Reed']), 'Ann Vale, Bo Reed');
 
-	const old = {
-		t: 'Old',
-		a: 'Ann Vale, Bo Reed',
-		e: [
-			{ext: {'audible.com': 'B1'}, n: 'Cy Hale & Di Moss'},
-			{ext: {'audible.com': 'B2'}, n: ['Kept, As Is']},
-		],
-	};
-	assert.deepEqual(BackupV1.fixBooks([old]), [
-		{
-			t: 'Old',
-			a: ['Ann Vale', 'Bo Reed'],
-			e: [
-				{ext: {'audible.com': 'B1'}, n: ['Cy Hale', 'Di Moss']},
-				{ext: {'audible.com': 'B2'}, n: ['Kept, As Is']},
-			],
-		},
-	]);
-	assert.deepEqual(BackupV1.fixBooks([{t: 'No Author', a: '  '}]), [{t: 'No Author'}]);
 	assert.deepEqual(Book.tidyJSON({t: 'T', a: ['A.B.  Quill', 'A. B. Quill'], e: [{n: ['R.T. Hale']}]}), {
 		t: 'T',
 		a: ['A. B. Quill'],
@@ -2567,23 +2425,12 @@ test('authors and narrators are lists; comma separated text from before is split
 	]) {
 		assert.ok(errors.includes(needle), needle);
 	}
-	assert.deepEqual(Check.validate(BackupV1.fixBooks([old]), {}), {errors: [], warnings: []});
 	assert.ok(
 		Check.validate([{t: 'A', a: ['X'], e: [{n: ['R.T. Hale']}]}], {}).warnings.some((w: any) =>
 			w.includes("narrator 'R.T. Hale'"),
 		),
 	);
 
-	// matching goes by the first author, as it did when authors were text, so keys and marks stay the same
-	const loaded = (rec: any) => B(BackupV1.fixBooks([rec])[0]);
-	assert.deepEqual(
-		B({t: 'Old', a: ['Ann Vale', 'Bo Reed']}).keys(),
-		loaded({t: 'Old', a: 'Ann Vale, Bo Reed'}).keys(),
-	);
-	assert.equal(
-		Duplicates.pairKey(B({t: 'X', a: ['Ann Vale', 'Bo Reed']}), B({t: 'Y', a: ['Cy Hale']})),
-		Duplicates.pairKey(loaded({t: 'X', a: 'Ann Vale, Bo Reed'}), loaded({t: 'Y', a: 'Cy Hale'})),
-	);
 	assert.deepEqual(B({t: 'Gone', a: ['Ann Vale', 'Bo Reed']}).exclusionEntries(), ['Gone | Ann Vale, Bo Reed']);
 	assert.ok(Exclusions.parse('Gone | Ann Vale, Bo Reed').covers(B({t: 'Gone', a: ['Ann Vale']})));
 
@@ -2600,7 +2447,7 @@ test('authors and narrators are lists; comma separated text from before is split
 		'Di Moss',
 	]);
 
-	// imports give lists: Audible's and Goodreads' columns are split, and so are books from before, on load
+	// imports give lists: Audible's and Goodreads' columns are split
 	const [rec] = new AudibleImporter().rowToBook({
 		Title: 'T',
 		Authors: 'Ann Vale, Bo Reed',
@@ -2619,18 +2466,15 @@ test('authors and narrators are lists; comma separated text from before is split
 		.books[0];
 	assert.deepEqual([gr.authors, gr.editions[0].narrators], [['Ann Vale'], ['Cy Hale', 'Di Moss']]);
 	const existing: any[] = [];
-	merge(
-		existing,
-		BackupV1.fixBooks([
-			{
-				t: 'Text',
-				a: 'Ann Vale, Bo Reed',
-				s: 'Saga',
-				sn: '1-2',
-				e: [{ext: {'audible.com': 'BBOX'}, n: 'Cy Hale'}],
-			},
-		]),
-	);
+	merge(existing, [
+		{
+			t: 'Text',
+			a: ['Ann Vale', 'Bo Reed'],
+			s: 'Saga',
+			sn: '1-2',
+			e: [{ext: {'audible.com': 'BBOX'}, n: ['Cy Hale']}],
+		},
+	]);
 	assert.deepEqual(
 		existing.map(b => [b.a, b.e[0].n]),
 		Array(3).fill([['Ann Vale', 'Bo Reed'], ['Cy Hale']]),
@@ -2642,10 +2486,8 @@ test('authors and narrators are lists; comma separated text from before is split
 
 test('backups carry the "Not duplicates" marks, and not-duplicates.txt lists them one per line', () => {
 	const marks = ['["a","b","",""] ["c","b","",""]'];
-	assert.deepEqual(Backup.read({books: [], notDuplicates: marks}).notDuplicates, marks);
-	assert.equal(Backup.read({books: []}).notDuplicates, null);
-	assert.equal(Backup.read([]).notDuplicates, null);
-	assert.throws(() => Backup.read({books: [], notDuplicates: [1]}), /notDuplicates is not a list of strings/);
+	assert.deepEqual(Backup.read(Backup.write(catalogFixture({books: [], notDuplicates: marks}))).notDuplicates, marks);
+
 	assert.deepEqual(
 		Duplicates.parseMarks('# header\n\n' + marks[0] + '\r\n  ' + marks[0] + '  \n["editions","id B1"]'),
 		[marks[0], '["editions","id B1"]'],
@@ -2653,11 +2495,11 @@ test('backups carry the "Not duplicates" marks, and not-duplicates.txt lists the
 	assert.deepEqual(Duplicates.parseMarks(''), []);
 });
 
-// ------------------------------------------------------------ version 2 backups
+// ------------------------------------------------------------ backups
 // A catalog with a box set (one edition on two titles), series and people with info, one with no books, marks and exclusions.
-const v2Catalog = () => {
+const backupCatalog = () => {
 	let n = 0;
-	const catalog = Backup.toCatalog({
+	const catalog = catalogFixture({
 		books: [
 			book('Tide One', 'Ann Vale', {
 				s: 'Tide Saga',
@@ -2686,8 +2528,8 @@ const v2Catalog = () => {
 	return catalog;
 };
 
-test('a version 2 backup is the stored records by store and uid, without what is derived', () => {
-	const catalog = v2Catalog();
+test('a backup is the stored records by store and uid, without what is derived', () => {
+	const catalog = backupCatalog();
 	const backup = json(Backup.write(catalog));
 	assert.deepEqual(Object.keys(backup), [
 		'version',
@@ -2747,8 +2589,8 @@ test('a version 2 backup is the stored records by store and uid, without what is
 	}
 });
 
-test('a version 2 backup reads back as the catalog it was written from, ids and marks too', () => {
-	const catalog = v2Catalog();
+test('a backup reads back as the catalog it was written from, ids and marks too', () => {
+	const catalog = backupCatalog();
 	const read = Backup.toCatalog(JSON.parse(JSON.stringify(Backup.write(catalog))));
 	const sorted = (c: any) => ({...json(c), excluded: [...c.exclusions.entries].sort()});
 	assert.deepEqual(sorted(read), sorted(catalog));
@@ -2759,13 +2601,11 @@ test('a version 2 backup reads back as the catalog it was written from, ids and 
 	);
 	const backup = Backup.read(json(Backup.write(catalog)));
 	assert.deepEqual(json(backup.marks), json([...catalog.marks.values()]));
-	// Restore takes it alone among the files
-	assert.equal(Backup.readFiles([{name: 'b.json', text: JSON.stringify(Backup.write(catalog))}]).books.length, 3);
 	// a hand-written one may leave out the empty parts
 	assert.deepEqual(
 		json(
 			Backup.toCatalog({
-				version: 2,
+				version: Backup.VERSION,
 				books: {b: {title: 'Alone', authorIds: ['a']}},
 				contributors: {a: {kind: 'author', name: 'Me'}},
 			}).books,
@@ -2774,35 +2614,18 @@ test('a version 2 backup reads back as the catalog it was written from, ids and 
 	);
 });
 
-test('a backup without a version is version 1, read by BackupV1 alone', () => {
-	const v1 = {
-		books: [book('Tide One', 'Ann Vale', {s: 'Tide Saga'})],
-		seriesInfo: {'Tide Saga': {total: 3}},
-		ids: {series: {'Tide Saga': 's1'}},
-	};
-	assert.deepEqual(json(Backup.read(v1)), json(new Backup(BackupV1.read(v1))));
-	assert.equal(BackupV1.read(v1).nameIds.series.get('Tide Saga'), 's1');
-	assert.deepEqual(
-		BackupV1.fromFiles([
-			{name: 'books.json', text: '[]'},
-			{name: 'excluded.txt', text: 'BGONE\n'},
-		]),
-		{books: [], excluded: ['BGONE']},
-	);
-	// several files are always version 1's: a later version is one file
-	const v2 = Backup.write(v2Catalog());
-	assert.throws(
-		() =>
-			Backup.readFiles([
-				{name: 'b.json', text: JSON.stringify(v2)},
-				{name: 'excluded.txt', text: ''},
-			]),
-		/b\.json: not one of the catalog's files/,
-	);
+test('backups in older formats are refused', () => {
+	const current = Backup.write(backupCatalog());
+	for (const version of Array.from({length: Backup.VERSION - 1}, (_, i) => i + 1)) {
+		assert.throws(() => Backup.read({...current, version}), /no longer supported/);
+		assert.throws(() => Backup.records({...current, version}), /no longer supported/);
+	}
+	for (const legacy of [[], {books: []}])
+		assert.throws(() => Backup.read(legacy), /choose a catalog backup in version/);
 });
 
-test('a version 2 backup that is not one is refused, saying why', () => {
-	const backup = () => json(Backup.write(v2Catalog()));
+test('a malformed backup is refused, saying why', () => {
+	const backup = () => json(Backup.write(backupCatalog()));
 	const id = (b: any) => Object.keys(b.books)[0];
 	const cases: [(b: any) => void, RegExp][] = [
 		[
@@ -2876,7 +2699,7 @@ test('a version 2 backup that is not one is refused, saying why', () => {
 });
 
 test('merging a backup: a series or person it has under our id but another name is ours, renamed on one side', () => {
-	const mine = v2Catalog();
+	const mine = backupCatalog();
 	const there = Backup.toCatalog(json(Backup.write(mine))); // the same catalog on another device
 	there.renameEntry('series', 'Tide Saga', 'The Tide Saga');
 	there.renameEntry('authors', 'Bo Reed', 'Bo Reede');
@@ -2934,7 +2757,7 @@ test('merging a backup from another device keeps what each side added, edited an
 			book('Removed Here', 'Ann Vale'),
 			book('Same Both', 'Ann Vale', ed({n: ['Ivo Brandt']})),
 		],
-		seriesInfo: {'Tide Saga': {total: '3', status: 'ongoing'}},
+		seriesInfo: {'Tide Saga': {total: 3, status: 'ongoing'}},
 		excluded: ['BGONE', 'Removed There | Ann Vale'],
 	};
 	const exclusions = Exclusions.parse('Removed Here | Ann Vale\n');
@@ -2988,8 +2811,8 @@ test('merging a backup adds the backup\'s "Not duplicates" marks to ours', () =>
 test('merging a backup: where both changed a title or series info, ours wins unless the backup is preferred', () => {
 	const mine = [book('Lantern Road', 'Ann Vale', {s: 'Tide Saga', sn: '1', ...ed({ext: {'audible.com': 'B1'}})})];
 	const theirs = book('The Lantern Road', 'Ann Vale', {s: 'Tide Saga', sn: '1', ...ed({ext: {'audible.com': 'B1'}})});
-	const info = {'Tide Saga': {total: '3', status: 'ongoing'}};
-	const backup = {books: [theirs], seriesInfo: {'Tide Saga': {total: '4', status: 'complete'}}, excluded: []};
+	const info = {'Tide Saga': {total: 3, status: 'ongoing'}};
+	const backup = {books: [theirs], seriesInfo: {'Tide Saga': {total: 4, status: 'complete'}}, excluded: []};
 
 	const keep = mergeBackup(mine, info, null, backup);
 	assert.equal(keep.books[0].t, 'Lantern Road');
@@ -3076,38 +2899,6 @@ test('author info: validated, ids checked against their catalogs', () => {
 	);
 });
 
-test("author info from before ids: the address of each page becomes its id, and one that can't be read is kept as a link", () => {
-	assert.deepEqual(
-		Contributor.fixLinks(
-			{
-				bio: 'Hi.',
-				audible: 'https://www.audible.co.uk/author/Ann-Vale/B0ANNVALE1?ref=x',
-				goodreads: 'https://www.goodreads.com/author/show/1.Ann_Vale',
-				hardcover: 'https://hardcover.app/authors/ann-vale',
-			},
-			'authors',
-		),
-		{bio: 'Hi.', ext: {'audible.co.uk': 'B0ANNVALE1', goodreads: '1', hardcover: 'ann-vale'}},
-	);
-	assert.deepEqual(
-		Contributor.fixLinks({goodreads: 'https://www.goodreads.com/list/show/5', hardcover: ''}, 'authors'),
-		{links: ['https://www.goodreads.com/list/show/5']},
-		'not an author page',
-	);
-	assert.deepEqual(
-		Contributor.fixLinks({audible: 'https://www.audible.com/search?searchNarrator=Cy+Hale'}, 'narrators'),
-		{ext: {'audible.com': 'Cy Hale'}},
-	);
-	assert.deepEqual(Contributor.fixLinks({bio: 'Hi.'}, 'authors'), {bio: 'Hi.'}, 'nothing to do');
-	// the catalog reads an old entry in the current format
-	const catalog = Backup.toCatalog({
-		books: [book('A', 'Ann Vale')],
-		authors: {'Ann Vale': {goodreads: 'https://www.goodreads.com/author/show/1'}},
-	});
-	assert.deepEqual(json(catalog.infoByName('authors').get('Ann Vale')), {ext: {goodreads: '1'}});
-	assert.deepEqual(ExternalCatalog.url('goodreads', 'author', '1'), 'https://www.goodreads.com/author/show/1');
-});
-
 test('narrator and publisher info: names come from the editions, and backups carry and merge it', () => {
 	const books = [book('Lantern Road', 'Ann Vale', {e: [{n: ['Cy Hale'], p: ['Gull Audio']}]})];
 	assert.deepEqual(
@@ -3123,22 +2914,25 @@ test('narrator and publisher info: names come from the editions, and backups car
 		"publishers['Gull Audio']: 'url' must be a web address starting with http:// or https://",
 	]);
 	// the Check looks at all three
-	const catalog = Backup.toCatalog({
+	const catalog = catalogFixture({
 		books,
 		narrators: {Nobody: {bio: 'Hi.'}},
 		publishers: {'Gull Audio': {note: 'x'}},
 	});
 	const found = Check.check(catalog, {contributors: true});
 	assert.deepEqual([found.errors, found.warnings], [["publishers['Gull Audio']: unknown keys ['note']"], []]);
-	// backups: read, older ones have none, and merging adds the backup's
-	assert.equal(Backup.read({books: []}).narrators, null);
-	assert.throws(() => Backup.read({books: [], publishers: []}), /publishers is not an object/);
-	const mine = Backup.toCatalog({books, narrators: {'Cy Hale': {bio: 'Mine.'}}});
-	const m = Backup.read({
-		books,
-		narrators: {'Cy Hale': {bio: 'Theirs.'}},
-		publishers: {'Gull Audio': {bio: 'Theirs.'}},
-	}).mergeInto(mine);
+	// Merging adds contributor info from the backup.
+
+	const mine = catalogFixture({books, narrators: {'Cy Hale': {bio: 'Mine.'}}});
+	const m = Backup.read(
+		Backup.write(
+			catalogFixture({
+				books,
+				narrators: {'Cy Hale': {bio: 'Theirs.'}},
+				publishers: {'Gull Audio': {bio: 'Theirs.'}},
+			}),
+		),
+	).mergeInto(mine);
 	assert.deepEqual([m.narratorsKept, m.publishersAdded], [['Cy Hale'], ['Gull Audio']]);
 	assert.deepEqual(json(Object.fromEntries(m.narrators)), {'Cy Hale': {bio: 'Mine.'}});
 	assert.deepEqual(json(mine.clone()).publishers, {});
@@ -3154,7 +2948,7 @@ test('narrator and publisher info: names come from the editions, and backups car
 		'ids',
 	]);
 	assert.deepEqual(
-		Object.keys(json(Backup.toCatalog({books: []}))),
+		Object.keys(json(catalogFixture({books: []}))),
 		['books', 'seriesInfo', 'authors', 'narrators', 'publishers', 'places', 'excluded', 'notDuplicates'],
 		'no ids when there are none',
 	);
@@ -3231,16 +3025,11 @@ test("narrators' and publishers' works come from the editions, each book once", 
 	assert.deepEqual(catalog.works('narrators', 'Nobody'), {series: [], titles: []});
 });
 
-test('backups carry author info and exclusions, and older ones have neither', () => {
-	const authors = {'Ann Vale': {bio: 'Hi.'}};
-	assert.deepEqual(json(Object.fromEntries(Backup.read({books: [], authors}).authors!)), authors);
-	assert.equal(Backup.read({books: []}).authors, null);
-	assert.equal(Backup.read([]).authors, null);
-	assert.throws(() => Backup.read({books: [], authors: []}), /authors is not an object/);
-	assert.deepEqual(Backup.read({books: [], seriesInfo: {}, excluded: ['B9']}).excluded, ['B9']);
-	assert.equal(Backup.read({books: [], seriesInfo: {}}).excluded, null);
-	assert.throws(() => Backup.read({books: [], excluded: 'B9'}), /excluded/);
-	assert.throws(() => Backup.read({books: [], excluded: [7]}), /excluded/);
+test('backups carry author info and exclusions', () => {
+	const authors = {'Ann Vale': {bio: 'Writes.'}};
+	const backup = Backup.read(Backup.write(catalogFixture({books: [], authors, excluded: ['B9']})));
+	assert.deepEqual(json(Object.fromEntries(backup.authors)), authors);
+	assert.deepEqual(backup.excluded, ['B9']);
 });
 
 test('merging a backup: a book the backup still has is not removed, and the same catalog merges to itself', () => {
@@ -3320,43 +3109,6 @@ test("Hardcover ids: an edition id names an edition, the book id is the book's",
 			book('Two', 'Ann Vale', {ext: {hardcover: '77'}}),
 		]),
 		[],
-	);
-});
-
-test('Hardcover book ids move from the editions to the book on load', () => {
-	// the book's own Hardcover book before a box set's, whose edition (and so its id) is on each of its titles
-	const books = BackupV1.fixBooks([
-		book(
-			'One',
-			'Ann Vale',
-			ed(
-				{asin: {'audible.com': 'BBOX'}, hc: '700', hcb: '70'},
-				{asin: {'audible.com': 'B1'}, hc: '711', hcb: '71'},
-			),
-		),
-		book('Two', 'Ann Vale', ed({asin: {'audible.com': 'BBOX'}, hc: '700', hcb: '70'})),
-		book('Three', 'Ann Vale', {hcb: '73', ...ed({asin: {'audible.com': 'B3'}, hcb: '99'})}),
-		book('Four', 'Ann Vale', ed({hcb: '74'})),
-	]);
-	assert.deepEqual(books, [
-		{
-			t: 'One',
-			a: ['Ann Vale'],
-			ext: {hardcover: '71'},
-			e: [{ext: {'audible.com': 'BBOX', hardcover: '700'}}, {ext: {'audible.com': 'B1', hardcover: '711'}}],
-		},
-		{t: 'Two', a: ['Ann Vale'], ext: {hardcover: '70'}, e: [{ext: {'audible.com': 'BBOX', hardcover: '700'}}]},
-		{t: 'Three', a: ['Ann Vale'], ext: {hardcover: '73'}, e: [{ext: {'audible.com': 'B3'}}]},
-		{t: 'Four', a: ['Ann Vale'], ext: {hardcover: '74'}},
-	]);
-	assert.deepEqual(Check.validate(books, {}), {errors: [], warnings: []});
-	assert.match(
-		Check.validate([book('A', 'B', ed({ext: {'audible.com': 'B1'}, hcb: '7'}))], {}).errors.join('\n'),
-		/unknown key 'hcb'/,
-	);
-	assert.match(
-		Check.validate([book('A', 'B', {ext: {hardcover: 'x7'}})], {}).errors.join('\n'),
-		/'x7' is not Hardcover's id of a book/,
 	);
 });
 
@@ -4365,7 +4117,7 @@ const recordsOf = (catalog: any, newId = numbered()) => CatalogRecords.fromCatal
 const withoutIds = (x: any) => JSON.parse(JSON.stringify(x), (k, v) => (k === 'uid' || k === 'ids' ? undefined : v));
 const BOX = {ext: {'audible.com': 'B0BOX00001'}, n: ['Cy Hale'], p: ['Gull Audio']};
 const shelf = () =>
-	Backup.toCatalog({
+	catalogFixture({
 		books: [
 			{
 				t: 'The Glass Orchard',
@@ -4493,7 +4245,7 @@ test('records: ids stay, a copy that differs or an id used twice gets its own, a
 });
 
 test("a book's editions are kept in order of release, earliest first, and those without a date last", () => {
-	const catalog = Backup.toCatalog({
+	const catalog = catalogFixture({
 		books: [
 			book('Fern 1', 'Bo Reed', {
 				e: [
@@ -4531,7 +4283,7 @@ test("a book's editions are kept in order of release, earliest first, and those 
 });
 
 test('renameEntry renames a person on every book, keeping their id, or joins one the catalog has', () => {
-	const catalog = Backup.toCatalog({
+	const catalog = catalogFixture({
 		books: [
 			book('Fern 1', 'Bo Reed', {a: ['Bo Reed', 'B. Reed'], e: [{n: ['Cy Hale', 'C. Hale'], p: ['Gull Audio']}]}),
 			book('Fern 2', 'B. Reed', {e: [{n: ['C. Hale'], p: ['Gull Press']}]}),
@@ -4571,7 +4323,7 @@ test('renameEntry renames a person on every book, keeping their id, or joins one
 });
 
 test('removeEntry takes a series or person off every book, and refuses to leave a book without an author', () => {
-	const catalog = Backup.toCatalog({
+	const catalog = catalogFixture({
 		books: [
 			book('Fern 1', 'Bo Reed', {
 				a: ['Bo Reed', 'Ann Vale'],
@@ -4662,7 +4414,7 @@ test('records: marks point at books, so they hold when a book is retitled', () =
 });
 
 test('records: what a record has no place for is named, so it is fixed before it is stored', () => {
-	const catalog = Backup.toCatalog({books: [{t: 'Odd', a: ['Me'], g: 5, e: [{len: '10h', x: 1}]}], seriesInfo: {}});
+	const catalog = catalogFixture({books: [{t: 'Odd', a: ['Me'], g: 5, e: [{len: '10h', x: 1}]}], seriesInfo: {}});
 	assert.deepEqual(CatalogRecords.unstorable(catalog), [
 		"book #0 ('Odd'): 'g'",
 		"book #0 ('Odd') edition #1: 'len', 'x'",
@@ -4831,8 +4583,8 @@ test('a save takes in what another tab saved, unless both changed the same entry
 	]);
 });
 
-test('records: external ids are kept by catalog and indexed; records from before them are read and saved again', async () => {
-	const catalog = Backup.toCatalog({
+test('records: external ids are kept by catalog and indexed', () => {
+	const catalog = catalogFixture({
 		books: [
 			{
 				t: 'Tidewater',
@@ -4862,72 +4614,18 @@ test('records: external ids are kept by catalog and indexed; records from before
 			['audible.com B0ANNVALE1', 'hardcover ann-vale'],
 		],
 	);
-	assert.equal(CatalogRecords.outdated(records), false);
 	assert.deepEqual(withoutIds(CatalogRecords.toCatalog(records)), withoutIds(catalog));
-
-	// a database from before (version 1): ids under keys of their own, and the books' hardcoverId index
-	const factory = new FakeIndexedDB();
-	await new Promise<void>((resolve, reject) => {
-		const req = factory.open('audiobook-catalog', 1);
-		req.onupgradeneeded = () => {
-			const db = req.result;
-			for (const store of CatalogRecords.STORE_NAMES)
-				db.createObjectStore(store, {keyPath: CatalogRecords.STORES[store].keyPath});
-			db.createObjectStore('meta', {keyPath: 'key'});
-			req.transaction.objectStore('books').createIndex('hardcoverId', 'hardcoverId');
-		};
-		req.onsuccess = () => {
-			const db = req.result,
-				tx = db.transaction([...CatalogRecords.STORE_NAMES, 'meta'], 'readwrite');
-			// records in the shape they had then
-			const old: any = structuredClone(records);
-			delete old.books[0].external;
-			delete old.books[0].externalKeys;
-			old.books[0].hardcoverId = '77';
-			delete old.editions[0].external;
-			Object.assign(old.editions[0], {asins: {'audible.com': 'B0TIDEWAT1'}, goodreadsId: '4242'});
-			const oldAnn = old.contributors.find((c: any) => c.name === 'Ann Vale')!;
-			delete oldAnn.external;
-			delete oldAnn.links;
-			delete oldAnn.externalKeys;
-			Object.assign(oldAnn, {
-				audible: 'https://www.audible.com/author/Ann-Vale/B0ANNVALE1',
-				hardcover: 'https://hardcover.app/authors/ann-vale',
-			});
-			for (const store of CatalogRecords.STORE_NAMES)
-				for (const rec of old[store]) tx.objectStore(store).put(rec);
-			tx.objectStore('meta').put({key: 'revision', value: 1});
-			tx.oncomplete = () => {
-				db.close();
-				resolve();
-			};
-		};
-		req.onerror = () => reject(req.error);
-	});
-	const db = await CatalogDatabase.open(asIndexedDB(factory), undefined, asKeyRange);
-	const books = db.db.transaction('books', 'readonly').objectStore('books');
-	assert.ok(
-		books.indexNames.contains('externalKeys') && !books.indexNames.contains('hardcoverId'),
-		'the indexes are brought up to date',
-	);
-	const loaded = await db.load();
-	assert.equal(CatalogRecords.outdated(loaded!.records), true);
-	const back = CatalogRecords.toCatalog(loaded!.records);
-	assert.deepEqual(json(back.books[0]).ext, {hardcover: '77'});
-	assert.deepEqual(json(back.books[0]).e[0].ext, {'audible.com': 'B0TIDEWAT1', goodreads: '4242'});
-	assert.deepEqual(json(back.infoByName('authors').get('Ann Vale')), {
-		ext: {'audible.com': 'B0ANNVALE1', hardcover: 'ann-vale'},
-	});
 });
 
 test('backups carry the ids: Restore keeps them, and Merge finds a book by its id first', () => {
 	const catalog = shelf();
 	recordsOf(catalog);
-	const backup = JSON.parse(JSON.stringify(catalog));
-	assert.equal(backup.books[0].uid, 'id-1');
-	assert.equal(backup.books[0].e[0].uid, 'id-5');
-	assert.deepEqual(backup.ids.series, {'Orchard Cycle': catalog.nameIds.series.get('Orchard Cycle')});
-	assert.deepEqual(Check.validate(backup.books, backup.seriesInfo).errors, [], 'the Check knows the ids');
+	const byName = json(catalog);
+	const backup = Backup.write(catalog);
+	assert.equal(byName.books[0].uid, 'id-1');
+	assert.equal(byName.books[0].e[0].uid, 'id-5');
+	assert.deepEqual(byName.ids.series, {'Orchard Cycle': catalog.nameIds.series.get('Orchard Cycle')});
+	assert.deepEqual(Check.validate(byName.books, byName.seriesInfo).errors, [], 'the Check knows the ids');
 	const restored = Backup.toCatalog(backup);
 	assert.deepEqual(
 		restored.books.map(b => b.id),
@@ -4935,11 +4633,10 @@ test('backups carry the ids: Restore keeps them, and Merge finds a book by its i
 	);
 	assert.deepEqual([...restored.nameIds.authors], [...catalog.nameIds.authors]);
 	// retitled on the other device: still the same book
-	backup.books[3].t = 'Harbor Lights';
+	backup.books['id-4'].title = 'Harbor Lights';
 	const m = Backup.read(backup).mergeInto(catalog, 'backup');
 	assert.equal(m.added.length, 0);
 	assert.deepEqual(m.books.map((b: any) => [b.id, b.title]).at(3), ['id-4', 'Harbor Lights']);
-	assert.throws(() => Backup.read({books: [], ids: {series: {X: 5}}}), /ids.series must map names to ids/);
 });
 
 // ------------------------------------------------------------------ comparing with another source
@@ -5118,7 +4815,7 @@ test('applying a comparison imports only the books picked, and replaces only the
 
 test("picking another catalog's name for a series renames the series, on all its books, keeping its id and info", () => {
 	const series = () => {
-		const catalog = Backup.toCatalog({
+		const catalog = catalogFixture({
 			books: [
 				{t: 'Salt Road', a: ['Ann Vale'], s: 'Gull Isles', sn: '1', e: [{ext: {'audible.com': 'B1'}}]},
 				{t: 'Paper Fen', a: ['Ann Vale'], s: 'Gull Isles', sn: '2', e: [{ext: {'audible.com': 'B2'}}]},
@@ -5635,7 +5332,7 @@ test("a book's AudiobookDB cover is kept by its key on the edition, and looked f
 	);
 	assert.deepEqual(Edition.fromJSON({ext: {audiobookdb: 'RlsGlass0001'}}).fillFrom(ed), ['img']);
 	// kept in this browser's records
-	const catalog = Backup.toCatalog({books: [json(book)]});
+	const catalog = catalogFixture({books: [json(book)]});
 	assert.deepEqual(CatalogRecords.toCatalog(recordsOf(catalog)).books[0].editions[1].covers, {audiobookdb: key});
 });
 
@@ -5863,82 +5560,6 @@ test('dates in words: as much of a date as is kept, in the language asked for', 
 	);
 	assert.equal(Text.listInWords(['a', 'b'], ['en-GB']), 'a and b');
 	assert.equal(Text.listInWords(['a'], ['en-GB']), 'a');
-});
-
-test("a series' site, from before authors and publishers kept their own, goes to its one author or publisher, else its note", () => {
-	const books = [
-		{t: 'One', a: ['Ann Vale'], s: 'Solo', sn: '1', e: [{ext: {'audible.com': 'B1'}, p: ['Gull Audio']}]},
-		{t: 'Two', a: ['Ann Vale'], s: 'Solo', sn: '2'},
-		{t: 'Three', a: ['Bo Reed'], s: 'Has Site', sn: '1'},
-		{t: 'Four', a: ['Cy Hale'], s: 'Pair', sn: '1', e: [{ext: {'audible.com': 'B4'}, p: ['Gull Audio']}]},
-		{t: 'Five', a: ['Di Moss'], s: 'Pair', sn: '2', e: [{ext: {'audible.com': 'B5'}, p: ['Gull Audio']}]},
-		{t: 'Six', a: ['Cy Hale'], s: 'Mixed', sn: '1', e: [{ext: {'audible.com': 'B6'}, p: ['Gull Audio']}]},
-		{t: 'Seven', a: ['Di Moss'], s: 'Mixed', sn: '2', e: [{ext: {'audible.com': 'B7'}, p: ['Owl Audio']}]},
-	];
-	const backup = Backup.read({
-		books,
-		seriesInfo: {
-			Solo: {url: ' https://example.com/ann '},
-			'Has Site': {total: 2, status: 'ongoing', url: 'https://example.com/bo-series'},
-			Pair: {total: 2, status: 'complete', url: 'https://example.com/gull'},
-			Mixed: {total: 3, status: 'ongoing', note: 'book 3 is announced', url: 'https://example.com/mixed'},
-			Bad: {note: 1, url: 'https://example.com/bad'},
-		},
-		authors: {'Bo Reed': {url: 'https://example.com/bo'}},
-		publishers: {},
-	});
-	assert.deepEqual(
-		json(Object.fromEntries(backup.series!)),
-		{
-			'Has Site': {total: 2, status: 'ongoing'},
-			Pair: {total: 2, status: 'complete'},
-			Mixed: {total: 3, status: 'ongoing', note: 'book 3 is announced; site: https://example.com/mixed'},
-			Bad: {note: 1, url: 'https://example.com/bad'},
-		},
-		"a series with nothing else goes; a note that isn't text keeps the site for the Check",
-	);
-	assert.deepEqual(
-		json(Object.fromEntries(backup.authors as Map<string, unknown>)),
-		{
-			'Bo Reed': {url: 'https://example.com/bo', links: ['https://example.com/bo-series']},
-			'Ann Vale': {url: 'https://example.com/ann'},
-		},
-		'their own site, or another link when they have one',
-	);
-	assert.deepEqual(json(Object.fromEntries(backup.publishers as Map<string, unknown>)), {
-		'Gull Audio': {url: 'https://example.com/gull'},
-	});
-
-	// a backup from before author info was kept has nowhere to put it but the note
-	const old = Backup.read({
-		books: books.slice(0, 2),
-		seriesInfo: {Solo: {total: 2, status: 'ongoing', url: 'https://example.com/ann'}},
-	});
-	assert.deepEqual(json(old.series!.get('Solo')), {
-		total: 2,
-		status: 'ongoing',
-		note: 'site: https://example.com/ann',
-	});
-	assert.deepEqual(Check.validate(books, {Solo: {total: 2, status: 'ongoing', url: 'https://example.com/'}}).errors, [
-		"series-info['Solo']: unknown keys ['url']",
-	]);
-
-	// records from before keep it on the series record; the whole catalog moves it, and is saved again
-	const catalog = Backup.toCatalog({
-		books: books.slice(0, 2),
-		seriesInfo: {Solo: {total: 2, status: 'ongoing'}},
-		authors: {},
-	});
-	const records = recordsOf(catalog);
-	// a series' site, kept on its record before
-	(records.series[0] as any).url = 'https://example.com/ann';
-	assert.equal(CatalogRecords.outdated(records), true);
-	const back = CatalogRecords.toCatalog(records);
-	assert.equal(back.moveSeriesSites(), true);
-	assert.deepEqual(json(back.infoByName('series').get('Solo')), {total: 2, status: 'ongoing'});
-	assert.deepEqual(json(back.infoByName('authors').get('Ann Vale')), {url: 'https://example.com/ann'});
-	assert.equal(back.moveSeriesSites(), false);
-	assert.equal(CatalogRecords.outdated(recordsOf(back)), false);
 });
 
 test('CatalogLookup.read names what was pasted: an ISBN, an address in a catalog, a bare id', () => {
@@ -6299,7 +5920,7 @@ test('a catalog written against the base classes alone: its client, its key and 
 	assert.equal(client.gap, CatalogClient.PAUSE_MS);
 	assert.equal(client.label, 'Shelfmark');
 	assert.equal(new ShelfmarkSync(client).label, 'Shelfmark');
-	const catalog = Backup.toCatalog({
+	const catalog = catalogFixture({
 		books: [book('One', 'Ann Vale', {s: 'Gull Isle', sn: '1'})],
 		seriesInfo: {'Gull Isle': {ext: {shelfmark: 'sm42'}}},
 	});
@@ -6539,7 +6160,7 @@ const audibleClient = () => {
 };
 
 test("AudibleSync compares a series' books with Audible's: the edition that is yours, else the one of its number", async () => {
-	const catalog = Backup.toCatalog({
+	const catalog = catalogFixture({
 		books: [
 			{t: 'Salt Road', a: ['Ann Vale'], s: 'Gull Isle', sn: '1', e: [{ext: {goodreads: '7001'}}]},
 			{
@@ -6628,7 +6249,7 @@ test("AudibleSync compares a series' books with Audible's: the edition that is y
 });
 
 test("AudibleSync says which of your ASINs Audible doesn't sell: maybe not audiobooks", async () => {
-	const catalog = Backup.toCatalog({
+	const catalog = catalogFixture({
 		books: [
 			{
 				t: 'The Lantern Keeper',
@@ -6672,7 +6293,7 @@ test("AudibleSync says which of your ASINs Audible doesn't sell: maybe not audio
 });
 
 test("AudibleSync reads a series by its books when Audible's answer for it has no title", async () => {
-	const catalog = Backup.toCatalog({
+	const catalog = catalogFixture({
 		books: [
 			{
 				t: 'The Lantern Keeper',
@@ -6736,7 +6357,7 @@ test('AudibleSync reads a series on the site of its books, and says when Audible
 	assert.equal(AudibleSync.siteOf([], undefined), 'audible.com');
 	assert.deepEqual(['02', '2.0', '1-03', '', 'one'].map(AudibleSync.numberKey), ['2', '2', '1-3', '', '']);
 
-	const catalog = Backup.toCatalog({
+	const catalog = catalogFixture({
 		books: [{t: 'Elsewhere', a: ['Bo Reed'], s: 'Far Shore', sn: '1', e: [{ext: {'audible.com': 'B0ELSEWHR1'}}]}],
 	});
 	const {client} = audibleClient();
@@ -6947,7 +6568,7 @@ test("a book takes the title an edition was released under, and that edition's t
 	);
 });
 
-test("editions' titles: stored and backed up (version 3), searched, and exported to Goodreads", () => {
+test("editions' titles: stored and backed up, searched, and exported to Goodreads", () => {
 	const catalog = new Catalog({books: [TWO_TITLES()]});
 	const records = CatalogRecords.fromCatalog(catalog);
 	assert.deepEqual(
@@ -6966,11 +6587,6 @@ test("editions' titles: stored and backed up (version 3), searched, and exported
 		Backup.read(backup).books[0].editions.map((ed: any) => ed.title),
 		[undefined, 'The Keeper of Lanterns'],
 	);
-	// a version 2 backup has no titles, and reads as it is
-	const older = JSON.parse(JSON.stringify({...backup, version: 2}));
-	for (const ed of Object.values<any>(older.editions)) delete ed.title;
-	assert.deepEqual(json(Backup.read(older).books[0]).t, 'The Lantern Keeper');
-
 	// Goodreads finds the US edition by its id, under the title it was published under
 	const us = B({
 		t: 'The Lantern Keeper',
@@ -6982,7 +6598,7 @@ test("editions' titles: stored and backed up (version 3), searched, and exported
 });
 
 test('sync: the copy is the backup compressed and encrypted with the passphrase, which alone opens it', async () => {
-	const backup = Backup.write(v2Catalog());
+	const backup = Backup.write(backupCatalog());
 	// data that isn't gzip fails the unpacking, and only that: no rejection is left unhandled
 	const unhandled: any[] = [];
 	const onUnhandled = (reason: any) => unhandled.push(reason);
@@ -7012,10 +6628,12 @@ test('sync: the copy is the backup compressed and encrypted with the passphrase,
 	await assert.rejects(CatalogSync.open(JSON.stringify({...envelope, version: 2}), 'x'), NewerBackup);
 	const newer = await CatalogSync.seal({...backup, version: Backup.VERSION + 1}, key, 'copy-1');
 	await assert.rejects(CatalogSync.open(newer, 'a long passphrase'), NewerBackup);
+	const older = await CatalogSync.seal({...backup, version: Backup.VERSION - 1}, key, 'copy-1');
+	await assert.rejects(CatalogSync.open(older, 'a long passphrase'), /no longer supported/);
 });
 
 test('sync: takes in what the other devices changed since the last sync, and names what both changed', () => {
-	const base = json(Backup.write(v2Catalog()));
+	const base = json(Backup.write(backupCatalog()));
 	const [one, two, three] = Object.keys(base.books);
 	const clone = () => structuredClone(base);
 	const unchanged = CatalogSync.combine(base, clone(), clone());
@@ -7052,7 +6670,7 @@ test('sync: takes in what the other devices changed since the last sync, and nam
 	assert.equal(CatalogSync.combine(null, json(Backup.write(new Catalog())), base).records.books.length, 3);
 	// a catalog made apart from the synced one names its author under another id
 	let n = 0;
-	const apart = Backup.toCatalog({books: [book('Sea Glass', 'Ann Vale')]});
+	const apart = catalogFixture({books: [book('Sea Glass', 'Ann Vale')]});
 	apart.assignIds(() => `x${++n}`);
 	assert.throws(() => CatalogSync.combine(null, json(Backup.write(apart)), base), UnrelatedCatalogs);
 	apart.addExclusions(['Gone | Ann Vale']);
@@ -7158,7 +6776,7 @@ test('a failed replacement rolls back the catalog clear along with the new recor
 // ------------------------------------------------------------------ stats
 test('stats: each value counts the books, editions, series and people without it', () => {
 	const shared = {ext: {'audible.com': 'B0LANTERN3'}, n: ['Cy Hale'], p: ['Tern Press']};
-	const catalog = Backup.toCatalog({
+	const catalog = catalogFixture({
 		books: [
 			{t: 'Lantern Coast 1-2', a: ['Ann Vale'], s: 'Lantern Coast', sn: '1-2', e: [shared]},
 			{t: 'The Tidewright', a: ['Ann Vale'], s: 'Lantern Coast', sn: '1', r: ['2024-03-01'], e: [shared]},
@@ -7290,7 +6908,7 @@ test('listens: each date counts, a partial one in its year, with the hours where
 });
 
 test('listening is read from the indexes and the dated books alone: listens, hours, this year, and the books listened to by narrator, author and genre', async () => {
-	const catalog = Backup.toCatalog({
+	const catalog = catalogFixture({
 		books: [
 			{
 				t: 'Tide One',
@@ -7483,38 +7101,6 @@ test("a co-published book is each publisher's, and renaming or removing one leav
 	);
 });
 
-test('publishers from before an edition could have several: a version 1 name, a version 3 id and an old record each become a list of one', () => {
-	// version 1 kept one name, which is never split
-	const v1 = Backup.toCatalog({books: [book('A', 'B', ed({p: 'Wren & Finch, Inc.'}))]});
-	assert.deepEqual(v1.books[0].editions[0].publishers, ['Wren & Finch, Inc.']);
-	// version 3 kept one id, `publisherId`
-	const catalog = new Catalog({books: Bs([book('A', 'B', ed({ext: {'audible.com': 'B1'}, p: ['Gull Audio']}))])});
-	const v4 = json(Backup.write(catalog));
-	const [edId] = Object.keys(v4.editions);
-	const pubId = v4.editions[edId].publisherIds[0];
-	const v3 = json(v4);
-	v3.version = 3;
-	delete v3.editions[edId].publisherIds;
-	v3.editions[edId].publisherId = pubId;
-	assert.deepEqual(Backup.read(v3).books[0].editions[0].publishers, ['Gull Audio']);
-	assert.deepEqual(Backup.records(v3).editions[0].publisherIds, [pubId]);
-	// ...which a version 4 backup has no place for
-	const odd = json(v3);
-	odd.version = 4;
-	assert.throws(() => Backup.read(odd), /has a field no backup has: 'publisherId'/);
-	// a stored record from before database version 5 is read, and saved again in the current shape
-	const records = CatalogRecords.fromCatalog(catalog);
-	const {publisherIds, ...old} = records.editions[0];
-	// as an edition was stored before database version 5
-	records.editions[0] = {...old, publisherId: publisherIds[0]} as any;
-	assert.ok(CatalogRecords.outdated(records));
-	assert.deepEqual(CatalogRecords.toCatalog(records).books[0].editions[0].publishers, ['Gull Audio']);
-	assert.deepEqual(
-		CatalogRecords.creditsOf(records.books[0], records.editions).map(c => c.kind),
-		['author', 'publisher'],
-	);
-});
-
 test("an edition's exclusion keeps out that edition only, by any of its ids, and can be taken off the list", () => {
 	const ex = Exclusions.parse(
 		'Edition B0EXCL0001\nedition isbn 9780000000002\nEdition Goodreads 4242\nEdition Hardcover 601',
@@ -7608,7 +7194,7 @@ test("a book's editions are merged, split and removed", () => {
 	assert.throws(() => b.removeEdition(5), /no edition 6/);
 });
 
-test('links: tidied, kept on books, editions and series, stored, backed up (version 5) and read from version 4', () => {
+test('links: tidied, kept on books, editions and series, stored, backed up and read back', () => {
 	assert.equal(Text.tidyLink('  gullwing.example/lanterns '), 'https://gullwing.example/lanterns');
 	assert.equal(Text.tidyLink('http://gullwing.example/'), 'http://gullwing.example/');
 	assert.equal(Text.tidyLink('//gullwing.example/x'), 'https://gullwing.example/x');
@@ -7658,14 +7244,6 @@ test('links: tidied, kept on books, editions and series, stored, backed up (vers
 	const read = Backup.read(json(backup));
 	assert.deepEqual(json(read.books[0]), json(book));
 	assert.deepEqual(read.series!.get('Lanterns')!.links, ['https://gullwing.example/lanterns']);
-	// a version 4 backup has none, and reads as it is
-	const v4 = json(backup);
-	v4.version = 4;
-	for (const store of ['books', 'editions', 'series'])
-		for (const rec of Object.values<any>(v4[store])) delete rec.links;
-	const old = Backup.read(v4);
-	assert.deepEqual(old.books[0].links, []);
-	assert.deepEqual(old.books[0].editions[0].links, []);
 	// a link that isn't text has no place in a record
 	const odd = json(backup);
 	Object.values<any>(odd.books)[0].links = [5];
@@ -7673,7 +7251,7 @@ test('links: tidied, kept on books, editions and series, stored, backed up (vers
 	// the name-keyed shape (Catalog.toJSON) keeps them under `links` too
 	const byName = json(catalog);
 	assert.deepEqual(byName.seriesInfo.Lanterns.links, ['https://gullwing.example/lanterns']);
-	assert.deepEqual(json(Backup.read(byName).books[0]), json(book));
+	assert.deepEqual(byName.books[0], json(book));
 });
 
 test("links: merging books, joining editions and taking in another tab's save combine them, each once", () => {
@@ -7810,10 +7388,6 @@ test('a catalog says what its ids can do, so nothing else names it', () => {
 	assert.equal(ExternalCatalog.coverOf('goodreads'), null);
 	assert.deepEqual(Cover.CATALOGS, ['audiobookdb']);
 	assert.equal(ExternalCatalog.groupOf('audible.de')!.mark, 'Au');
-	assert.deepEqual(
-		ExternalCatalog.oldIds({asins: {'audible.com': 'B1'}, goodreadsId: '7', hardcoverId: '9', title: 'T'}),
-		{'audible.com': 'B1', goodreads: '7', hardcover: '9'},
-	);
 	assert.deepEqual(ExternalCatalog.BOOK_MATCHING, ['hardcover']);
 	assert.equal(ExternalCatalog.byLabel('GR')!.key, 'goodreads');
 	assert.equal(ExternalCatalog.byLabel('open library edition')!.key, 'openlibrary');
@@ -8189,7 +7763,7 @@ test('EntryLookup asks a source written against BookSource alone, notes the one 
 // ------------------------------------------------------------------ places
 /** A catalog of invented worlds and places: Emberlands' town of Gullhaven, and the open world of the Tide Isles. */
 function placesCatalog() {
-	return Backup.toCatalog({
+	return catalogFixture({
 		books: [
 			{t: 'The Tidewright', a: ['Ann Vale'], pl: ['Gullhaven']},
 			{t: 'Salt and Ember', a: ['Bo Reyes'], pl: ['Emberlands', 'Tide Isles']},
@@ -8263,7 +7837,7 @@ test('places: renaming and removing keep the books and the other places in step'
 	assert.equal(catalog.nameIds.places.has('Ember Coast'), false);
 });
 
-test('places: stored as records with ids, backed up (version 6 on) and read back; version 5 has none', () => {
+test('places: stored as records with ids, backed up and read back', () => {
 	const catalog = placesCatalog();
 	const records = CatalogRecords.fromCatalog(catalog);
 	const ids = catalog.nameIds;
@@ -8295,12 +7869,6 @@ test('places: stored as records with ids, backed up (version 6 on) and read back
 	);
 	const read = Backup.toCatalog(json(backup));
 	assert.deepEqual(json(read), json(catalog));
-	// a version 5 backup reads as it is, without places
-	const old = {...json(backup), version: 5};
-	delete old.places;
-	for (const b of Object.values<any>(old.books)) delete b.placeIds;
-	assert.equal(Backup.toCatalog(old).nameIds.places.size, 0);
-	// two places of one name can't be put together
 	const twice = json(backup);
 	twice.places.extra = {name: 'Ember'};
 	assert.throws(() => Backup.read(twice));
@@ -8394,8 +7962,8 @@ test('listening now: a book keeps since when and where you are (cr), its progres
 	assert.deepEqual(merged.reading, {at: 5});
 });
 
-test('listening now: stored on the book record, found by the read filter, backed up since version 7; version 6 has none', () => {
-	const catalog = Backup.toCatalog({
+test('listening now: stored on the book record, found by the read filter, backed up and read back', () => {
+	const catalog = catalogFixture({
 		books: [
 			book('Reading', 'Ann Vale', {cr: {since: '2026-11-20', at: 42}}),
 			book('Again', 'Ann Vale', {r: ['2024-01-02'], cr: {at: 7}}),
@@ -8421,14 +7989,6 @@ test('listening now: stored on the book record, found by the read filter, backed
 		[{since: '2026-11-20', at: 42}, {at: 7}, undefined, undefined],
 	);
 	assert.deepEqual(json(Backup.toCatalog(json(backup)).books), json(catalog.books));
-	// a version 6 backup reads as it is, as no book was being listened to
-	const old = {...json(backup), version: 6};
-	for (const b of Object.values<any>(old.books)) delete b.reading;
-	assert.equal(
-		Backup.toCatalog(old).books.some(b => b.reading),
-		false,
-	);
-	// a reading a record can't hold is refused
 	const bad = json(backup);
 	Object.values<any>(bad.books)[0].reading = {at: 'soon'};
 	assert.throws(() => Backup.read(bad), /reading/);
@@ -8440,7 +8000,7 @@ test('a series keeps where you are with it apart from whether it is complete, th
 		'Fern Saga': {reading: 'paused'},
 		'Tide Saga': {total: 3, status: 'complete'},
 	};
-	const catalog = Backup.toCatalog({
+	const catalog = catalogFixture({
 		books: [
 			book('Gull One', 'Ann Vale', {s: 'Gull Isles', sn: '1'}),
 			book('Fern One', 'Ann Vale', {s: 'Fern Saga', sn: '1'}),
@@ -8471,14 +8031,6 @@ test('a series keeps where you are with it apart from whether it is complete, th
 		],
 	);
 	assert.deepEqual(json(Backup.toCatalog(json(backup)).infoByName('series')), json(catalog.infoByName('series')));
-	// a version 7 backup reads as it is: no series had one
-	const old = {...json(backup), version: 7};
-	for (const s of Object.values<any>(old.series)) delete s.reading;
-	assert.equal(
-		[...Backup.toCatalog(old).series.values()].some(s => s.reading),
-		false,
-	);
-	// a series' reading is none of a book's: a book's shape is refused there, and a series' on a book
 	const bad = json(backup);
 	Object.values<any>(bad.series)[0].reading = {since: '2026-11-20'};
 	assert.throws(

@@ -1,7 +1,6 @@
 // A title in the catalog: its authors, series and number in it, genres, the dates you read it, its ids
 // in external catalogs (Hardcover's and Goodreads' book, which every edition of it is an edition of) and
-// its editions. What makes two records one book (the keys imports match by), and
-// how books stored in an older format are read.
+// its editions. Its keys determine which records imports match to the same book.
 import {Text, PhraseError} from './text.js';
 import {Edition} from './edition.js';
 import {Series} from './series.js';
@@ -151,8 +150,7 @@ export class Book {
 	}
 
 	/**
-	 * A book from the way it is stored (`{t, a, s, sn, g, pl, r, cr, ext, links, e}`), in the current format (BackupV1.fixBooks()
-	 * brings one from an older backup to it). A value that is not what its key holds, and a key a book has not, is
+	 * A book from the way it is stored (`{t, a, s, sn, g, pl, r, cr, ext, links, e}`), in the current format. A value that is not what its key holds, and a key a book has not, is
 	 * kept aside as it is and written back by toJSON(), so the Check still reports it. Throws when it is
 	 * not an object.
 	 */
@@ -637,8 +635,7 @@ export class Book {
 	}
 
 	// ------------------------------------------------------------------ as stored
-	// What follows works on books as they are stored, which may not be right at all (a backup from before
-	// version 2 is brought to the current format by BackupV1 first); the Check (Validator) says what is wrong.
+	// These helpers work on the name-keyed JSON that Check validates.
 
 	/**
 	 * Take the series out of the title of a stored book imported before titles were split ("Title: Series,

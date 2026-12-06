@@ -130,17 +130,15 @@
 		<p class="state backupState" id="backupState"></p>
 		<div class="rowbtns">
 			<button type="button" class="btn primary" id="exportBtn" title="Download a backup JSON file">Export</button>
-			<button type="button" class="btn" id="importBtn" title="Restore from a backup JSON file, or from data files">Restore</button>
+			<button type="button" class="btn" id="importBtn" title="Restore from a backup JSON file">Restore</button>
 			<button type="button" class="btn" id="mergeBtn" title="Merge a backup from another device into this catalog">Merge</button>
-			<input type="file" id="importFile" accept="application/json,.json,.txt,text/plain" multiple style="display:none">
+			<input type="file" id="importFile" accept="application/json,.json" style="display:none">
 			<input type="file" id="mergeFile" accept="application/json" style="display:none">
 		</div>
 		<details class="more">
 			<summary>How this works</summary>
 			<p>A backup has the books, the series, authors, narrators, publishers and places, and the list of books imports skip.</p>
-			<p><b>Restore</b> replaces the catalog with a backup, or with the data files of a catalog from before it lived in the
-				browser (pick <code>books.json</code>, <code>series-info.json</code>, <code>authors.json</code>, <code>excluded.txt</code>
-				and <code>not-duplicates.txt</code> together).</p>
+			<p><b>Restore</b> replaces the catalog with a backup JSON file in the current format.</p>
 			<p><b>Merge</b> combines a backup from another device (your phone, say) with this catalog when both have changed, and
 				shows what it would do first.</p>
 		</details>

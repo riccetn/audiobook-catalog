@@ -127,11 +127,9 @@ export class CatalogSync {
 			if (e instanceof WrongPassphrase) throw e;
 			throw new WrongPassphrase('the synced copy is not a valid catalog');
 		}
-		if (!Text.isObject(backup) || !Number.isInteger(backup.version) || backup.version < 2)
-			throw new WrongPassphrase('the synced copy is not a catalog this app synced');
-		if (backup.version > Backup.VERSION) throw new NewerBackup(backup.version);
+		Backup.checkVersion(backup);
 		return {
-			backup: backup as BackupJSON,
+			backup,
 			key,
 			copy: typeof sealed.copy === 'string' ? sealed.copy : '',
 		};
@@ -287,8 +285,7 @@ export class CatalogSync {
 				editions,
 				ed => `"${booksByEdition.get(ed.id) || ed.title || ed.id}"`,
 				(ed, need) => {
-					if (booksByEdition.has(ed.id))
-						need([...ed.narratorIds, ...CatalogRecords.publisherIdsOf(ed)], contributors);
+					if (booksByEdition.has(ed.id)) need([...ed.narratorIds, ...ed.publisherIds], contributors);
 				},
 			);
 			check(

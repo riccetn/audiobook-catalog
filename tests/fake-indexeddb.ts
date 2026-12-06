@@ -595,14 +595,18 @@ export class FakeIndexedDB {
 				req.transaction = null;
 				succeed();
 			};
+			tx.onabort = () => {
+				data.version = oldVersion;
+				db.upgrading = null;
+				req.transaction = null;
+				req.error = tx.error;
+				if (req.onerror) req.onerror({target: req, type: 'error'});
+			};
 			try {
 				if (req.onupgradeneeded)
 					req.onupgradeneeded({target: req, type: 'upgradeneeded', oldVersion, newVersion: version});
 			} catch (error) {
-				data.version = oldVersion;
 				tx.abort(error);
-				req.error = error;
-				if (req.onerror) req.onerror({target: req, type: 'error'});
 			}
 		});
 		return req;

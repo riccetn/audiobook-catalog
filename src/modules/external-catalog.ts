@@ -57,8 +57,6 @@ export interface CatalogDefinition {
 	lookups?: ExternalKind[];
 	/** where its covers are */
 	cover?: CoverDefinition;
-	/** the field a stored record kept its id under before ids were kept by catalog (database version 1): `goodreadsId` */
-	oldField?: string;
 }
 export type CoverSize = 'small' | 'large';
 /** Where a catalog's covers are; in an address {id}, {isbn} or {key} is replaced, URL-encoded, and {size} by `sizes`. */
@@ -87,11 +85,6 @@ export type CatalogGroup = {
 	color: string;
 	/** its icon's address, when its site's `/favicon.ico` is broken */
 	favicon?: string;
-	/**
-	 * a stored author, narrator or publisher once kept the address of its page there under the group's key
-	 *   (Contributor.fixLinks reads the id out of it)
-	 */
-	oldLink?: boolean;
 };
 /**
  * What the ids of a family of catalogs (CatalogDefinition.family) are called and can do; a family without a
@@ -114,8 +107,6 @@ export interface FamilyDefinition {
 	exclusion?: {name: string; also?: string[]; id: string; edition?: string; upper?: boolean};
 	/** what a "Keep separate" mark's text writes before one of its ids (its key, when left out) */
 	mark?: string;
-	/** the field a stored edition kept its ids under, by site, before ids were kept by catalog (database version 1): `asins` */
-	oldField?: string;
 }
 export type ExternalId = {catalog: string; id: string};
 
@@ -252,7 +243,6 @@ const DEFINITIONS: CatalogDefinition[] = [
 		description:
 			'Goodreads: a book (its work, all its editions), an edition (what Goodreads calls a book), a series, an author (narrators are listed as authors), a place (a setting of a book)',
 		alias: 'gr',
-		oldField: 'goodreadsId',
 		kinds: {
 			book: {
 				id: NUMBER,
@@ -303,7 +293,6 @@ const DEFINITIONS: CatalogDefinition[] = [
 			"Hardcover: a book, edition, series, author, narrator or publisher by its number (its address by id keeps working when it is renamed); a series or person by the name in its address while Hardcover can't be asked for the number",
 		matchesBooks: true,
 		lookups: ['book', 'series', 'author', 'narrator', 'publisher'],
-		oldField: 'hardcoverId',
 		kinds: {
 			book: {
 				id: NUMBER,
@@ -417,9 +406,9 @@ const DEFINITIONS: CatalogDefinition[] = [
 ];
 
 const GROUPS: CatalogGroup[] = [
-	{key: 'audible', name: 'Audible', default: 'audible.com', mark: 'Au', color: '#c8650a', oldLink: true},
+	{key: 'audible', name: 'Audible', default: 'audible.com', mark: 'Au', color: '#c8650a'},
 	{key: 'amazon', name: 'Amazon', default: 'amazon.com', mark: 'Am', color: '#232f3e'},
-	{key: 'goodreads', name: 'Goodreads', default: 'goodreads', mark: 'Gr', color: '#6b4f2a', oldLink: true},
+	{key: 'goodreads', name: 'Goodreads', default: 'goodreads', mark: 'Gr', color: '#6b4f2a'},
 	{
 		key: 'hardcover',
 		name: 'Hardcover',
@@ -427,7 +416,6 @@ const GROUPS: CatalogGroup[] = [
 		mark: 'Hc',
 		color: '#4f46b5',
 		favicon: 'https://assets.hardcover.app/static/favicon.ico',
-		oldLink: true,
 	},
 	{key: 'audiobookdb', name: 'AudiobookDB', default: 'audiobookdb', mark: 'AD', color: '#1f7a6d'},
 	{key: 'openlibrary', name: 'Open Library', default: 'openlibrary', mark: 'OL', color: '#3a6ea5'},
@@ -450,7 +438,6 @@ const FAMILIES: FamilyDefinition[] = [
 		sites: {default: 'audible.com', site: ASIN_SITE, id: EDITION_ASIN},
 		exclusion: {name: '', id: ANY_ASIN, edition: ASIN, upper: true},
 		mark: 'id',
-		oldField: 'asins',
 	},
 	{key: 'goodreads', idName: 'Goodreads id', exclusion: {name: 'Goodreads', also: ['gr'], id: NUMBER}, mark: 'gr'},
 	{key: 'hardcover', idName: 'Hardcover id', exclusion: {name: 'Hardcover', id: NUMBER}, mark: 'hc'},
@@ -598,28 +585,6 @@ export class ExternalCatalog {
 	static coverOf(key: string): CoverDefinition | null {
 		const def = BY_KEY.get(key) || BY_KEY.get(ExternalCatalog.siteFamily(key)?.sites?.default || '');
 		return (def && def.cover) || null;
-	}
-
-	/** The groups a stored person once kept the address of its page in, under the group's key (CatalogGroup.oldLink). */
-	static OLD_LINKS: string[] = GROUPS.filter(g => g.oldLink).map(g => g.key);
-
-	/**
-	 * The external ids of a stored record from before they were kept by catalog (database version 1), read from
-	 * the fields they had then: a family's ids by site (`asins`), then each catalog's own (`goodreadsId`).
-	 */
-	static oldIds(record: object): Record<string, string> {
-		const had = record as Record<string, unknown>;
-		const ids: Record<string, string> = {};
-		for (const family of FAMILIES) {
-			const bySite = family.oldField ? had[family.oldField] : undefined;
-			if (Text.isObject(bySite))
-				for (const [site, id] of Object.entries(bySite)) if (typeof id === 'string') ids[site] = id;
-		}
-		for (const def of DEFINITIONS) {
-			const id = def.oldField ? had[def.oldField] : undefined;
-			if (typeof id === 'string' && id) ids[def.key] = id;
-		}
-		return ids;
 	}
 
 	/**

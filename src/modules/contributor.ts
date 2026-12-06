@@ -21,10 +21,6 @@ export interface ContributorInit {
 	links?: string[];
 }
 
-// Before ids were kept by external catalog, an entry kept the address of its page in some catalogs (Audible,
-// Goodreads and Hardcover) under keys of their own, the catalogs' groups'; fixLinks() reads the id out of each.
-const OLD_LINKS = ExternalCatalog.OLD_LINKS;
-
 /** An author, narrator or publisher and what you keep about them. */
 export class Contributor {
 	/** The part of a name that distinguishes one of two same-name contributors in storage. */
@@ -70,8 +66,7 @@ export class Contributor {
 	}
 
 	/**
-	 * Someone from their entry in the stored info, in the current format (fixLinks() brings an older one
-	 * to it). A value that is not what its key holds, and a key an entry has not, is kept aside as it is and
+	 * Someone from their entry in the stored info, in the current format. A value that is not what its key holds, and a key an entry has not, is kept aside as it is and
 	 * written back by toJSON(), so the Check still reports it. Throws when the entry is not an object.
 	 */
 	static fromJSON(name: string, json: Unchecked): Contributor {
@@ -95,18 +90,6 @@ export class Contributor {
 		if (key === 'ext') return ExternalCatalog.order(this.external) || undefined;
 		if (key === 'links') return this.links.length ? [...this.links] : undefined;
 		return this[key];
-	}
-
-	/**
-	 * Take a site that was kept elsewhere (a series' site, Series.moveSite): it becomes their own site when
-	 * they have none, else one of their other links. Returns false, changing nothing, when their site or
-	 * links are not what those hold (the Check reports them).
-	 */
-	addSite(site: string): boolean {
-		if ('url' in this.extra || 'links' in this.extra) return false;
-		if (!this.url) this.url = site;
-		else if (this.url !== site && !this.links.includes(site)) this.links.push(site);
-		return true;
 	}
 
 	/** @returns the entry as the stored info keeps it */
@@ -143,56 +126,5 @@ export class Contributor {
 			info.links.length
 			? info
 			: null;
-	}
-
-	/**
-	 * A stored entry with its pages on Audible, Goodreads and Hardcover kept as ids, as they are kept now: the
-	 * address it kept under "audible", "goodreads" or "hardcover" becomes the id it names (an Audible site's
-	 * own, `ext["audible.co.uk"]`). An address the catalog's patterns can't read, or whose id disagrees with
-	 * one `ext` has, is not lost: it goes on the entry's other links.
-	 */
-	static fixLinks(entry: Unchecked, kind: ContributorKind): Unchecked {
-		if (!Text.isObject(entry) || !OLD_LINKS.some(k => k in entry)) return entry;
-		if (
-			(entry.ext !== undefined && !Text.isObject(entry.ext)) ||
-			(entry.links !== undefined && !Array.isArray(entry.links))
-		)
-			return entry;
-		const out: Record<string, any> = {};
-		const ext: Record<string, unknown> = {...(entry.ext || {})};
-		const links: unknown[] = [...(entry.links || [])];
-		for (const [k, v] of Object.entries(entry)) {
-			if (!OLD_LINKS.includes(k)) {
-				if (k !== 'ext' && k !== 'links') out[k] = v;
-				continue;
-			}
-			if (typeof v !== 'string') {
-				out[k] = v;
-				continue;
-			}
-			if (!v.trim()) continue;
-			const found = ExternalCatalog.fromAddress(v, Contributor.ONE[kind], ExternalCatalog.keysOf(k));
-			if (found && (ext[found.catalog] === undefined || ext[found.catalog] === found.id))
-				ext[found.catalog] = found.id;
-			else if (!links.includes(v.trim())) links.push(v.trim());
-		}
-		const ordered = ExternalCatalog.order(ext);
-		// in the usual order, then anything else for the Check
-		return Object.fromEntries([
-			...Contributor.KEYS.flatMap(k =>
-				k === 'ext'
-					? ordered
-						? [[k, ordered]]
-						: []
-					: k === 'links'
-						? links.length
-							? [[k, links]]
-							: []
-						: k in out
-							? [[k, out[k]]]
-							: [],
-			),
-			...Object.entries(out).filter(([k]) => !(Contributor.KEYS as string[]).includes(k)),
-		]);
 	}
 }

@@ -131,8 +131,6 @@ export interface SeriesRecord {
 export type CreditKind = 'author' | 'narrator' | 'publisher';
 /**
  * An author, narrator or publisher: an entry of their own, whether or not a book names them. `sortName`, `bookCount`, `boxSetCount` and `externalKeys` are derived.
- * (Before ids were kept by external catalog, a record kept the addresses of their pages as `audible`,
- * `goodreads` and `hardcover`; toCatalog() still reads them.)
  */
 export interface ContributorRecord {
 	id: string;
@@ -773,7 +771,7 @@ export class CatalogRecords {
 		const kinds: [CreditKind, string[]][] = [
 			['author', rec.authorIds],
 			['narrator', editions.flatMap(ed => ed.narratorIds)],
-			['publisher', editions.flatMap(CatalogRecords.publisherIdsOf)],
+			['publisher', editions.flatMap(ed => ed.publisherIds)],
 		];
 		return kinds.flatMap(([kind, ids]) =>
 			[...new Set(ids)].map(contributorId => {
@@ -807,8 +805,7 @@ export class CatalogRecords {
 			places: (rec.placeIds || []).map(id => nameOf(id, 'place')),
 			read: rec.read,
 			reading: rec.reading,
-			// a record from before ids were kept by external catalog has them under fields of their own
-			external: rec.external || ExternalCatalog.oldIds(rec),
+			external: rec.external,
 			links: rec.links,
 			editions: rec.editionIds.map(id => {
 				const ed = editions.get(id);
@@ -816,10 +813,10 @@ export class CatalogRecords {
 				return new Edition({
 					id: ed.id,
 					title: ed.title,
-					external: CatalogRecords.editionExternal(ed),
+					external: ed.external,
 					isbn: ed.isbn,
 					narrators: ed.narratorIds.map(n => nameOf(n, 'narrator')),
-					publishers: CatalogRecords.publisherIdsOf(ed).map(p => nameOf(p, 'publisher')),
+					publishers: ed.publisherIds.map(p => nameOf(p, 'publisher')),
 					released: ed.released,
 					minutes: ed.minutes,
 					description: ed.description,
@@ -844,35 +841,32 @@ export class CatalogRecords {
 		for (const s of byName(records.series)) {
 			names.set(s.id, s.name);
 			catalog.nameIds.series.set(s.name, s.id);
-			// a record from before authors and publishers kept their own site has the series' (Catalog.moveSeriesSites)
-			const {url} = s as SeriesRecord & {url?: string};
-			if (CatalogRecords.hasInfo('series', s) || url !== undefined) {
-				const info = new Series(s.name, {
-					total: s.total,
-					status: s.status,
-					reading: s.reading,
-					note: s.note,
-					external: s.external,
-					links: s.links,
-				});
-				if (url !== undefined) info.extra.url = url;
-				catalog.series.set(s.id, info);
-			}
+			if (CatalogRecords.hasInfo('series', s))
+				catalog.series.set(
+					s.id,
+					new Series(s.name, {
+						total: s.total,
+						status: s.status,
+						reading: s.reading,
+						note: s.note,
+						external: s.external,
+						links: s.links,
+					}),
+				);
 		}
 		for (const c of byName(records.contributors)) {
 			const kind = CONTRIBUTOR_KIND[c.kind];
 			names.set(c.id, c.name);
 			catalog.nameIds[kind].set(c.name, c.id);
-			// a record from before ids were kept by external catalog has its pages' addresses (fixLinks)
-			const {bio, url, photo, portrait, external, links} = c;
-			const old = ExternalCatalog.OLD_LINKS.map(key => [key, (c as Record<string, any>)[key]]);
-			const stored = Object.fromEntries(
-				[...Object.entries({bio, url, photo, portrait, ext: external, links}), ...old].filter(
-					([, v]) => v !== undefined,
-				),
-			);
-			const entry = Contributor.fromJSON(c.name, Contributor.fixLinks(stored, kind));
-			if (Object.keys(entry.toJSON()).length) catalog[kind].set(c.id, entry);
+			if (CatalogRecords.hasInfo('contributors', c)) {
+				const {bio, url, photo, portrait, external, links} = c;
+				const stored = Object.fromEntries(
+					Object.entries({bio, url, photo, portrait, ext: external, links}).filter(
+						([, v]) => v !== undefined,
+					),
+				);
+				catalog[kind].set(c.id, Contributor.fromJSON(c.name, stored));
+			}
 		}
 		const nameOf: (id: string, what: string) => string = (id, what) => {
 			const name = names.get(id);
@@ -911,38 +905,6 @@ export class CatalogRecords {
 		// a mark whose book is gone, or has other editions now, is put right
 		catalog.resolveMarks();
 		return catalog;
-	}
-
-	/**
-	 * Whether records are in an older shape than fromCatalog() writes (from before ids were kept by external
-	 * catalog, or a series kept a site, or a person's box sets were counted among their books), so the page saves
-	 * them again at once and their indexes find them.
-	 */
-	static outdated(records: RecordSet): boolean {
-		return (
-			[...records.books, ...records.series, ...records.contributors].some(
-				rec => !Array.isArray(rec.externalKeys),
-			) ||
-			records.editions.some(ed => !ed.external || !Array.isArray(ed.publisherIds)) ||
-			records.contributors.some(rec => typeof rec.boxSetCount !== 'number') ||
-			records.series.some(rec => 'url' in rec)
-		);
-	}
-
-	/**
-	 * An edition record's publishers' ids; a record from before an edition could have several has one, `publisherId`, or none.
-	 */
-	static publisherIdsOf(ed: EditionRecord & {publisherId?: string}): string[] {
-		if (Array.isArray(ed.publisherIds)) return ed.publisherIds;
-		return ed.publisherId ? [ed.publisherId] : [];
-	}
-
-	/**
-	 * An edition record's external ids; a record from before they were kept by external catalog has them under
-	 * fields of their own (ExternalCatalog.oldIds: its ASINs by site, a field per other catalog).
-	 */
-	static editionExternal(ed: EditionRecord): Record<string, string> {
-		return ed.external || ExternalCatalog.oldIds(ed);
 	}
 
 	/**

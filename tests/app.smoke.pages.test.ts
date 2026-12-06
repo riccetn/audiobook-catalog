@@ -55,7 +55,6 @@ const IMPORT_PAGE_ONLY = [
 	'modules/book-source.js',
 	'modules/file-importer.js',
 	'modules/backup.js',
-	'modules/backup-v1.js',
 	'modules/merger.js',
 	'modules/comparison.js',
 	'modules/catalog-sync.js',
@@ -1635,9 +1634,8 @@ test("an edition's own title: shown on the book page, found by the search, and k
 	});
 });
 test("ISBNs: shown in a book's details, searchable however typed, edited on its Edit page", async () => {
-	// written before editions: read as the book's first edition
 	const mine = JSON.stringify([
-		{t: 'Boxed One', a: ['Ann Vale'], isbn: ['9780306406157']},
+		{t: 'Boxed One', a: ['Ann Vale'], e: [{isbn: '9780306406157'}]},
 		{t: 'Other', a: ['Ann Vale']},
 	]);
 	const {els, readable, storage} = await bootBook('Boxed One', {files: {'books.json': mine}});

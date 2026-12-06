@@ -2,6 +2,8 @@
 // ids on a book's page, Fill in, imports and comparisons), your server and syncing devices. The pages run in Node against a fake DOM (boot() in smoke.ts).
 // Run with:  make test
 import test from 'node:test';
+import {Backup} from '#app/modules/backup.js';
+import {catalogFixture} from './catalog-fixture.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -122,7 +124,7 @@ test("Merge previews a backup from another device and keeps both sides' changes"
 	};
 	const {els, get, storage} = await boot({page: 'import.html', files: {'books.json': mine}});
 	els.mergeFile.listeners.change[0]({
-		target: {files: [{name: 'phone.json', text: JSON.stringify(backup)}], value: ''},
+		target: {files: [{name: 'phone.json', text: JSON.stringify(Backup.write(catalogFixture(backup)))}], value: ''},
 	});
 	await idle();
 	assert.equal(els.importPreviewTitle.textContent, 'Merge a backup');
@@ -153,7 +155,7 @@ test("Merge previews a backup from another device and keeps both sides' changes"
 
 	// merging the same backup again has nothing to do
 	els.mergeFile.listeners.change[0]({
-		target: {files: [{name: 'phone.json', text: JSON.stringify(backup)}], value: ''},
+		target: {files: [{name: 'phone.json', text: JSON.stringify(Backup.write(catalogFixture(backup)))}], value: ''},
 	});
 	await idle();
 	assert.match(els.importPreviewBody.innerHTML, /Nothing to merge/);

@@ -4,7 +4,7 @@
 // Like every module in this folder it uses no browser APIs, so the tests run it in Node as it is.
 
 /**
- * Data as it came from a file, a backup or localStorage, before it has been checked: it may be in an
+ * Data as it came from a file or a backup, before it has been checked: it may be in an
  * older format or not a book at all, so the code that takes it checks what it uses.
  */
 export type Unchecked = any;
