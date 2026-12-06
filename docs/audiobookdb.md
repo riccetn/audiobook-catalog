@@ -8,17 +8,16 @@ AudiobookDB's API doesn't answer web pages (it sends no CORS headers), so the pa
 
 ## Your API key
 
-Finding your books and reading AudiobookDB's catalog needs no account. Reading your shelves and putting books
-on them needs your API key: sign in on audiobookdb.org and make one under your account. On the _Import & sync_
-page, **Add key** on the **AudiobookDB** card opens a field for it: paste the key and press **Save key** (its line then
-says _API key saved_; until your server is saved it says _Needs your server_). It is kept in this
-browser only, never put in a backup, and **Remove key** forgets it. Like the [Hardcover token](hardcover.md),
-only save it on a device that is yours.
+Finding your books and reading AudiobookDB's catalog needs no account. To compare and update your shelves,
+create a key with the `shelves:read` and `shelves:write` grants in [AudiobookDB's API Access settings](https://audiobookdb.org/docs#authentication).
+On _Import & sync_, open **Add key** on the **AudiobookDB** card, enter your AudiobookDB username and key, and
+select **Save key**. If your key is already saved, you can add your username without entering the key again.
+Both are kept in this browser and omitted from backups. **Remove key** clears both. When transferring a key
+with a device setup link, enter your username on the receiving device too.
 
 The key goes to AudiobookDB through your proxy, as nothing else can reach AudiobookDB from a page. The page sends
-it only with the requests that act for your account (who the key belongs to, your shelves, and putting a book
-on a shelf), and the proxy passes it on only to those, refuses it with anything else, never caches what they
-answer, and never stores the key.
+it only when reading shelves and putting a book on a shelf. The proxy forwards the key for those requests
+and serves the responses without caching them.
 
 ## Compare
 

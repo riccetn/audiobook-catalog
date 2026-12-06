@@ -212,11 +212,12 @@ test('proxy: your catalog key goes only to the paths that need it, which alone t
 	const withKey = (path: string, opts: Ask = {}) =>
 		ask(path, {...opts, headers: {[CATALOG_KEY_HEADER]: 'my-api-key', ...opts.headers}});
 
-	const session = await handle(withKey('/proxy/audiobookdb/auth/session'), ENV, deps);
-	assert.equal(session.status, 200);
+	assert.equal((await handle(withKey('/proxy/audiobookdb/auth/session'), ENV, deps)).status, 400);
+	const shelfDetail = await handle(withKey(`${shelf}?booksTake=100`), ENV, deps);
+	assert.equal(shelfDetail.status, 200);
 	assert.equal(asked[0].headers['x-api-key'], 'my-api-key', 'sent on as AudiobookDB reads it');
 	assert.equal(asked[0].headers[CATALOG_KEY_HEADER.toLowerCase()], undefined);
-	assert.equal(session.headers.get('Cache-Control'), 'no-store');
+	assert.equal(shelfDetail.headers.get('Cache-Control'), 'no-store');
 	assert.equal((await handle(withKey(`${shelf}?booksTake=100`), ENV, deps)).status, 200);
 	assert.equal((await handle(withKey('/proxy/audiobookdb/users/username/reader/shelves'), ENV, deps)).status, 200);
 	assert.equal((await handle(withKey('/proxy/audiobookdb/users/username/reader/shelves'), ENV, deps)).status, 200);

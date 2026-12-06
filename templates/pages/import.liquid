@@ -90,6 +90,9 @@
 			{%- if panel.key %}
 			<div class="keyRow" id="{{ panel.catalog }}KeyRow">
 				<div class="rowbtns">
+					{%- if panel.key.username %}
+					<input type="text" id="{{ panel.catalog }}Username" placeholder="{{ panel.label }} username" aria-label="Your {{ panel.label }} username" autocapitalize="off" autocomplete="off" spellcheck="false">
+					{%- endif %}
 					<input type="password" id="{{ panel.catalog }}Key" placeholder="{{ panel.label }} {{ panel.key.name }}" aria-label="Your {{ panel.label }} {{ panel.key.name }}" autocomplete="off" spellcheck="false">
 					<button type="button" class="btn small" id="{{ panel.catalog }}KeySave" title="Keep this {{ panel.key.word }} in this browser">Save {{ panel.key.word }}</button>
 					<button type="button" class="btn small" id="{{ panel.catalog }}KeyRemove" title="Forget the {{ panel.key.word }} in this browser">Remove {{ panel.key.word }}</button>

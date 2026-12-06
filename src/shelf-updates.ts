@@ -5,7 +5,7 @@
 // (and your server, for one asked through its proxy), and not turned off on Import & sync, are asked.
 import {Text} from './modules/text.js';
 import {CatalogConnectors} from './modules/catalog-connectors.js';
-import {catalogClient, savedKey, savedServer, shelfUpdatesOn} from './connections.js';
+import {catalogClient, savedKey, savedServer, savedUsername, shelfUpdatesOn} from './connections.js';
 import {showIoStatus, spell} from './dom.js';
 import type {Book} from './modules/book.js';
 import type {Phrase} from './modules/text.js';
@@ -19,6 +19,7 @@ export function listeningSyncs() {
 		return (
 			Sync.UPDATES_LISTENING &&
 			Boolean(savedKey(Client)) &&
+			(!Client.USERNAME_STORAGE || Boolean(savedUsername(Client))) &&
 			(!Client.VIA_PROXY || savedServer() !== null) &&
 			shelfUpdatesOn(Client)
 		);

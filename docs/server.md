@@ -135,9 +135,9 @@ curl -H "X-Server-Key: <your key>" https://audiobook-catalog-proxy.<subdomain>.w
 - **Nothing else passes through.** No cookies go either way, and the catalog's answer comes back with only its
   body and type. Answers found are kept for a day, so asking twice doesn't bother the catalog twice.
 - **Your AudiobookDB key only where it's needed.** Reading your AudiobookDB shelves and putting a book on one
-  need your AudiobookDB API key. The app sends it with just those requests, and the proxy passes it on to
-  just three of AudiobookDB's paths: who you are (`auth/session`), your shelves (`users/username/<you>/shelves...`)
-  and putting a book on a shelf, the only `POST` it allows. A key sent with any other request is refused, not
+  need your AudiobookDB API key. The app sends it with just those requests to
+  `users/username/<you>/shelves...`. Adding a book to a shelf is the only `POST` the proxy allows.
+  A key sent with any other request is refused, not
   passed on. The proxy never stores the key, and never caches what those paths answer. It can't make shelves,
   take a book off one, or change AudiobookDB's catalog.
 - **Never Hardcover.** Hardcover answers pages itself, so your Hardcover token goes only to Hardcover.

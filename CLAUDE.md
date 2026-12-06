@@ -376,7 +376,7 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   `X-Proxy-Key`, the names from when it was only the proxy, still read), `/ping` (`{ok, proxy, sync}`), and routes `/sync` to `sync.ts` and `/proxy/...`
   to `proxy.ts` (catalogs at the root too, for pages from before). `proxy.ts` (`handleProxy`), for the catalogs whose APIs send no CORS headers: routes
   name a catalog (`CATALOGS`: `audiobookdb`, `audible/<site>` (only `catalog/...`), `bookbrainz`, `isfdb`), never an address (`upstreamUrl(path, search)`);
-  GET only; no cookies or other headers either way; answers found cached a day. A route's `keyed` paths (AudiobookDB's `auth/session`, your shelves,
+  GET only; no cookies or other headers either way; answers found cached a day. A route's `keyed` paths (AudiobookDB's shelves
   and POST of a book to a shelf, `keyedPath`) take your account key from `X-Catalog-Key` (`CATALOG_KEY_HEADER`) as the route's `keyHeader`, are never
   cached, and are the only POSTs; the key sent elsewhere is refused (400), never stored. Hardcover never goes through it. `sync.ts` (`handleSync`): the
   one copy of the catalog the pages sync, encrypted by them, in a D1 database (`D1Database`, bound as `SYNC_DB`; `SYNC_SQL`, plain SQLite: one row,
