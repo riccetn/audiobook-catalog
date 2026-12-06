@@ -56,6 +56,7 @@ import {
 	fetchFromServer,
 	savedKey,
 	saveKey,
+	savedUsername,
 	catalogClient,
 	shelfUpdatesOn,
 	setShelfUpdates,
@@ -1358,23 +1359,32 @@ let PAGE_RUN: CatalogJob | null = null; // a run going on in this page (showCata
 function showKey(Client: ClientClass) {
 	const saved = Boolean(savedKey(Client)),
 		prefix = Client.CATALOG;
-	byId(`${prefix}KeyState`).textContent = saved
-		? spell('Your {catalog} {key} is saved in this browser only (never in a backup).', {
-				catalog: Client.LABEL,
-				key: spell(Client.KEY_NAME),
-			})
-		: spell(Client.KEY_HELP);
+	const username = savedUsername(Client);
+	const needsUsername = Boolean(Client.USERNAME_STORAGE && !username);
+	if (Client.USERNAME_STORAGE) fieldById(`${prefix}Username`).value = username;
+	byId(`${prefix}KeyState`).textContent =
+		saved && needsUsername
+			? spell('Your {catalog} {key} is saved. Add your username to sync shelves.', {
+					catalog: Client.LABEL,
+					key: spell(Client.KEY_NAME),
+				})
+			: saved
+				? spell('Your {catalog} {key} is saved in this browser only (never in a backup).', {
+						catalog: Client.LABEL,
+						key: spell(Client.KEY_NAME),
+					})
+				: spell(Client.KEY_HELP);
 	byId(`${prefix}KeyRemove`).style.display = saved ? '' : 'none';
 	// the field shows while the key is needed (nothing can be asked without it), else behind Add key or Change key
 	const word = spell(Client.KEY_WORD);
 	const edit = byId(`${prefix}KeyEdit`);
 	edit.hidden = !saved && Client.KEY_NEEDED;
 	edit.textContent = saved ? spell('Change {key}', {key: word}) : spell('Add {key}', {key: word});
-	showKeyField(Client, !saved && Client.KEY_NEEDED);
+	showKeyField(Client, (!saved && Client.KEY_NEEDED) || (saved && needsUsername));
 	showCatalogState(Client);
 	const updates = document.getElementById(`${prefix}ShelfUpdatesRow`);
 	if (updates) {
-		updates.hidden = !saved;
+		updates.hidden = !saved || needsUsername;
 		(byId(`${prefix}ShelfUpdates`) as HTMLInputElement).checked = shelfUpdatesOn(Client);
 	}
 }
@@ -1418,7 +1428,9 @@ function showCatalogState(Client: ClientClass) {
 			: !Client.KEY_STORAGE
 				? [spell('Asked through your server'), 'ok']
 				: savedKey(Client)
-					? [spell('{key} saved', {key}), 'ok']
+					? Client.USERNAME_STORAGE && !savedUsername(Client)
+						? [spell('Needs your username'), 'due']
+						: [spell('{key} saved', {key}), 'ok']
 					: Client.KEY_NEEDED
 						? [spell('Needs your {key}', {key}), 'due']
 						: [spell('Without your {key}, finds your books only', {key}), 'due'];
@@ -1432,13 +1444,27 @@ function showCatalogState(Client: ClientClass) {
  */
 function saveKeyOf(Client: ClientClass, remove: boolean) {
 	const input = fieldById(`${Client.CATALOG}Key`);
+	const username = Client.USERNAME_STORAGE ? fieldById(`${Client.CATALOG}Username`).value.trim() : '';
+	const key = Client.cleanKey(input.value);
 	const values = {catalog: Client.LABEL, key: spell(Client.KEY_NAME)};
-	if (!remove && !Client.cleanKey(input.value)) {
+	if (!remove && !key && !(Client.USERNAME_STORAGE && savedKey(Client))) {
 		showIoStatus(spell('Paste your {catalog} {key} first.', values), true);
 		return;
 	}
+	if (
+		!remove &&
+		Client.USERNAME_STORAGE &&
+		(!username || /[\s/%?#\\]/.test(username) || /^\.{1,2}$/.test(username))
+	) {
+		showIoStatus(spell('Enter your {catalog} username as it appears on your profile.', values), true);
+		return;
+	}
 	try {
-		saveKey(Client, remove ? '' : input.value);
+		if (remove || key) saveKey(Client, remove ? '' : key);
+		if (Client.USERNAME_STORAGE) {
+			if (remove) localStorage.removeItem(Client.USERNAME_STORAGE);
+			else localStorage.setItem(Client.USERNAME_STORAGE, username);
+		}
 		input.value = '';
 		showIoStatus(spell(remove ? '{catalog} {key} removed.' : '{catalog} {key} saved.', values));
 	} catch {
@@ -2163,7 +2189,7 @@ for (const Sync of CatalogConnectors.SYNCS) {
 	byId(`${prefix}KeyEdit`).addEventListener('click', e => {
 		const open = (e.currentTarget as HTMLElement).getAttribute('aria-expanded') !== 'true';
 		showKeyField(Client, open);
-		if (open) byId(`${prefix}Key`).focus();
+		if (open) byId(`${prefix}${Client.USERNAME_STORAGE && !savedUsername(Client) ? 'Username' : 'Key'}`).focus();
 	});
 }
 // each card's mark, as its catalog's marks look elsewhere in the app (its id is `<catalog>Panel`)

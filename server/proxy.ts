@@ -51,13 +51,12 @@ const AUDIBLE_SITES = [
 
 export const CATALOGS: Record<string, Route> = {
 	// AudiobookDB's public API (audiobookdb.org/docs): /proxy/audiobookdb/audiobooks/external/audible/<ASIN>
-	// With your API key (X-API-Key) for who you are, your shelves, and putting a book on one; nothing else
+	// With your API key (X-API-Key) for reading shelves and putting a book on one; nothing else
 	// gets the key, and nothing else may be sent.
 	audiobookdb: {
 		base: () => 'https://audiobookdb.org/api/',
 		keyHeader: 'X-API-Key',
 		keyed: [
-			{method: 'GET', path: /^auth\/session$/},
 			{method: 'GET', path: /^users\/username\/[^/]+\/shelves(\/[^/]+)?$/},
 			{method: 'POST', path: /^users\/username\/[^/]+\/shelves\/[^/]+\/books$/},
 		],

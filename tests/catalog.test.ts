@@ -3862,7 +3862,11 @@ test('HardcoverSync.planExport adds what is missing on Hardcover and leaves ever
 
 // ------------------------------------------------------------------ AudiobookDB
 /** An AudiobookdbClient asking a fake AudiobookDB as the proxy would (route in), with `key`; `asked` is what it sent. */
-function audiobookdbClient(key = 'abdb-key-1', answer: ((route: string, init: any) => Response | null) | null = null) {
+function audiobookdbClient(
+	key = 'abdb-key-1',
+	answer: ((route: string, init: any) => Response | null) | null = null,
+	username = 'reader',
+) {
 	const abdb = fakeAudiobookdb(audiobookdbState());
 	const asked: any[] = [];
 	const get = async (route: string, init: any = {}) => {
@@ -3880,10 +3884,12 @@ function audiobookdbClient(key = 'abdb-key-1', answer: ((route: string, init: an
 		);
 	};
 	const paused: any[] = [];
+	const client = new AudiobookdbClient(get, key, async (ms: number) => {
+		paused.push(ms);
+	});
+	client.username = username;
 	return {
-		client: new AudiobookdbClient(get, key, async (ms: number) => {
-			paused.push(ms);
-		}),
+		client,
 		asked,
 		paused,
 		abdb,
@@ -3909,12 +3915,11 @@ test('AudiobookdbClient sends your key only with what acts for your account, wai
 		[
 			['audiobookdb/audiobooks/external/audible/B0LANTERN1', null, null],
 			['audiobookdb/books/NoSuchBook01', null, null],
-			['audiobookdb/auth/session', 'abdb-key-1', null],
 			['audiobookdb/users/username/reader/shelves', 'abdb-key-1', null],
 			['audiobookdb/users/username/reader/shelves/listened/books', 'abdb-key-1', '{"bookId":"LntrnHours01"}'],
 		],
 	);
-	assert.deepEqual(paused, [500, 500, 500, 500], 'a pause between requests');
+	assert.deepEqual(paused, [500, 500, 500], 'a pause between requests');
 
 	let slow = 2;
 	const busy = audiobookdbClient('abdb-key-1', () =>
@@ -3937,6 +3942,10 @@ test('AudiobookdbClient sends your key only with what acts for your account, wai
 	assert.equal(AudiobookdbClient.waitFor(new Headers()), 10);
 	await assert.rejects(audiobookdbClient('wrong-key').client.shelves(), /AudiobookDB refused your API key/);
 	await assert.rejects(audiobookdbClient('').client.shelves(), /save your AudiobookDB API key first/);
+	const missingUsername = audiobookdbClient('abdb-key-1', null, '');
+	await assert.rejects(missingUsername.client.shelves(), /save your AudiobookDB username/);
+	assert.deepEqual(missingUsername.asked, []);
+	await assert.rejects(client.addToShelf('listened', 'NoSuchBook01'), /AudiobookDB answered 404/);
 	const old = audiobookdbClient('abdb-key-1', (route: string, init: any) =>
 		init.key ? new Response('{"error":"This path takes no catalog key."}', {status: 400}) : null,
 	);
@@ -7815,8 +7824,11 @@ test('Import & sync gets a card per catalog from the classes listed in CatalogCo
 	assert.ok(!audible.compare && !audible.key && /Edit page/.test(audible.note));
 	assert.deepEqual([goodreads.via, goodreads.importer!.sites, goodreads.exporter!.format], ['CSV file', [], 'CSV']);
 	// a shelf sync has Compare, and the row of its key as the catalog calls it
-	assert.deepEqual([hardcover.via, hardcover.key], ['Online', {name: 'API token', word: 'token'}]);
-	assert.deepEqual([audiobookdb.via, audiobookdb.key], ['Through the proxy', {name: 'API key', word: 'key'}]);
+	assert.deepEqual([hardcover.via, hardcover.key], ['Online', {name: 'API token', word: 'token', username: false}]);
+	assert.deepEqual(
+		[audiobookdb.via, audiobookdb.key],
+		['Through the proxy', {name: 'API key', word: 'key', username: true}],
+	);
 	assert.ok(hardcover.compare!.note && audiobookdb.compare!.note && !hardcover.importer);
 	// each card's one line on what it does, by what it has
 	assert.deepEqual(

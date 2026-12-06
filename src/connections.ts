@@ -34,6 +34,16 @@ export function saveKey(Client: typeof CatalogClient, key: string) {
 	else localStorage.removeItem(Client.KEY_STORAGE);
 }
 
+/** The username saved for a catalog that needs it for shelf sync. */
+export function savedUsername(Client: typeof CatalogClient): string {
+	if (!Client.USERNAME_STORAGE) return '';
+	try {
+		return localStorage.getItem(Client.USERNAME_STORAGE)?.trim() ?? '';
+	} catch {
+		return '';
+	}
+}
+
 /**
  * Asks a catalog that answers web pages from this page, saying plainly when the browser can't reach it at all.
  * @param label the catalog's name
@@ -66,7 +76,9 @@ export function catalogClient<C extends CatalogClient>(Client: ClientClass<C>, k
 	const get: CatalogFetch = Client.VIA_PROXY
 		? (route, init) => fetchViaProxy(route, server, init)
 		: fetchDirect(Client.LABEL);
-	return new Client(get, key, pause);
+	const client = new Client(get, key, pause);
+	client.username = savedUsername(Client);
+	return client;
 }
 
 /**

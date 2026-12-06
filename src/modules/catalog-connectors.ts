@@ -39,7 +39,7 @@ export interface CatalogPanel {
 	/** whether it puts what you start and finish listening to on your shelves there (its switch, shown with your key saved) */
 	listening: boolean;
 	/** the row of your key: what the catalog calls it ('API token') and the buttons' word for it ('token') */
-	key: {name: string; word: string} | null;
+	key: {name: string; word: string; username: boolean} | null;
 }
 
 /** The external catalogs, by what the app does with them. */
@@ -115,7 +115,10 @@ export class CatalogConnectors {
 				compare: Sync && Sync.EVERY_BOOK ? {note: Sync.PANEL_NOTE} : null,
 				note: Sync && !Sync.EVERY_BOOK ? Sync.PANEL_NOTE : '',
 				listening: Boolean(Sync && Sync.UPDATES_LISTENING),
-				key: Client && Client.KEY_STORAGE ? {name: Client.KEY_NAME, word: Client.KEY_WORD} : null,
+				key:
+					Client && Client.KEY_STORAGE
+						? {name: Client.KEY_NAME, word: Client.KEY_WORD, username: Boolean(Client.USERNAME_STORAGE)}
+						: null,
 			};
 		});
 	}

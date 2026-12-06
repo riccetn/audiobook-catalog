@@ -1,7 +1,6 @@
 // AudiobookDB's API (audiobookdb.org/docs): asking it, and what it answers. Its API sends no CORS headers, so
 // the page asks it through the catalog proxy (the fetch it is given: route in, Response out), and the tests
-// give it a fake. Your API key, when saved, is sent only with what acts for your account (who you are, your
-// shelves, putting a book on one); the proxy passes it on to those paths alone, and refuses it anywhere else.
+// give it a fake. Your API key is sent only with shelf reads and writes for the username you configure.
 import {Text, PhraseError} from './text.js';
 import {ExternalCatalog} from './external-catalog.js';
 import {CatalogClient} from './catalog-client.js';
@@ -29,12 +28,11 @@ export class AudiobookdbClient extends CatalogClient {
 	// AudiobookDB's ids, of every kind: 12 letters and digits (as ExternalCatalog takes them)
 	static ID = /^[A-Za-z0-9]{12}$/;
 	static KEY_STORAGE = 'audiobook-catalog-audiobookdb-key';
+	static USERNAME_STORAGE = 'audiobook-catalog-audiobookdb-username';
 	static KEY_HELP =
-		'Paste an API key from audiobookdb.org (under your account) and save it, to compare your shelves and put books on them; it is kept in this browser only (never in a backup). Without it, Compare only finds your books there.';
+		'Paste an API key from audiobookdb.org with shelves:read and shelves:write grants. Save it with your AudiobookDB username to compare and update your shelves. Without it, Compare only finds your books there.';
 	static KEY_NEEDED = false;
 	static VIA_PROXY = true;
-	/** whose shelves they are, once AudiobookDB said */
-	username: string | undefined;
 
 	static PAUSE_MS = 500; // AudiobookDB allows a burst of 25, then about 10 a second
 
@@ -45,7 +43,6 @@ export class AudiobookdbClient extends CatalogClient {
 	 */
 	constructor(get: CatalogFetch, key: string, pause: Pause, gap?: number) {
 		super(get, key, pause, gap);
-		this.username = undefined;
 	}
 
 	/**
@@ -66,17 +63,16 @@ export class AudiobookdbClient extends CatalogClient {
 				await this.pause(1000 * wait);
 				continue;
 			}
-			if (res.status === 404) return null;
+			if (res.status === 404 && !body) return null;
 			let json: any = null;
 			try {
 				json = await res.json();
 			} catch {
 				/* reported below */
 			}
+			const error = Array.isArray(json?.errors) ? json.errors[0] : null;
 			const said =
-				json && Array.isArray(json.errors) && json.errors[0] && typeof json.errors[0].title === 'string'
-					? String(json.errors[0].title)
-					: '';
+				[error?.detail, error?.title, json?.error].find(value => typeof value === 'string' && value) || '';
 			if (res.status === 429)
 				throw new PhraseError('AudiobookDB asks to slow down (its daily budget may be spent); try again later');
 			if (res.status === 401)
@@ -86,13 +82,14 @@ export class AudiobookdbClient extends CatalogClient {
 						: 'AudiobookDB needs your API key for that: save it on the Import & sync page',
 				);
 			if (res.status === 403)
-				throw new PhraseError(
-					said
-						? "AudiobookDB said no ({said}): your shelves are private and it doesn't know the key, or the key can't do that"
-						: "AudiobookDB said no: your shelves are private and it doesn't know the key, or the key can't do that",
-					{said},
-				);
-			if ((res.status === 400 || res.status === 405) && keyed)
+				throw new PhraseError(said ? 'AudiobookDB denied access ({said})' : 'AudiobookDB denied access', {
+					said,
+				});
+			if (
+				keyed &&
+				((res.status === 400 && said === 'This path takes no catalog key.') ||
+					(res.status === 405 && said === 'Only GET is allowed here.'))
+			)
 				throw new PhraseError(
 					'your server refused it ({status}): deploy it again (make deploy-server) to bring it up to date',
 					{status: res.status},
@@ -123,24 +120,22 @@ export class AudiobookdbClient extends CatalogClient {
 	}
 
 	/**
-	 * Who your API key belongs to: your username on AudiobookDB.
+	 * The account configured for shelf reads and writes.
 	 */
-	async whoAmI(): Promise<string> {
-		if (this.username) return this.username;
+	private shelfUsername(): string {
 		if (!this.key) throw new PhraseError('save your AudiobookDB API key first');
-		const me = await this.ask('auth/session', {keyed: true});
-		const user = Text.isObject(me) && Text.isObject(me.user) ? me.user : me;
-		const name = Text.isObject(user) && typeof user.username === 'string' ? user.username.trim() : '';
-		if (!name) throw new PhraseError("AudiobookDB didn't say whose key it is");
-		return (this.username = name);
+		if (!this.username) throw new PhraseError('save your AudiobookDB username on the Import & sync page');
+		return encodeURIComponent(this.username);
 	}
 
 	/**
 	 * Every one of your shelves, with all their books.
 	 */
 	async shelves(): Promise<AudiobookdbShelf[]> {
-		const user = encodeURIComponent(await this.whoAmI());
+		const user = this.shelfUsername();
 		const answer = await this.ask(`users/username/${user}/shelves`, {keyed: true});
+		if (answer === null)
+			throw new PhraseError('AudiobookDB could not find shelves for {username}', {username: this.username});
 		if (!Array.isArray(answer)) throw new PhraseError("AudiobookDB sent something that isn't a list of shelves");
 		return answer
 			.filter(s => Text.isObject(s) && typeof s.slug === 'string')
@@ -152,7 +147,7 @@ export class AudiobookdbClient extends CatalogClient {
 	 * @param shelf its slug
 	 */
 	async addToShelf(shelf: string, bookId: string): Promise<void> {
-		const user = encodeURIComponent(await this.whoAmI());
+		const user = this.shelfUsername();
 		await this.ask(`users/username/${user}/shelves/${encodeURIComponent(shelf)}/books`, {
 			keyed: true,
 			body: {bookId},

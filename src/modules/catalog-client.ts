@@ -43,6 +43,8 @@ export class CatalogClient {
 	static KEY_WORD = 'key';
 	/** Where this browser keeps your key (localStorage). */
 	static KEY_STORAGE = '';
+	/** Where this browser keeps the username, for a catalog that requires one for shelf sync. */
+	static USERNAME_STORAGE = '';
 	/** What the page says where no key is saved: where to make one, and what it is for. */
 	static KEY_HELP = '';
 	/** Whether nothing can be asked without your key (else only your shelves need it). */
@@ -76,6 +78,7 @@ export class CatalogClient {
 
 	get: CatalogFetch;
 	key: string;
+	username = '';
 	pause: Pause;
 	gap: number;
 	asked: number;

@@ -1281,6 +1281,7 @@ test('starting and finishing a book on its page puts it on your shelves on Hardc
 		SERVER_SAVED,
 		['audiobook-catalog-hardcover-token', 'tok-123'],
 		['audiobook-catalog-audiobookdb-key', 'abdb-key-1'],
+		['audiobook-catalog-audiobookdb-username', 'reader'],
 	]);
 	const options = {files: {'books.json': JSON.stringify(mine)}, hardcover: hc.fetch, proxy, setTimeout, storage};
 	const {els, get, run} = await bootBook('Lantern Hours', options);
@@ -1375,7 +1376,7 @@ test('the page compares the catalog with AudiobookDB through the proxy, with a k
 	const {els, get, readable} = page;
 	assert.match(
 		els.audiobookdbKeyState.textContent,
-		/Paste an API key from audiobookdb\.org .* Without it, Compare only finds your books there\./,
+		/Paste an API key from audiobookdb\.org with shelves:read and shelves:write grants/,
 	);
 	assert.equal(els.audiobookdbKeyRemove.style.display, 'none');
 
@@ -1398,9 +1399,12 @@ test('the page compares the catalog with AudiobookDB through the proxy, with a k
 	assert.ok(!abdb.sent.some(s => s.path.startsWith('users/') || s.path === 'auth/session'));
 	els.importCancel.listeners.click[0]();
 
-	els.audiobookdbKey.value = ' abdb-key-1 ';
+	// Browsers that saved an API key before the API change can add a username without pasting the key again.
+	storage.set('audiobook-catalog-audiobookdb-key', 'abdb-key-1');
+	els.audiobookdbUsername.value = ' reader ';
 	els.audiobookdbKeySave.listeners.click[0]();
 	assert.equal(storage.get('audiobook-catalog-audiobookdb-key'), 'abdb-key-1');
+	assert.equal(storage.get('audiobook-catalog-audiobookdb-username'), 'reader');
 	assert.equal(els.audiobookdbKey.value, '', 'the key is not left in the page');
 	assert.match(els.audiobookdbKeyState.textContent, /saved in this browser only/);
 
@@ -1433,14 +1437,11 @@ test('the page compares the catalog with AudiobookDB through the proxy, with a k
 	assert.equal(els.importConfirm.textContent, 'Apply 2 changes');
 	assert.ok(!abdb.sent.some(s => s.method === 'POST'), 'comparing sends nothing');
 	// the key went only where it is needed
-	assert.deepEqual(
-		[...new Set(abdb.sent.filter(s => s.key).map(s => s.path))],
-		['auth/session', 'users/username/reader/shelves'],
-	);
+	assert.deepEqual([...new Set(abdb.sent.filter(s => s.key).map(s => s.path))], ['users/username/reader/shelves']);
 	assert.ok(abdb.sent.filter(s => s.key).every(s => s.key === 'abdb-key-1'));
 	assert.ok(asked.every(a => a.headers['X-Server-Key'] === 'right-key'));
 	assert.ok(
-		asked.every(a => !a.headers['X-Catalog-Key'] || /\/audiobookdb\/(auth\/session|users\/)/.test(a.url)),
+		asked.every(a => !a.headers['X-Catalog-Key'] || /\/audiobookdb\/users\//.test(a.url)),
 		'the page sends the key only there too',
 	);
 
@@ -1507,7 +1508,11 @@ test("the Edit series page compares a series' or an author's books with Audioboo
 		{t: 'Brine Tide', a: ['Ann Vale'], s: 'Gull Isle', sn: '2', e: [{ext: {'audible.com': 'B0BRINETD1'}}]},
 	];
 	const {abdb, proxy} = audiobookdbBehindProxy();
-	const storage = new Map<string, string>([SERVER_SAVED, ['audiobook-catalog-audiobookdb-key', 'abdb-key-1']]);
+	const storage = new Map<string, string>([
+		SERVER_SAVED,
+		['audiobook-catalog-audiobookdb-key', 'abdb-key-1'],
+		['audiobook-catalog-audiobookdb-username', 'reader'],
+	]);
 	const options = {files: {'books.json': JSON.stringify(mine)}, proxy, storage, setTimeout: abdbTimeout};
 	const {els, get} = await bootAsked('#series=Gull+Isle', options);
 	assert.match(els.catalogNotes.textContent, /AudiobookDB: \d+ books? read\./);
@@ -1829,7 +1834,11 @@ test("the Edit series page shows every catalog's value beside a book's field, an
 				},
 			},
 		);
-	const storage = new Map<string, string>([SERVER_SAVED, ['audiobook-catalog-audiobookdb-key', 'abdb-key-1']]);
+	const storage = new Map<string, string>([
+		SERVER_SAVED,
+		['audiobook-catalog-audiobookdb-key', 'abdb-key-1'],
+		['audiobook-catalog-audiobookdb-username', 'reader'],
+	]);
 	const {els, get} = await bootAsked('#series=Gull+Isle', {
 		files: {
 			'books.json': JSON.stringify(mine),
@@ -1929,7 +1938,11 @@ test('AudiobookDB needs the proxy, says when the proxy is out of date, and says 
 		files: {'books.json': JSON.stringify(mine)},
 		proxy,
 		setTimeout: abdbTimeout,
-		storage: new Map<string, string>([SERVER_SAVED, ['audiobook-catalog-audiobookdb-key', 'not-my-key']]),
+		storage: new Map<string, string>([
+			SERVER_SAVED,
+			['audiobook-catalog-audiobookdb-key', 'not-my-key'],
+			['audiobook-catalog-audiobookdb-username', 'reader'],
+		]),
 	});
 	await wrong.els.audiobookdbCompareBtn.listeners.click[0]();
 	await idle();
@@ -1946,7 +1959,11 @@ test('AudiobookDB needs the proxy, says when the proxy is out of date, and says 
 		files: {'books.json': JSON.stringify(mine)},
 		proxy: old,
 		setTimeout: abdbTimeout,
-		storage: new Map<string, string>([SERVER_SAVED, ['audiobook-catalog-audiobookdb-key', 'abdb-key-1']]),
+		storage: new Map<string, string>([
+			SERVER_SAVED,
+			['audiobook-catalog-audiobookdb-key', 'abdb-key-1'],
+			['audiobook-catalog-audiobookdb-username', 'reader'],
+		]),
 	});
 	await stale.els.audiobookdbCompareBtn.listeners.click[0]();
 	await idle();

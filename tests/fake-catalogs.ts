@@ -639,7 +639,7 @@ export function audiobookdbState(): any {
 /**
  * A fake of AudiobookDB's API behind the catalog proxy: `fetch` takes the Request the proxy sends
  * (https://audiobookdb.org/api/...) and answers from `state` (audiobookdbState()), as AudiobookDB would:
- * your session and shelves only with your key (X-API-Key), a book put on a shelf only once. `sent` lists
+ * your shelves only with your key (X-API-Key), a book put on a shelf only once. `sent` lists
  * what was asked: {method, path, key}.
  */
 export function fakeAudiobookdb(state: any = audiobookdbState()) {
@@ -660,9 +660,15 @@ export function fakeAudiobookdb(state: any = audiobookdbState()) {
 		const mine = key === state.key;
 		let m: RegExpExecArray | null;
 		if (path === 'auth/session')
-			return mine
-				? json(200, {id: 'user-1', username: state.username, role: 'user'})
-				: error(401, 'Unauthorized');
+			return json(403, {
+				errors: [
+					{
+						status: '403',
+						code: 'api_key_route_not_supported',
+						title: 'This route does not accept named API keys.',
+					},
+				],
+			});
 		if ((m = /^users\/username\/([^/]+)\/shelves(?:\/([^/]+)(\/books)?)?$/.exec(path))) {
 			if (m[1] !== state.username) return error(404, 'Not Found');
 			if (!mine) return error(key ? 401 : 403, key ? 'Unauthorized' : 'shelves are private');
