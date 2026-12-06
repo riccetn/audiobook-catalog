@@ -208,6 +208,14 @@ export class HardcoverSource extends BookSource {
 			if (!id || found.some(x => x.id === id)) continue;
 			const count = Number(kind === 'publisher' ? row.editions_count : row.books_count) || 0;
 			const total = Number.isInteger(row.primary_books_count) ? row.primary_books_count : row.books_count;
+			const image = Text.isObject(row.image) ? row.image.url : undefined;
+			const cached = Text.isObject(row.cached_image) ? row.cached_image.url : undefined;
+			const url = [image, cached].find(v => typeof v === 'string' && Text.webHost(v));
+			const source = ExternalCatalog.url(HardcoverSource.CATALOG, kind, id);
+			const portrait =
+				(kind === 'author' || kind === 'narrator') && url && source
+					? {url, source, catalog: HardcoverSource.CATALOG}
+					: undefined;
 			found.push(
 				this.answerOf(
 					kind,
@@ -216,7 +224,7 @@ export class HardcoverSource extends BookSource {
 					by,
 					kind === 'series'
 						? {total, ...(row.is_completed === true ? {status: 'complete' as const} : {})}
-						: {bio: row.bio},
+						: {bio: row.bio, portrait},
 					Text.counted(count, kind === 'publisher' ? 'edition' : 'book'),
 				),
 			);

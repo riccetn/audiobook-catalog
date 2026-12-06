@@ -649,14 +649,14 @@ export async function boot({
 		setItem: (k: string, v: unknown) => session.set(k, String(v)),
 		removeItem: (k: string) => session.delete(k),
 	};
-	// The page asks nothing of the server it came from; only Hardcover, Open Library, Wikidata and the
+	// The page asks nothing of the server it came from; only Hardcover, Open Library, Wikidata, Commons and the
 	// catalog proxy (a workers.dev address), when a test gives a fake of them.
 	const fetch = async (url: string, init: object = {}) => {
 		if (url.startsWith('https://api.hardcover.app/')) {
 			if (!hardcover) throw new TypeError('Failed to fetch');
 			return hardcover(url, init);
 		}
-		if (/^https:\/\/(openlibrary\.org|www\.wikidata\.org)\//.test(url)) {
+		if (/^https:\/\/(openlibrary\.org|www\.wikidata\.org|commons\.wikimedia\.org)\//.test(url)) {
 			if (!catalogs) throw new TypeError('Failed to fetch');
 			return catalogs(url, init);
 		}

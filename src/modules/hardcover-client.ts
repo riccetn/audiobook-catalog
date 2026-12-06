@@ -131,7 +131,7 @@ export class HardcoverClient extends CatalogClient {
 	series(where: {id: {_in: $ids}}) { id canonical_id name books_count primary_books_count is_completed }
 }`,
 		authorInfo: `query AuthorInfo($ids: [Int!]) {
-	authors(where: {id: {_in: $ids}}) { id canonical_id name bio books_count }
+authors(where: {id: {_in: $ids}}) { id canonical_id name bio books_count image { url } cached_image }
 }`,
 		publisherInfo: `query PublisherInfo($ids: [bigint!]) {
 	publishers(where: {id: {_in: $ids}}) { id canonical_id name editions_count }

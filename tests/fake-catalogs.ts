@@ -1,6 +1,32 @@
 // A fake of Open Library's and Wikidata's APIs, for the tests (not a test suite itself). Every book in it is
 // invented; the shapes are those the real APIs answer (checked against them on 2026-10-22).
 
+/** An invented portrait with a reusable license, unless the caller supplies an alternate license URL. */
+export function commonsPortraitResponse(license = 'https://creativecommons.org/licenses/by-sa/4.0/') {
+	return Response.json({
+		query: {
+			pages: [
+				{
+					title: 'File:Ann Vale.jpg',
+					imageinfo: [
+						{
+							thumburl: 'https://upload.wikimedia.org/portrait.jpg',
+							descriptionurl: 'https://commons.wikimedia.org/wiki/File:Ann_Vale.jpg',
+							extmetadata: {
+								Artist: {value: '<a href="/wiki/User:Vale">Jane Finch</a>'},
+								CopyrightHolder: {value: 'Finch Archive'},
+								LicenseShortName: {value: 'CC BY-SA 4.0'},
+								LicenseUrl: {value: license},
+								Copyrighted: {value: 'True'},
+							},
+						},
+					],
+				},
+			],
+		},
+	});
+}
+
 /**
  * Answers Open Library's /works, /books, /authors and /isbn pages and its searches for titles and authors, and Wikidata's
  * wbgetentities and wbsearchentities, from `state` (openCatalogState()); `sent` lists the addresses asked.

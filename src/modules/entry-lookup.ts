@@ -11,6 +11,7 @@ import type {Book} from './book.js';
 import type {BookSource, Get, EntryKind, EntryInfo, EntryQuery, EntryAnswer} from './book-source.js';
 import {CatalogConnectors} from './catalog-connectors.js';
 import type {CatalogClient} from './catalog-client.js';
+import type {Portrait} from './portrait.js';
 
 /** What a lookup found: each catalog's answers, in the order the catalogs are asked, and what could not be asked and why. */
 export type EntriesFound = {answers: EntryAnswer[]; notes: Phrase[]};
@@ -21,10 +22,11 @@ export type EntriesFound = {answers: EntryAnswer[]; notes: Phrase[]};
  */
 export type EntryOffer = {
 	key: string;
-	field: 'bio' | 'url' | 'total' | 'status' | 'id' | 'link';
+	field: 'bio' | 'url' | 'portrait' | 'total' | 'status' | 'id' | 'link';
 	/** the catalog an id is in */
 	catalog?: string;
 	value: string | number;
+	portrait?: Portrait;
 	answer: number;
 	ticked: boolean;
 };
@@ -131,8 +133,8 @@ export class EntryLookup {
 	/**
 	 * What `answers` give that the entry lacks, in their order: a bio, a site, a series' count and status, an id
 	 * in a catalog it has none in, and links it doesn't have. Nothing the entry has is ever offered a change. A
-	 * value is offered once; of the values for one thing the first from a sure answer is ticked, and never a
-	 * link, or anything from an answer found by name alone, which may be someone else.
+	 * value is offered once per field, with portraits listed by source. The first sure offer for each field
+	 * is ticked, apart from links and portraits. Offers from namesakes start unticked.
 	 */
 	static offers(current: EntryInfo, answers: EntryAnswer[]): EntryOffer[] {
 		const out: EntryOffer[] = [];
@@ -144,9 +146,11 @@ export class EntryLookup {
 				if (tick) ticked.add(key);
 				out.push({key, field, ...(catalog ? {catalog} : {}), value, answer, ticked: tick});
 			};
-			const {bio, url, total, status, external, links} = a.info;
+			const {bio, url, portrait, total, status, external, links} = a.info;
 			if (bio && !current.bio) offer('bio', 'bio', bio);
 			if (url && !current.url && !current.links.includes(url)) offer('url', 'url', url);
+			if (portrait && !current.photo && !current.portrait)
+				out.push({key: 'portrait', field: 'portrait', value: portrait.url, portrait, answer, ticked: false});
 			if (total && current.total === undefined) offer('total', 'total', total);
 			if (status && !current.status) offer('status', 'status', status);
 			for (const [catalog, id] of Object.entries(external))
@@ -169,6 +173,7 @@ export class EntryLookup {
 			if (added.some(x => x.key === o.key)) continue;
 			if (o.field === 'bio' && !info.bio) info.bio = String(o.value);
 			else if (o.field === 'url' && !info.url) info.url = String(o.value);
+			else if (o.field === 'portrait' && o.portrait && !info.photo && !info.portrait) info.portrait = o.portrait;
 			else if (o.field === 'total' && info.total === undefined && typeof o.value === 'number')
 				info.total = o.value;
 			else if (o.field === 'status' && !info.status && (o.value === 'ongoing' || o.value === 'complete'))

@@ -7,6 +7,7 @@ import {Text, PhraseError} from './text.js';
 import {Isbn} from './isbn.js';
 import {Book} from './book.js';
 import {ExternalCatalog} from './external-catalog.js';
+import {commonsFilename, commonsPortrait} from './portrait.js';
 import {BookSource} from './book-source.js';
 import {AudiobookdbClient} from './audiobookdb-client.js';
 import type {Unchecked} from './text.js';
@@ -233,7 +234,7 @@ export class AudiobookdbSource extends BookSource {
 		const found: EntryAnswer[] = [];
 		for (const hit of hits) {
 			const entry = await this.proxied(`audiobookdb/${path}/${encodeURIComponent(hit.id)}`);
-			if (entry) found.push(this.entryOf(kind, entry, 'name', AudiobookdbSource.aboutHit(kind, hit)));
+			if (entry) found.push(await this.entryOf(kind, entry, 'name', AudiobookdbSource.aboutHit(kind, hit)));
 		}
 		return found;
 	}
@@ -257,14 +258,33 @@ export class AudiobookdbSource extends BookSource {
 	 * A series, person or publisher from AudiobookDB's answer: a person's description, and for a series or an
 	 * author the ASINs its links have, each under its site (a narrator has no ASIN on Audible).
 	 */
-	entryOf(kind: EntryKind, entry: Unchecked, by: EntryAnswer['by'], about: EntryAnswer['about'] = null): EntryAnswer {
+	async entryOf(
+		kind: EntryKind,
+		entry: Unchecked,
+		by: EntryAnswer['by'],
+		about: EntryAnswer['about'] = null,
+	): Promise<EntryAnswer> {
 		const asins = kind === 'series' || kind === 'author' ? AudiobookdbClient.asinsBySite(entry) : {};
+		// AudiobookDB's API terms do not grant permanent storage. Use its image links to find the independently
+		// licensed Commons original, and save that file's own URL, license and credit.
+		const files = new Set<string>();
+		if ((kind === 'author' || kind === 'narrator') && Array.isArray(entry.images))
+			for (const image of entry.images)
+				if (Text.isObject(image)) {
+					const file = commonsFilename(image.sourceUrl) || commonsFilename(image.attributionUrl);
+					if (file) files.add(file);
+				}
+		let portrait;
+		for (const file of [...files].slice(0, 3)) {
+			portrait = await commonsPortrait(this.context.get, file, AudiobookdbSource.CATALOG);
+			if (portrait) break;
+		}
 		return this.answerOf(
 			kind,
 			String(entry.id),
 			tidyText(kind === 'series' ? entry.title : entry.name),
 			by,
-			{bio: kind === 'series' || kind === 'publisher' ? undefined : entry.description, external: asins},
+			{bio: kind === 'series' || kind === 'publisher' ? undefined : entry.description, external: asins, portrait},
 			about,
 		);
 	}

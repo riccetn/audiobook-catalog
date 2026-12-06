@@ -9,8 +9,9 @@ import type {CatalogReader} from './modules/catalog-database.js';
 import type {CreditKind as Kind} from './modules/catalog-records.js';
 import {startPage, afterSaving, queryCatalog, creditPageHref, hashParts} from './store.js';
 import {byId, fieldById, spell, plural, buildElement, fillElement, emptyCatalog} from './dom.js';
-import {CREDIT_KINDS, avatar} from './credit-kinds.js';
+import {CREDIT_KINDS, avatar, portraitCredit} from './credit-kinds.js';
 import type {CreditKind} from './credit-kinds.js';
+import type {Portrait} from './modules/portrait.js';
 
 /** The kinds, in the order of their tabs. */
 const KINDS: Kind[] = ['author', 'narrator', 'publisher'];
@@ -19,7 +20,15 @@ export let KIND: CreditKind = CREDIT_KINDS.author;
  * Someone of the kind shown: their name, how many books they have (and box sets, which `books` leaves out), and
  * the other kinds their name is too.
  */
-export type Person = {id: string; name: string; photo?: string; books: number; boxSets: number; also: Kind[]};
+export type Person = {
+	id: string;
+	name: string;
+	photo?: string;
+	portrait?: Portrait;
+	books: number;
+	boxSets: number;
+	also: Kind[];
+};
 let LIST: Person[] = [];
 /** how many there are of each kind, for the tabs */
 let COUNTS: Record<Kind, number> = {author: 0, narrator: 0, publisher: 0};
@@ -68,13 +77,14 @@ export function render() {
 						buildElement(
 							'li',
 							{class: 'person'},
-							avatar(x.name, '', x.photo),
+							avatar(x.name, '', x.photo, x.portrait),
 							buildElement('a', {class: 'personName', href: creditPageHref(KIND.infoKey, x.id)}, x.name),
 							buildElement(
 								'span',
 								{class: 'personMeta'},
 								spell(ALSO[x.also.join(' ')], {books: booksText(x)}),
 							),
+							!x.photo && x.portrait && portraitCredit(x.portrait),
 						),
 					),
 				)
@@ -102,6 +112,7 @@ async function readList(r: CatalogReader): Promise<{list: Person[]; counts: Reco
 		id: c.id,
 		name: c.name,
 		photo: c.photo,
+		portrait: c.portrait,
 		books: c.bookCount,
 		boxSets: c.boxSetCount || 0,
 		also: KINDS.filter(k => (names.get(c.name) || []).includes(k)),

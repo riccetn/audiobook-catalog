@@ -4,6 +4,7 @@
 import {Text, PhraseError} from './text.js';
 import {Book} from './book.js';
 import {BookSource} from './book-source.js';
+import {commonsPortrait} from './portrait.js';
 import type {Unchecked} from './text.js';
 import type {Pasted, Hit, EntryKind, EntryQuery, EntryAnswer} from './book-source.js';
 
@@ -244,7 +245,7 @@ export class WikidataSource extends BookSource {
 			);
 			const items = await this.items([...new Set(named.filter(Boolean))], true);
 			const same = Object.values(items).filter(item => BookSource.sameName(inEnglish(item, 'labels'), name));
-			if (same.length === 1) return [this.entryOf(kind, same[0], 'books')];
+			if (same.length === 1) return [await this.entryOf(kind, same[0], 'books')];
 		}
 		const params = new URLSearchParams({
 			action: 'wbsearchentities',
@@ -264,16 +265,18 @@ export class WikidataSource extends BookSource {
 			.slice(0, WikidataSource.NAMESAKES)
 			.map((hit: Unchecked) => hit.id as string);
 		const items = await this.items(hits, true);
-		return hits
-			.map((id: string) => items[id])
-			.filter((item: unknown) => Text.isObject(item) && !('missing' in item))
-			.map((item: Unchecked) => this.entryOf(kind, item, 'name'));
+		return Promise.all(
+			hits
+				.map((id: string) => items[id])
+				.filter((item: unknown) => Text.isObject(item) && !('missing' in item))
+				.map((item: Unchecked) => this.entryOf(kind, item, 'name')),
+		);
 	}
 
 	/**
 	 * A series or person from its Wikidata item: its site, and its ids in the catalogs Wikidata knows them in.
 	 */
-	entryOf(kind: EntryKind, item: Unchecked, by: EntryAnswer['by']): EntryAnswer {
+	async entryOf(kind: EntryKind, item: Unchecked, by: EntryAnswer['by']): Promise<EntryAnswer> {
 		const string = (prop: string): string => {
 			const v = claimsOf(item, prop)
 				.map(valueOf)
@@ -286,12 +289,24 @@ export class WikidataSource extends BookSource {
 			if (id) external[catalog] = /^ol\d+[a-z]$/i.test(id) ? id.toUpperCase() : id;
 		}
 		const described = inEnglish(item, 'descriptions');
+		let portrait;
+		if (kind !== 'series') {
+			const images = claimsOf(item, 'P18').sort(
+				(a, b) => Number(b.rank === 'preferred') - Number(a.rank === 'preferred'),
+			);
+			for (const claim of images.slice(0, 3)) {
+				const file = valueOf(claim);
+				if (typeof file !== 'string') continue;
+				portrait = await commonsPortrait(this.context.get, file, WikidataSource.CATALOG);
+				if (portrait) break;
+			}
+		}
 		return this.answerOf(
 			kind,
 			String(item.id),
 			inEnglish(item, 'labels'),
 			by,
-			{url: string(SITE), external},
+			{url: string(SITE), external, portrait},
 			described ? Text.phrase('{description}', {description: described}) : null,
 		);
 	}

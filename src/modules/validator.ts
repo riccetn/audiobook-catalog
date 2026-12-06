@@ -8,6 +8,7 @@ import {Edition} from './edition.js';
 import {Book} from './book.js';
 import {Series} from './series.js';
 import {Contributor} from './contributor.js';
+import {isPortrait} from './portrait.js';
 import {Place} from './place.js';
 import type {ContributorKind} from './contributor.js';
 import {ExternalCatalog} from './external-catalog.js';
@@ -468,6 +469,8 @@ export class Validator {
 			}
 			if ('photo' in entry && (typeof entry.photo !== 'string' || !Text.webHost(entry.photo.trim())))
 				errors.push(about(label, 'Photo URL must be a web address starting with http:// or https://.'));
+			if ('portrait' in entry && !isPortrait(entry.portrait))
+				errors.push(about(label, 'Portrait must include valid image and source addresses.'));
 			if ('ext' in entry)
 				idProblems(ExternalCatalog.problems(entry.ext, Contributor.ONE[kind]), label, errors, warnings);
 			if ('links' in entry) {

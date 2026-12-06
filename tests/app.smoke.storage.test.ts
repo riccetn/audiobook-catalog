@@ -739,7 +739,7 @@ test('Export includes series and author info, and Import brings them back', asyn
 	first.els.exportBtn.listeners.click[0]();
 	await idle();
 	const backup = JSON.parse(blobs[0]);
-	// version 9: the stored records by store and id, without what is derived
+	// The stored records by store and id, without what is derived.
 	assert.deepEqual(Object.keys(backup), [
 		'version',
 		'books',
@@ -750,7 +750,7 @@ test('Export includes series and author info, and Import brings them back', asyn
 		'marks',
 		'exclusions',
 	]);
-	assert.equal(backup.version, 9);
+	assert.equal(backup.version, Backup.VERSION);
 	const byName = JSON.parse(JSON.stringify(Backup.toCatalog(backup)));
 	assert.deepEqual(withoutIds(byName), {
 		books: demoBooks,

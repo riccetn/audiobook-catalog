@@ -299,6 +299,17 @@ export class OpenLibrarySource extends BookSource {
 		const links = (Array.isArray(author.links) ? author.links : [])
 			.map((link: unknown) => (Text.isObject(link) ? tidyText(link.url) : ''))
 			.filter(Boolean);
-		return this.answerOf(kind, id, tidyText(author.name), by, {bio, external, links}, about);
+		const photo = (Array.isArray(author.photos) ? author.photos : []).find(
+			(p: unknown) => typeof p === 'number' && Number.isSafeInteger(p) && p > 0,
+		);
+		const portrait =
+			kind === 'author' && photo && /^OL\d+A$/.test(id)
+				? {
+						url: `https://covers.openlibrary.org/a/id/${photo}-M.jpg?default=false`,
+						source: `https://openlibrary.org/authors/${id}`,
+						catalog: OpenLibrarySource.CATALOG,
+					}
+				: undefined;
+		return this.answerOf(kind, id, tidyText(author.name), by, {bio, external, links, portrait}, about);
 	}
 }

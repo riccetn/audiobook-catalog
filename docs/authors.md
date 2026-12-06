@@ -47,8 +47,8 @@ audible.com's or amazon.com's; for another store, paste the address, and the fie
 form refuses what is neither an id nor an address there (a Hardcover address in the Goodreads field, say).
 Clearing every field keeps nothing about them; the author stays. Like every edit, the change is saved in the browser (see [Running the app and keeping your catalog](saving.md)).
 
-**Fill in from other catalogs**, in the form, asks the other catalogs what they have about the author: a bio,
-their website, their id on each catalog, and other links. A catalog the author has an id in is asked by that id.
+**Fill in from other catalogs** asks for a bio, website, portrait, catalog IDs, and other links. A catalog the author
+has an ID in is asked by that ID.
 One where your books by them have ids is asked who wrote those books (Audible by your editions' ASINs, through
 [your server](server.md); AudiobookDB, through it too; Hardcover, with your token; Open Library and Wikidata, which
 need nothing), and a catalog that knows their id in another one (Wikidata and Open Library know each other's, and
@@ -60,6 +60,13 @@ it may be someone else of that name. Of several bios, tick the one you want. Not
 the ticked** puts those values in the form's empty fields (a field you filled in is never replaced), where you
 can still edit them, and nothing is kept until you press **Save author**. A catalog that can't be asked is named,
 with what to save on Import & sync to ask it. Nothing is sent to any catalog but the questions.
+
+Portrait suggestions start unticked. Open Library provides author photos, and Hardcover provides photos for
+authors and narrators. Wikidata links to files on Wikimedia Commons. AudiobookDB can also lead to Commons
+through its portrait source or attribution link. The app checks the original Commons file for a supported
+license before offering it. The selected image URL and its available credits travel with backups and device
+sync. The profile and People list show the source, license, and credits beside the portrait. Clearing or
+replacing **Photo URL** also removes the old portrait credit.
 
 An author is an entry of their own, under the name exactly as the books write it: they stay in the catalog,
 and on _People_ ("No books yet"), when no book names them any more, until you remove them. The _Edit_ page

@@ -14,6 +14,7 @@ import type {Book} from './modules/book.js';
 import {spell, spellParts, plural, buildElement, fillElement} from './dom.js';
 import type {Child} from './dom.js';
 import {keyedClients, savedServer, fetchViaProxy} from './connections.js';
+import {avatar, portraitCredit} from './credit-kinds.js';
 
 /** What a form's Fill in is given. */
 export interface EntryFillOptions {
@@ -44,6 +45,7 @@ const FOUND_BY: Record<EntryAnswer['by'], string> = {
 const OFFERED: Record<EntryOffer['field'], string> = {
 	bio: 'Bio: {value}',
 	url: 'Website: {value}',
+	portrait: 'Portrait',
 	total: 'Books released so far: {value}',
 	status: 'Status: {value}',
 	id: 'Its id on {catalog}: {value}',
@@ -55,7 +57,17 @@ const outLink = (href: string, text: string): HTMLAnchorElement =>
 	buildElement('a', {href, target: '_blank', rel: 'noopener'}, text);
 
 /** An offer's line: what it fills and its value, an id and an address as links to check before ticking. */
-function offerText(kind: EntryKind, o: EntryOffer): Child[] {
+function offerText(kind: EntryKind, o: EntryOffer, name: string): Child[] {
+	if (o.field === 'portrait' && o.portrait)
+		return [
+			spell(OFFERED.portrait),
+			buildElement(
+				'span',
+				{class: 'portraitPreview'},
+				avatar(name, '', undefined, o.portrait),
+				portraitCredit(o.portrait),
+			),
+		];
 	const value = String(o.value);
 	if (o.field === 'id' && o.catalog) {
 		const url = ExternalCatalog.url(o.catalog, kind, value);
@@ -161,7 +173,7 @@ export async function fillEntry(opts: EntryFillOptions): Promise<void> {
 					'label',
 					{class: 'entryOffer', for: id},
 					tick,
-					buildElement('span', {}, offerText(kind, o)),
+					buildElement('span', {}, offerText(kind, o, answer.name)),
 				);
 			}),
 		);

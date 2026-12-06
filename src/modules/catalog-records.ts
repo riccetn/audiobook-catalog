@@ -19,6 +19,7 @@ import {Catalog} from './catalog.js';
 import {ExternalCatalog} from './external-catalog.js';
 import {Isbn} from './isbn.js';
 import type {ContributorKind} from './contributor.js';
+import type {Portrait} from './portrait.js';
 import type {Reading} from './book.js';
 import type {NamedKind} from './catalog.js';
 import type {SeriesStatus, SeriesReading} from './series.js';
@@ -140,6 +141,7 @@ export interface ContributorRecord {
 	bio?: string;
 	url?: string;
 	photo?: string;
+	portrait?: Portrait;
 	/** their ids by external catalog */
 	external?: Record<string, string>;
 	/** other pages about them */
@@ -363,7 +365,7 @@ export class CatalogRecords {
 	// The info a series' or person's record holds, beside its name.
 	static INFO: Record<'series' | 'contributors' | 'places', string[]> = {
 		series: ['total', 'status', 'reading', 'note', 'external', 'links'],
-		contributors: ['bio', 'url', 'photo', 'external', 'links'],
+		contributors: ['bio', 'url', 'photo', 'portrait', 'external', 'links'],
 		places: ['parentIds', 'creatorIds', 'owner', 'note', 'external', 'links'],
 	};
 
@@ -729,6 +731,7 @@ export class CatalogRecords {
 			if (info.bio !== undefined) rec.bio = info.bio;
 			if (info.url !== undefined) rec.url = info.url;
 			if (info.photo !== undefined) rec.photo = info.photo;
+			if (info.portrait) rec.portrait = {...info.portrait};
 			if (Object.keys(info.external).length)
 				rec.external = ExternalCatalog.order(info.external) as Record<string, string>;
 			if (info.links.length) rec.links = [...info.links];
@@ -752,6 +755,7 @@ export class CatalogRecords {
 							bio: rec.bio,
 							url: rec.url,
 							photo: rec.photo,
+							portrait: rec.portrait,
 							ext: rec.external,
 							links: rec.links,
 						}).filter(([, v]) => v !== undefined),
@@ -860,10 +864,12 @@ export class CatalogRecords {
 			names.set(c.id, c.name);
 			catalog.nameIds[kind].set(c.name, c.id);
 			// a record from before ids were kept by external catalog has its pages' addresses (fixLinks)
-			const {bio, url, photo, external, links} = c;
+			const {bio, url, photo, portrait, external, links} = c;
 			const old = ExternalCatalog.OLD_LINKS.map(key => [key, (c as Record<string, any>)[key]]);
 			const stored = Object.fromEntries(
-				[...Object.entries({bio, url, photo, ext: external, links}), ...old].filter(([, v]) => v !== undefined),
+				[...Object.entries({bio, url, photo, portrait, ext: external, links}), ...old].filter(
+					([, v]) => v !== undefined,
+				),
 			);
 			const entry = Contributor.fromJSON(c.name, Contributor.fixLinks(stored, kind));
 			if (Object.keys(entry.toJSON()).length) catalog[kind].set(c.id, entry);

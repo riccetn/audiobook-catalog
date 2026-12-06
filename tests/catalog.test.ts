@@ -61,7 +61,14 @@ import type {DifferenceOptions} from '#app/modules/comparison.js';
 import type {ComparedSource} from '#app/modules/multi-comparison.js';
 import type {EntryKind, EntryQuery, EntryAnswer} from '#app/modules/book-source.js';
 import type {Phrase} from '#app/modules/text.js';
-import {fakeCatalogs, fakeProxyCatalogs, fakeAudiobookdb, audiobookdbState} from './fake-catalogs.ts';
+import {
+	commonsPortraitResponse,
+	fakeCatalogs,
+	fakeProxyCatalogs,
+	fakeAudiobookdb,
+	audiobookdbState,
+	openCatalogState,
+} from './fake-catalogs.ts';
 import {fakeHardcover, hardcoverState} from './fake-hardcover.ts';
 import {FakeIndexedDB, FakeKeyRange} from './fake-indexeddb.ts';
 
@@ -8060,6 +8067,67 @@ test('EntryLookup finds a series and its people on the catalogs their books are 
 	assert.deepEqual(answered(bySlug), [['Hardcover', '4101', 'id']]);
 	// nothing but questions was sent
 	assert.ok(hc.sent.every(s => s.query.startsWith('query ')));
+});
+
+test('EntryLookup offers portraits from four catalogs and independently checks the AudiobookDB original', async () => {
+	const catalog = openCatalogState();
+	catalog.openLibrary.authors.OL70A.photos = [-1, 1234];
+	catalog.wikidata.Q9002.claims.P18 = [{rank: 'preferred', mainsnak: {datavalue: {value: 'Ann Vale.jpg'}}}];
+	const catalogs = fakeCatalogs(catalog);
+	const hardcover = hardcoverState();
+	hardcover.about.authors[4103].image = {url: 'https://hardcover.example/ann.jpg'};
+	const hc = fakeHardcover(hardcover);
+	const clients = [new HardcoverClient(hc.fetch, 'tok-123', async () => {})];
+	let license = 'https://creativecommons.org/licenses/by-sa/4.0/';
+	const get = (url: string) =>
+		url.startsWith('https://commons.wikimedia.org/')
+			? Promise.resolve(commonsPortraitResponse(license))
+			: catalogs.fetch(url);
+	const proxy = async () =>
+		Response.json({
+			id: 'AnnValeTest1',
+			name: 'Ann Vale',
+			images: [
+				{url: 'https://cdn.audiobookdb.org/opaque', license: 'cc0-1.0'},
+				{
+					sourceUrl: 'https://upload.wikimedia.org/wikipedia/commons/3/3f/Ann_Vale.jpg',
+					license: 'cc-by-sa-4.0',
+				},
+			],
+		});
+	const lookup = new EntryLookup(get, clients, proxy, [
+		AudiobookdbSource,
+		HardcoverSource,
+		OpenLibrarySource,
+		WikidataSource,
+	]);
+	const current = {
+		external: {audiobookdb: 'AnnValeTest1', hardcover: '4103', openlibrary: 'OL70A', wikidata: 'Q9002'},
+		links: [],
+	};
+	const found = await lookup.find('author', 'Ann Vale', current);
+	const offers = EntryLookup.offers(current, found.answers).filter(offer => offer.field === 'portrait');
+	assert.deepEqual(
+		offers.map(offer => [offer.portrait?.catalog, offer.value, offer.ticked]),
+		[
+			['audiobookdb', 'https://upload.wikimedia.org/portrait.jpg', false],
+			['hardcover', 'https://hardcover.example/ann.jpg', false],
+			['openlibrary', 'https://covers.openlibrary.org/a/id/1234-M.jpg?default=false', false],
+			['wikidata', 'https://upload.wikimedia.org/portrait.jpg', false],
+		],
+	);
+	const {info} = EntryLookup.apply(current, offers);
+	assert.equal(info.portrait?.attribution, 'Jane Finch');
+	assert.equal(info.portrait?.copyright, 'Finch Archive');
+	assert.equal(info.portrait?.licenseUrl, license);
+	assert.equal(EntryLookup.apply({...current, photo: 'https://mine.example/photo.jpg'}, offers).added.length, 0);
+
+	license = 'https://creativecommons.org/licenses/by-nc/4.0/';
+	const restricted = await lookup.find('author', 'Ann Vale', current);
+	assert.deepEqual(
+		restricted.answers.filter(answer => answer.info.portrait).map(answer => answer.catalog),
+		['hardcover', 'openlibrary'],
+	);
 });
 
 test('EntryLookup asks a source written against BookSource alone, notes the one that fails, and says when none can be asked', async () => {
