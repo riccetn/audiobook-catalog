@@ -613,8 +613,14 @@ test('devices sync through your server: encrypted, taking in what the others cha
 	const row = () =>
 		database.prepare('SELECT revision, data FROM sync WHERE id = 1').get() as {revision: number; data: string};
 	const sent: any[] = [];
+	let beforeSyncWrite: (() => Promise<unknown>) | undefined;
 	const proxy = async (url: string, init: any = {}) => {
 		sent.push({url, method: init.method || 'GET', body: init.body});
+		if (init.body && beforeSyncWrite) {
+			const callback = beforeSyncWrite;
+			beforeSyncWrite = undefined;
+			await callback();
+		}
 		const request = new Request(url, {
 			method: init.method,
 			body: init.body,
@@ -696,6 +702,19 @@ test('devices sync through your server: encrypted, taking in what the others cha
 	assert.match(await sync(phone, 'syncKeepTheirs'), /^Synced: 1 change taken in/);
 	assert.equal(phone.database.records('books').find(b => b.id === id).title, 'Retitled on the PC');
 	assert.equal(phone.els.syncChoice.style.display, 'none');
+
+	// Another device writes a second revision while the phone is sending its independent change.
+	const raced = bookIdAt(phone.get, 1);
+	await pc.run(`CATALOG.book('${raced}').title = 'First remote edit'; persist()`);
+	assert.match(await sync(pc), /this device's catalog sent\./);
+	await pc.run(`CATALOG.book('${raced}').title = 'Second remote edit'; persist()`);
+	await phone.run(`CATALOG.book('${id}').read.push('2025-03-05'); persist()`);
+	const beforeRace = row().revision;
+	beforeSyncWrite = () => sync(pc);
+	assert.match(await sync(phone), /^Synced: 1 change taken in .*this device's catalog sent\./);
+	assert.equal(row().revision, beforeRace + 2);
+	assert.equal(phone.database.records('books').find(b => b.id === raced).title, 'Second remote edit');
+	assert.deepEqual(phone.database.records('books').find(b => b.id === id).read, ['2025-03-04', '2025-03-05']);
 
 	// another passphrase can't open the copy, and changes nothing
 	const before = row().revision;

@@ -45,6 +45,8 @@ export interface Difference {
 	there: string;
 	/** the other source's value, as the book or edition keeps it */
 	value: string | string[] | number;
+	/** external ids of the contributors in the replacement value */
+	creditIds?: Record<string, Record<string, string>>;
 }
 
 /** A series renamed by applying a comparison: its name was `from`, and is `to`. */
@@ -247,7 +249,8 @@ export class Comparison {
 			here: string,
 			there: string,
 			value: string | string[] | number,
-		) => void = (field, label, edition, here, there, value) =>
+			creditIds?: Record<string, Record<string, string>>,
+		) => void = (field, label, edition, here, there, value, creditIds) =>
 			out.push({
 				key: `${at}:${field}${edition === null ? '' : ':' + edition}`,
 				field,
@@ -257,6 +260,7 @@ export class Comparison {
 				here,
 				there,
 				value,
+				...(creditIds && Object.keys(creditIds).length ? {creditIds} : {}),
 			});
 		const theirSeries = theirs.series ? spellings.get(Series.norm(theirs.series)) || theirs.series : undefined;
 		// Audible's long form of a title ("A Crown of Embers 5: A Spark of Dawn") is the same title, as imports
@@ -269,9 +273,15 @@ export class Comparison {
 				theirs.authors.length &&
 				theirs.authors.map(Text.norm).join('|') !== book.authors.map(Text.norm).join('|')
 			) {
-				add(field, label, null, Text.namesText(book.authors), Text.namesText(theirs.authors), [
-					...theirs.authors,
-				]);
+				add(
+					field,
+					label,
+					null,
+					Text.namesText(book.authors),
+					Text.namesText(theirs.authors),
+					[...theirs.authors],
+					theirs.authorExternal,
+				);
 			}
 			if (field === 's' && theirSeries && Series.norm(book.series || '') !== Series.norm(theirSeries))
 				add(field, label, null, book.series || '', theirSeries, theirSeries);
@@ -303,13 +313,14 @@ export class Comparison {
 				const v = Comparison.editionValue(mine, field),
 					w = Comparison.editionValue(ed, field);
 				if (w === null || (v === null && !gaps) || (v && v.text === w.text)) continue;
+				const ids = field === 'n' ? ed.narratorExternal : field === 'p' ? ed.publisherExternal : undefined;
 				if (v === null) {
-					add(field, label, i, '', w.text, w.value);
+					add(field, label, i, '', w.text, w.value, ids);
 					continue;
 				}
 				if (field === 'len' && Math.abs((v.value as number) - (w.value as number)) <= 1) continue; // rounding
 				if (field !== 'len' && field !== 'd' && Text.norm(v.text) === Text.norm(w.text)) continue;
-				add(field, label, i, v.text, w.text, w.value);
+				add(field, label, i, v.text, w.text, w.value, ids);
 			}
 		}
 		return out;
@@ -416,7 +427,10 @@ export class Comparison {
 		if (d.edition === null) {
 			const v = d.value;
 			if (d.field === 't' && typeof v === 'string') book.useTitle(v, Book.sharedEditionTest(books));
-			if (d.field === 'a' && Array.isArray(v)) book.authors = [...v];
+			if (d.field === 'a' && Array.isArray(v)) {
+				book.authors = [...v];
+				book.authorExternal = Book.copyCreditIds(d.creditIds);
+			}
 			if (d.field === 's' && typeof v === 'string') book.series = v;
 			if (d.field === 'sn' && typeof v === 'string') book.number = v;
 			if (d.field === 'r' && Array.isArray(v)) book.read = [...v];
@@ -429,7 +443,11 @@ export class Comparison {
 			d.field === 't' && typeof d.value === 'string' && Text.norm(d.value) === Text.norm(book.title)
 				? undefined
 				: d.value;
-		for (const x of [ed, ...copies]) x.set(d.field, Array.isArray(value) ? [...value] : value);
+		for (const x of [ed, ...copies]) {
+			x.set(d.field, Array.isArray(value) ? [...value] : value);
+			if (d.field === 'n') x.narratorExternal = Book.copyCreditIds(d.creditIds);
+			if (d.field === 'p') x.publisherExternal = Book.copyCreditIds(d.creditIds);
+		}
 	}
 
 	/**

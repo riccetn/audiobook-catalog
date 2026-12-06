@@ -1011,16 +1011,34 @@ export function savesDone(): Promise<boolean> {
  */
 export async function takeInSynced(synced: Catalog, replace: boolean): Promise<void> {
 	const before = CATALOG.books;
+	const failed = () =>
+		new Error(spell('what the other devices changed could not be saved here, so nothing was sent'));
 	if (replace) {
-		const emptied = new Catalog();
-		emptied.addExclusions(CATALOG.exclusions.entries);
-		CATALOG.replaceWith(emptied);
-		await persist();
+		const db = DATABASE;
+		if (!db) throw failed();
+		const previousSave = SAVING;
+		const replaceSaved = previousSave.then(async () => {
+			const changes = CatalogRecords.changes(new Map(), CatalogRecords.fromCatalog(synced));
+			const {revision} = await db.save(changes, SEEN_REVISION, true);
+			SEEN_REVISION = revision;
+			SAVED = changes.snapshot;
+			CATALOG.replaceWith(synced);
+			await db.keepDuplicateCount(revision, duplicateCount(CATALOG)).catch(() => {});
+			updateNav();
+		});
+		SAVING = replaceSaved.then(
+			() => true,
+			() => previousSave,
+		);
+		try {
+			await replaceSaved;
+		} catch {
+			throw failed();
+		}
+	} else {
+		CATALOG.replaceWith(synced);
+		if (!(await persist()) || CatalogRecords.changes(SAVED, recordsNow()).count) throw failed();
 	}
-	CATALOG.replaceWith(synced);
-	await persist();
-	if (CatalogRecords.changes(SAVED, recordsNow()).count)
-		throw new Error(spell('what the other devices changed could not be saved here, so nothing was sent'));
 	if (redrawPage) redrawPage(before);
 }
 
