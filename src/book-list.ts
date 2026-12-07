@@ -229,10 +229,9 @@ export function bookMinutes(b: Book): number | null {
 	return ed ? (ed.minutes as number) : null;
 }
 
-// Covers come from Amazon and Open Library, which then learn the ids asked for, so fetching them can be turned off
-// (Covers from other catalogs); the choice is this browser's. Every book has its drawn cover whatever the choice.
+// The browser's Online covers setting controls requests to image hosts. Every book has its drawn cover.
 const COVERS_KEY = 'audiobook-catalog-covers';
-/** @returns whether books show the covers other catalogs have (they do unless turned off) */
+/** @returns whether books show online covers (they do unless turned off) */
 function coversShown(): boolean {
 	try {
 		return localStorage.getItem(COVERS_KEY) !== 'off';
@@ -242,7 +241,7 @@ function coversShown(): boolean {
 }
 
 /**
- * The Covers from other catalogs box of a list: ticked as the choice is, which it changes, and then the list is
+ * The Online covers box of a list: ticked as the choice is, which it changes, and then the list is
  * drawn again.
  */
 export function watchCoversBox(redraw: () => void) {

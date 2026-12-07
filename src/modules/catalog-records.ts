@@ -46,6 +46,8 @@ export interface BookRecord {
 	external?: Record<string, string>;
 	/** web addresses of other pages about it */
 	links?: string[];
+	/** a custom cover image used before catalog covers */
+	coverUrl?: string;
 	/** in the book's order */
 	editionIds: string[];
 	position: number;
@@ -568,6 +570,7 @@ export class CatalogRecords {
 		if (b.places.length) rec.placeIds = [...new Set(b.places)].map(name => idOf('places', name));
 		if (Object.keys(b.external).length) rec.external = ExternalCatalog.order(b.external) as Record<string, string>;
 		if (b.links.length) rec.links = [...b.links];
+		if (b.coverUrl) rec.coverUrl = b.coverUrl;
 		const lastRead = latest(b.read);
 		if (lastRead) rec.lastRead = lastRead;
 		return rec;
@@ -807,6 +810,7 @@ export class CatalogRecords {
 			reading: rec.reading,
 			external: rec.external,
 			links: rec.links,
+			coverUrl: rec.coverUrl,
 			editions: rec.editionIds.map(id => {
 				const ed = editions.get(id);
 				if (!ed) throw new Error(`no edition is stored under ${id}`);

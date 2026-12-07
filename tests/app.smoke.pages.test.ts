@@ -1277,11 +1277,13 @@ test('a cover tries the next address when one fails or is blank, and can be turn
 	const storage = new Map<string, string>();
 	const {els, run} = await bootBook(SALT_ROAD, {storage});
 	run(
-		"CATALOG.books[0].editions = [{ext: { 'audible.com': 'B0COVER001' }, isbn: '9780000000002'}].map(e => Edition.fromJSON(e)); persist(); render()",
+		"CATALOG.books[0].editions = [{ext: { 'audible.com': 'B0COVER001' }, isbn: '9780000000002'}].map(e => Edition.fromJSON(e)); CATALOG.books[0].coverUrl = 'https://images.example.org/cover'; persist(); render()",
 	);
 	// the cover's place (a placeholder until a picture loads) and the picture in it
 	const cover = () => els.results.querySelector('.cover')!;
 	const picture = () => cover().querySelector('img')!;
+	assert.equal(picture().getAttribute('src'), 'https://images.example.org/cover');
+	picture().dispatch('error');
 	assert.equal(picture().getAttribute('src'), 'https://m.media-amazon.com/images/P/B0COVER001.01.LZZZZZZZ.jpg');
 	assert.ok(!cover().classList.contains('loaded'));
 	// Amazon answers with a blank picture: Open Library is asked next, and the placeholder stays
@@ -1298,13 +1300,10 @@ test('a cover tries the next address when one fails or is blank, and can be turn
 	assert.ok(cover().classList.contains('missing'));
 	assert.ok(cover().classList.contains('drawn'));
 	assert.equal(cover().querySelector('.coverTitle')!.textContent, 'The Salt Road');
-	// turned off on a list (Covers from other catalogs), no book asks for one, and it stays off in this browser, on a
+	// turned off on a list (Online covers), no book asks for one, and it stays off in this browser, on a
 	// series' and a book's page too; every book keeps its drawn cover
 	const list = await boot({page: 'library.html', hash: '#view=books', storage});
-	assert.match(
-		list.els.main.innerHTML,
-		/<input type="checkbox" id="showCovers" checked=""> Covers from other catalogs/,
-	);
+	assert.match(list.els.main.innerHTML, /<input type="checkbox" id="showCovers" checked=""> Online covers/);
 	assert.ok(list.els.results.querySelector('.cover img'));
 	list.els.showCovers.checked = false;
 	list.els.showCovers.dispatch('change');
@@ -1317,6 +1316,36 @@ test('a cover tries the next address when one fails or is blank, and can be turn
 	const page = await bootBook(SALT_ROAD, {storage});
 	assert.ok(page.els.results.querySelector('.cover.drawn'));
 	assert.equal(page.els.results.querySelector('.cover img'), null);
+});
+test('a custom cover URL can be added and cleared on a book without editions', async () => {
+	const edit = await bootAdd();
+	const {els, storage} = edit;
+	const title = 'A Book with a Custom Cover';
+	const url = 'https://images.example.org/render?title=Custom%20Cover&size=full';
+	typeIn(els, 'b0_t', title);
+	typeIn(els, 'b0_a', 'Bo Reed');
+	typeIn(els, 'b0_coverUrl', 'file:///cover.png');
+	assert.equal(els.b0_coverUrl.getAttribute('aria-invalid'), 'true');
+	assert.equal(await saveEdit(edit), false);
+
+	typeIn(els, 'b0_coverUrl', ` ${url} `);
+	assert.equal(await saveEdit(edit), true);
+
+	const book = await bootBook(title, {storage});
+	const cover = book.els.results.querySelector('.cover')!;
+	const picture = cover.querySelector('img')!;
+	assert.equal(picture.getAttribute('src'), url);
+	picture.dispatch('error');
+	assert.ok(cover.classList.contains('missing'));
+	assert.ok(cover.classList.contains('drawn'));
+
+	const again = await bootEditBook(title, {storage});
+	assert.equal(again.els.b0_coverUrl.value, url);
+	typeIn(again.els, 'b0_coverUrl', '');
+	assert.equal(await saveEdit(again), true);
+	assert.match(again.els.reviewList.textContent, /Cover image URL/);
+	const cleared = await bootBook(title, {storage});
+	assert.equal(cleared.els.results.querySelector('.cover img'), null);
 });
 test('an edition added on the Edit page takes its place by release date, earliest first, undated last', async () => {
 	const edit = await bootEditBook(SALT_ROAD);

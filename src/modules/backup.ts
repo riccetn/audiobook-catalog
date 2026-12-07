@@ -83,6 +83,7 @@ const SHAPES: Record<string, [(v: unknown) => boolean, string]> = {
 	bio: [v => typeof v === 'string', 'a text'],
 	url: [isText, 'a text'],
 	photo: [v => typeof v === 'string' && !!Text.webHost(v.trim()), 'a web address'],
+	coverUrl: [Cover.isUrl, 'an HTTP or HTTPS address'],
 	portrait: [isPortrait, 'a portrait with image and source addresses'],
 	owner: [isText, 'a text'],
 	key: [isText, 'a text'],
@@ -162,6 +163,7 @@ export class Backup {
 			'reading',
 			'external',
 			'links',
+			'coverUrl',
 			'editionIds',
 		],
 		editions: [

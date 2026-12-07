@@ -2591,6 +2591,7 @@ test('a backup is the stored records by store and uid, without what is derived',
 
 test('a backup reads back as the catalog it was written from, ids and marks too', () => {
 	const catalog = backupCatalog();
+	catalog.books[0].coverUrl = 'https://images.example.org/cover?id=7';
 	const read = Backup.toCatalog(JSON.parse(JSON.stringify(Backup.write(catalog))));
 	const sorted = (c: any) => ({...json(c), excluded: [...c.exclusions.entries].sort()});
 	assert.deepEqual(sorted(read), sorted(catalog));

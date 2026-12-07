@@ -1,8 +1,7 @@
 // A book's cover: the one drawn for every book (drawn(): its colors from its series, so a series' books match, its
-// title and author set as type), and over it the image an edition keeps the key of (in a catalog whose covers'
-// addresses can't be worked out from an id), then, from the ids its editions already have, the cover each catalog
-// has of an id or of the ISBN. Which catalogs have covers, and where, is in their definitions (ExternalCatalog,
-// CoverDefinition). The page tries the addresses in order and shows the first that loads.
+// title and author set as type), with the book's custom image over it when one is set. The other options are
+// covers from catalog image keys, edition ids or ISBNs. The page tries the addresses in order and shows the first
+// that loads.
 import {Text} from './text.js';
 import {ExternalCatalog} from './external-catalog.js';
 import type {CoverDefinition, CoverSize} from './external-catalog.js';
@@ -114,6 +113,16 @@ export class Cover {
 	/** the catalogs an edition keeps a cover's key from (`img`), in the order they are tried */
 	static CATALOGS: string[] = ExternalCatalog.ALL.filter(def => def.cover && def.cover.byKey).map(def => def.key);
 
+	/** Whether a value is an absolute HTTP or HTTPS address. */
+	static isUrl(value: unknown): value is string {
+		if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return false;
+		try {
+			return !!new URL(value).hostname;
+		} catch {
+			return false;
+		}
+	}
+
 	/**
 	 * Whether a value is what an edition keeps as its covers: an object of catalog -> the key of its image there,
 	 * at least one.
@@ -150,13 +159,13 @@ export class Cover {
 	}
 
 	/**
-	 * The addresses a book's cover may be at, best first, each once: each edition's covers by the keys it keeps,
-	 * then, catalog by catalog, each edition's cover by its id there and by its ISBN. Empty when its editions have
-	 * none of those.
+	 * The addresses a book's cover may be at, best first, each once: its custom URL, then each edition's covers by
+	 * stored keys, then each edition's covers by catalog id and ISBN.
 	 * @param size 'small' for a card, 'large' for the book's details
 	 */
 	static addresses(book: Book, size: CoverSize = 'small'): string[] {
 		const found: string[] = [];
+		if (Cover.isUrl(book.coverUrl)) found.push(book.coverUrl);
 		for (const catalog of Cover.CATALOGS) {
 			const cover = ExternalCatalog.coverOf(catalog);
 			for (const ed of book.editions) {

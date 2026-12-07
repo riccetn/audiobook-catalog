@@ -5,6 +5,7 @@ import {Text, PhraseError} from './text.js';
 import {Edition} from './edition.js';
 import {Series} from './series.js';
 import {ExternalCatalog} from './external-catalog.js';
+import {Cover} from './cover.js';
 import type {Unchecked, StoredField} from './text.js';
 
 /** What a new Book is made of; all but the title and authors is optional. */
@@ -28,6 +29,8 @@ export interface BookInit {
 	external?: Record<string, string>;
 	/** web addresses of other pages about it (its publisher's page, say), in the order typed */
 	links?: string[];
+	/** a custom cover image used before catalog covers */
+	coverUrl?: string;
 	editions?: Edition[];
 	/** the id it is stored under in this browser, which never changes (see CatalogRecords) */
 	id?: string;
@@ -75,6 +78,7 @@ const BOOK_FIELDS: Record<string, StoredField<Book>> = {
 	cr: [v => Book.isReading(v), (b, v) => (b.reading = v ? Book.readingCopy(v as Reading) : undefined)],
 	ext: [ExternalCatalog.isIds, (b, v) => (b.external = v ? {...v} : {})],
 	links: [Text.isNameList, (b, v) => (b.links = v ? [...v] : [])],
+	coverUrl: [Cover.isUrl, (b, v) => (b.coverUrl = v)],
 	e: [
 		v => Array.isArray(v) && v.length > 0 && v.every(Text.isObject),
 		(b, v) => (b.editions = v ? v.map(Edition.fromJSON) : []),
@@ -91,7 +95,7 @@ export class Book {
 	}
 
 	/** the keys of a stored book, in order */
-	static KEYS = ['t', 'a', 's', 'sn', 'g', 'pl', 'r', 'cr', 'ext', 'links', 'e'];
+	static KEYS = ['t', 'a', 's', 'sn', 'g', 'pl', 'r', 'cr', 'ext', 'links', 'coverUrl', 'e'];
 	// The key a backup keeps the book's id under, before the others. It is not one of KEYS, as it says which
 	// record the book is, not what the book is: text() and the comparisons built on it leave it out.
 	static ID_KEY = 'uid';
@@ -114,6 +118,7 @@ export class Book {
 	external: Record<string, string>;
 	/** web addresses of other pages about it, which name nothing imports match by */
 	links: string[];
+	coverUrl: string | undefined;
 	editions: Edition[];
 	/** what the stored book holds that is not a book's value (the Check reports it) */
 	extra: Record<string, unknown>;
@@ -130,6 +135,7 @@ export class Book {
 		reading,
 		external = {},
 		links = [],
+		coverUrl,
 		editions = [],
 		id,
 	}: BookInit = {}) {
@@ -145,12 +151,13 @@ export class Book {
 		this.reading = reading && Book.readingCopy(reading);
 		this.external = {...external};
 		this.links = [...links];
+		this.coverUrl = coverUrl;
 		this.editions = [...editions];
 		this.extra = {};
 	}
 
 	/**
-	 * A book from the way it is stored (`{t, a, s, sn, g, pl, r, cr, ext, links, e}`), in the current format. A value that is not what its key holds, and a key a book has not, is
+	 * A book from the way it is stored. A value that is not what its key holds, and a key a book has not, is
 	 * kept aside as it is and written back by toJSON(), so the Check still reports it. Throws when it is
 	 * not an object.
 	 */
@@ -190,6 +197,7 @@ export class Book {
 		else if (key === 'cr') v = this.reading && Book.readingCopy(this.reading);
 		else if (key === 'ext') v = ExternalCatalog.order(this.external) || undefined;
 		else if (key === 'links') v = this.links.length ? [...this.links] : undefined;
+		else if (key === 'coverUrl') v = this.coverUrl;
 		else if (key === 'e') v = this.editions.length ? this.editions.map(ed => ed.toJSON()) : undefined;
 		else if (Object.hasOwn(TEXT_FIELDS, key)) v = this[TEXT_FIELDS[key]];
 		return v === undefined ? this.extra[key] : v;
@@ -624,6 +632,7 @@ export class Book {
 			for (const [catalog, id] of Object.entries(b.external)) if (!out.idOn(catalog)) out.external[catalog] = id;
 		}
 		out.links = [...new Set(books.flatMap(b => b.links))];
+		out.coverUrl = books.find(b => b.coverUrl)?.coverUrl;
 		const editions: Edition[] = [];
 		for (const ed of books.flatMap(b => b.editions)) {
 			const same = editions.find(x => x.sameAs(ed));
