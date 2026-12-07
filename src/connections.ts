@@ -319,7 +319,7 @@ export function serverAddress(text: string): string {
 export async function fetchFromServer(
 	path: string,
 	server: ServerSettings | null = savedServer(),
-	init: {body?: string; key?: string} = {},
+	init: {body?: string; key?: string; signal?: AbortSignal} = {},
 ): Promise<Response> {
 	if (!server) throw new Error(spell('save your server on the Import & sync page'));
 	const headers: Record<string, string> = {[SERVER_KEY_HEADER]: server.key};
@@ -327,7 +327,7 @@ export async function fetchFromServer(
 	if (init.body !== undefined) headers['Content-Type'] = 'application/json';
 	const ask = init.body !== undefined ? {method: 'POST', body: init.body, headers} : {headers};
 	try {
-		return await fetch(`${server.url}/${path.replace(/^\/+/, '')}`, ask);
+		return await fetch(`${server.url}/${path.replace(/^\/+/, '')}`, {...ask, signal: init.signal});
 	} catch (e) {
 		throw new Error(
 			spell(

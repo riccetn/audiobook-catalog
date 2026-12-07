@@ -25,6 +25,7 @@ export const MAX_SYNC = 1_900_000;
 export const SYNC_SQL = {
 	table: 'CREATE TABLE IF NOT EXISTS sync (id INTEGER PRIMARY KEY CHECK (id = 1), revision INTEGER NOT NULL, data TEXT NOT NULL, saved_at TEXT NOT NULL)',
 	read: 'SELECT revision, data, saved_at FROM sync WHERE id = 1',
+	version: 'SELECT revision, saved_at FROM sync WHERE id = 1',
 	first: 'INSERT INTO sync (id, revision, data, saved_at) VALUES (1, 1, ?1, ?2) ON CONFLICT (id) DO NOTHING',
 	replace: 'UPDATE sync SET revision = revision + 1, data = ?1, saved_at = ?2 WHERE id = 1 AND revision = ?3',
 };
@@ -50,7 +51,16 @@ export async function handleSync(
 			? {revision: Number(row.revision), data: String(row.data), savedAt: String(row.saved_at)}
 			: {revision: 0, data: null, savedAt: null};
 	};
-	if (request.method === 'GET') return jsonResponse(200, await kept(), cors);
+	if (request.method === 'GET') {
+		const query = new URL(request.url).searchParams;
+		const savedAt = query.get('savedAt');
+		if (savedAt && query.has('revision')) {
+			const row = await db.prepare(SYNC_SQL.version).first();
+			if (String(row?.revision) === query.get('revision') && row?.saved_at === savedAt)
+				return new Response(null, {status: 204, headers: {...cors, 'Cache-Control': 'no-store'}});
+		}
+		return jsonResponse(200, await kept(), cors);
+	}
 	const text = await request.text();
 	if (text.length > MAX_SYNC + 1000) return jsonResponse(413, {error: 'The catalog is too big to sync.'}, cors);
 	let body: unknown;

@@ -979,14 +979,15 @@ export class CatalogRecords {
 	 * With `whole` (the page holds the whole catalog), books and exclusions keep this page's order, with the
 	 * other tab's new ones after them; otherwise each keeps the position it has. Derived fields and credits
 	 * are left as they come: toCatalog() doesn't read them, and the next save works them out again.
-	 * With `prefer` (syncing devices, when told which to keep), a conflict is still named, but takes that side's record.
+	 * With `prefer` (syncing devices), a conflict takes that side's record. Automatic sync merges fields that
+	 * changed independently and uses the server for overlapping changes, including edits against deletions.
 	 */
 	static merge(
 		base: Snapshot,
 		mine: RecordSet,
 		theirs: RecordSet,
 		whole: boolean = true,
-		prefer?: 'mine' | 'theirs',
+		prefer?: 'mine' | 'theirs' | 'automatic',
 	): {records: RecordSet; conflicts: string[]} {
 		const conflicts: string[] = [];
 		const records: Record<string, any> = {credits: theirs.credits};
@@ -1034,7 +1035,23 @@ export class CatalogRecords {
 				let pick = their.get(key);
 				if (m !== before && t !== m) {
 					if (t === before) pick = my.get(key);
-					else {
+					else if (prefer === 'automatic' && before && m && t) {
+						const baseFields = new Map<string, unknown>(JSON.parse(before));
+						const remoteFields = new Map<string, unknown>(JSON.parse(t));
+						const localFields = new Map<string, unknown>(JSON.parse(m));
+						pick = {...pick};
+						let overlap = false;
+						for (const field of new Set([...baseFields.keys(), ...localFields.keys()])) {
+							const local = JSON.stringify(localFields.get(field));
+							const remote = JSON.stringify(remoteFields.get(field));
+							const base = JSON.stringify(baseFields.get(field));
+							if (local === base || local === remote) continue;
+							if (remote !== base) overlap = true;
+							else if (localFields.has(field)) pick[field] = localFields.get(field);
+							else delete pick[field];
+						}
+						if (overlap) conflicts.push(label(store, my.get(key)!));
+					} else {
 						conflicts.push(label(store, (my.get(key) || their.get(key)) as Record<string, any>));
 						if (prefer === 'mine') pick = my.get(key);
 					}
@@ -1046,6 +1063,7 @@ export class CatalogRecords {
 					const key = JSON.stringify(CatalogRecords.keyOf(store, rec)),
 						m = my.get(key),
 						t = their.get(key);
+					if (prefer === 'automatic') return t ? t.position : their.size + (m?.position ?? 0);
 					return m ? m.position : my.size + (t ? t.position : 0);
 				};
 				out.sort((x, y) => rank(x) - rank(y));

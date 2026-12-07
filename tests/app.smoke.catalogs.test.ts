@@ -2360,3 +2360,94 @@ test('a Goodreads import adds the ISBN to the edition of books already there', a
 	assert.deepEqual(get('CATALOG.books[0].read'), ['2020'], 'a value this catalog has is only replaced when ticked');
 	assert.match(els.ioStatus.textContent, /added ISBNs to 1 book/);
 });
+
+test('automatic catalog sync uploads, polls, and merges offline changes across open pages', async () => {
+	const db = new DatabaseSync(':memory:');
+	const env = {SERVER_KEY: 'test-key', SYNC_DB: sqliteD1(db)};
+	const settings: [string, string][] = [
+		['audiobook-catalog-proxy', JSON.stringify({url: 'https://test.workers.dev', key: 'test-key'})],
+		['audiobook-catalog-sync-passphrase', 'the same long passphrase'],
+	];
+	const localDevice = async (
+		files: typeof DEMO | null,
+		storage = new Map<string, string>(settings),
+		online = true,
+	) => {
+		let nextId = 0;
+		const timers = new Map<number, {fn: () => unknown; ms: number}>();
+		const requests: {method: string; status: number}[] = [];
+		const page = await boot({
+			page: 'tidy.html',
+			files,
+			storage,
+			isOnline: () => online,
+			setTimeout: (fn, ms) => {
+				timers.set(++nextId, {fn, ms});
+				return nextId;
+			},
+			clearTimeout: id => timers.delete(id as number),
+			proxy: async (url, init) => {
+				assert.ok(online, 'no requests while offline');
+				const request = new Request(url, init);
+				const result = await handleServer(request, env, {fetch: async () => new Response(null, {status: 500})});
+				requests.push({method: request.method, status: result.status});
+				return result;
+			},
+		});
+		await idle();
+		return {
+			...page,
+			requests,
+			goOnline() {
+				online = true;
+				page.fire('online');
+			},
+			async tick(ms: number) {
+				const timer = [...timers].find(([, timer]) => timer.ms === ms);
+				assert.ok(timer, `scheduled a sync after ${ms} ms`);
+				timers.delete(timer[0]);
+				await timer[1].fn();
+				await idle();
+			},
+		};
+	};
+
+	const pc = await localDevice(DEMO);
+	await pc.tick(0);
+	assert.ok(pc.requests.some(r => r.method === 'POST'));
+	const phone = await localDevice(null);
+	await phone.tick(0);
+	assert.deepEqual(phone.get('CATALOG.books.map(b => b.title)'), pc.get('CATALOG.books.map(b => b.title)'));
+	await phone.tick(15_000);
+	assert.deepEqual(phone.requests.at(-1), {method: 'GET', status: 204});
+
+	const id = bookIdAt(pc.get, 0);
+	const other = bookIdAt(pc.get, 1);
+	const removed = bookIdAt(pc.get, 2);
+	const offline = await localDevice(null, phone.storage, false);
+	await offline.run(
+		`CATALOG.book('${id}').title = 'Title from phone'; CATALOG.book('${id}').genres = ['Offline genre']; CATALOG.books = CATALOG.books.filter(b => b.id !== '${removed}'); persist()`,
+	);
+	assert.equal(offline.requests.length, 0);
+	const reopened = await localDevice(null, offline.storage, false);
+	assert.equal(reopened.get(`CATALOG.book('${id}').title`), 'Title from phone');
+
+	await pc.run(
+		`CATALOG.book('${id}').title = 'Title from PC'; CATALOG.book('${id}').read = ['2025-03-04']; CATALOG.book('${other}').title = 'Other title from PC'; persist()`,
+	);
+	await pc.tick(250);
+	reopened.goOnline();
+	await reopened.tick(250);
+	assert.equal(reopened.get(`CATALOG.book('${id}').title`), 'Title from PC');
+	assert.deepEqual(reopened.get(`CATALOG.book('${id}').genres`), ['Offline genre']);
+	assert.deepEqual(reopened.get(`CATALOG.book('${id}').read`), ['2025-03-04']);
+	assert.equal(reopened.get(`CATALOG.book('${other}').title`), 'Other title from PC');
+	assert.equal(reopened.get(`CATALOG.books.some(b => b.id === '${removed}')`), false);
+
+	await pc.tick(15_000);
+	assert.deepEqual(pc.get('CATALOG.toJSON()'), reopened.get('CATALOG.toJSON()'));
+	assert.equal(pc.get(`CATALOG.books.some(b => b.id === '${removed}')`), false);
+	await pc.tick(15_000);
+	assert.deepEqual(pc.requests.at(-1), {method: 'GET', status: 204});
+	db.close();
+});

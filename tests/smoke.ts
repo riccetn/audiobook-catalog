@@ -585,6 +585,8 @@ export interface BootOptions {
 	hash?: string;
 	origin?: string;
 	setTimeout?: (fn: () => unknown, ms: number) => unknown;
+	clearTimeout?: (timer: unknown) => void;
+	isOnline?: () => boolean;
 	hardcover?: Fetch | null;
 	catalogs?: Fetch | null;
 	proxy?: Fetch | null;
@@ -618,6 +620,8 @@ export async function boot({
 	hash = '',
 	origin = 'https://reader.example',
 	setTimeout = () => 0,
+	clearTimeout = () => {},
+	isOnline = () => true,
 	hardcover = null,
 	catalogs = null,
 	proxy = null,
@@ -738,7 +742,12 @@ export async function boot({
 		},
 	};
 	const addEventListener = (type: string, fn: Listener) => (windowListeners[type] ||= []).push(fn);
-	const navigator = {languages};
+	const navigator = {
+		languages,
+		get onLine() {
+			return isOnline();
+		},
+	};
 	const Node = {ELEMENT_NODE: 1, TEXT_NODE: 3};
 	// ids from the fake IndexedDB, and the browser's WebCrypto (syncing encrypts with it)
 	const crypto = {
@@ -758,6 +767,7 @@ export async function boot({
 		crypto,
 		TextEncoder,
 		TextDecoder,
+		AbortSignal,
 		CompressionStream,
 		DecompressionStream,
 		btoa,
@@ -771,7 +781,7 @@ export async function boot({
 		addEventListener,
 		console,
 		setTimeout,
-		clearTimeout() {},
+		clearTimeout,
 		setInterval: () => 0,
 		clearInterval() {},
 	});
