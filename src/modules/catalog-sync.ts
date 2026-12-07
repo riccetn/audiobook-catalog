@@ -2,9 +2,9 @@
 // of it: a backup (Backup.write), compressed and encrypted here with a passphrase, so the server (and
 // Cloudflare) hold only text they can't read. Each device keeps the copy it last synced (its `base`), and a sync
 // takes in what changed in the copy since then the way a save takes in another tab's (CatalogRecords.merge):
-// a record only one side changed comes from that side, and one both changed differently is a conflict, named,
-// which the user settles by keeping this device's or the synced one. The page then saves the result and sends
-// it as the next copy (store.ts, syncCatalog). Only web APIs (WebCrypto, CompressionStream), so it runs in Node too.
+// a record only one side changed comes from that side. Automatic sync combines independent field changes
+// and keeps the shared version when edits overlap. A manual sync can ask which version to keep.
+// The page saves the result and sends it as the next copy (sync.ts). Uses WebCrypto and CompressionStream.
 import {Backup, NewerBackup} from './backup.js';
 import {CatalogRecords} from './catalog-records.js';
 import {Text, PhraseError} from './text.js';
@@ -22,10 +22,10 @@ export type SyncKey = {key: CryptoKey; salt: Uint8Array<ArrayBuffer>; iterations
  */
 export type SyncResult = {records: RecordSet; conflicts: string[]; taken: number; sent: number};
 /**
- * Whose version a sync keeps of what both sides changed: this device's or the synced copy's; or `replace`, the
- * synced copy in place of this device's catalog.
+ * How to handle changes on both sides: keep this device's or the synced copy's record, merge fields automatically,
+ * or use the synced catalog in place of this device's catalog (`replace`).
  */
-export type SyncPrefer = 'mine' | 'theirs' | 'replace';
+export type SyncPrefer = 'mine' | 'theirs' | 'replace' | 'automatic';
 
 /** The synced copy is not one this passphrase opens: another passphrase, or not this app's. */
 export class WrongPassphrase extends PhraseError {}
@@ -201,10 +201,7 @@ export class CatalogSync {
 		} else {
 			merged = CatalogRecords.merge(before, my, their, true, prefer);
 			merged.conflicts.push(
-				...CatalogSync.reconcileReferences(
-					merged.records,
-					prefer === 'mine' ? my : prefer === 'theirs' ? their : null,
-				),
+				...CatalogSync.reconcileReferences(merged.records, prefer === 'mine' ? my : prefer ? their : null),
 			);
 			try {
 				Backup.checkNames(merged.records);

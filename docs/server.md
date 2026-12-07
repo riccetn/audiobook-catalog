@@ -147,21 +147,21 @@ curl -H "X-Server-Key: <your key>" https://audiobook-catalog-proxy.<subdomain>.w
 
 The server keeps one copy of your catalog, so your devices can sync through it: in a D1 database on Cloudflare
 (its SQLite, free on the same plan: 5 GB, and far more reads and writes a day than syncing needs), or in a SQLite file
-with `make serve`. **Sync now** under **Sync between devices** on _Import & sync_ takes in what your other devices
-changed since this one last synced, saves it here, and sends the result as the new copy.
+with `make serve`. Once you save the server and passphrase, each device automatically uploads saved edits and
+checks for updates about every 15 seconds while the app is running. It also checks when the app opens, regains
+focus or reconnects. **Sync now** under **Sync between devices** on _Import & sync_ checks immediately.
 
 - **Encrypted before it leaves the browser.** The copy is a backup, compressed and encrypted (AES-GCM, with a key
   made from your passphrase by PBKDF2) in the page. The server (and Cloudflare) keep only text they can't read, and
   the passphrase is never sent. Like the server's key, it is kept in each browser only, never in a backup. A lost
   passphrase can't be recovered, but each device still has its catalog: delete the copy (below) and sync again.
-- **Nothing is written over.** Each device keeps the copy it last synced, so a sync knows what changed on each
-  side. A book, series or person changed on only one side comes from that side, and one removed on one side is
-  removed. When both changed the same one, nothing changes until you pick **Keep this device's** or **Keep the
-  synced ones** for those. Two devices syncing at the same moment can't write over each other either: the server
-  keeps a copy only when it was sent by a device that read the one it replaces, and the other device just reads
-  it again.
-- **Only by hand.** Nothing syncs on its own: press **Sync now** when you start on a device and when you're done.
-  Backups are still worth making: the copy is one more place your catalog is, not a history of it.
+- **Works offline.** The app uses the last catalog saved on this device. Edits and deletions saved here while
+  offline are merged with server changes when the app reconnects or next opens online.
+- **Merges changes from both devices.** Using the last shared copy, automatic sync combines changes to different
+  records and independent fields on the same record. If two devices change a field differently, or one deletes
+  a record the other edits, the version already on the server takes precedence. If another device uploads
+  during a sync, the app checks the new revision and retries. The server keeps the current copy, so keep
+  making backups if you want to retain older versions.
 
 ### Setting it up
 
@@ -170,9 +170,8 @@ changed since this one last synced, saves it here, and sends the result as the n
    devices** type the same passphrase and press **Save passphrase**. (A phone can take both from the PC's
    **Set up another device** QR code, [On your phone](phone.md#settings-by-qr-code).) A long one is best: anyone with the copy
    could try passphrases against it.
-3. Press **Sync now** first on the device whose catalog is complete. On the others, sync when their catalog
-   is empty, or holds a backup of that one restored (each book, series and person keeps its id in a backup, so
-   the two are known as one).
+3. Set up the device with the complete catalog first and wait for its first sync. On the other devices, start
+   with an empty catalog or restore a backup from the first device so existing entries share the same IDs.
 
 A device whose catalog was made apart from the synced one (two catalogs that were never one) can't sync: both
 have the same authors under other ids. **Use the synced catalog here** replaces this device's catalog with the

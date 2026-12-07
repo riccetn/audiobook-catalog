@@ -201,6 +201,8 @@ let POSITIONS: Map<string, number> = new Map(); // the place among all the books
 // what another tab changed.
 let onCatalogJob: ((job: CatalogJob | null) => void) | null = null;
 let redrawPage: ((before: Book[]) => void) | null = null;
+let canRefresh: (() => boolean) | null = null;
+let onCatalogSaved: (() => void) | null = null;
 
 /** @returns the revision of the catalog as it is stored now (another tab may have saved since) */
 export async function storedRevision(): Promise<number | null> {
@@ -670,15 +672,16 @@ function storedPlace(rec: PlaceRecord): Place | undefined {
  * (catchUp), so edits of different entries in different tabs all stay; when both changed the same entry,
  * nothing is saved. Pages need not wait for it; it says on the status line when a save fails. Resolves to
  * whether the catalog was kept, so a page that goes on (sends to a catalog, leaves) can stop instead.
+ * With `replace`, restore a whole catalog atomically when its names use different IDs.
  */
-export function persist(): Promise<boolean> {
+export function persist(replace = false): Promise<boolean> {
 	CATALOG.assignIds(); // a book or name just added has its id before the page draws it again
-	SAVING = SAVING.then(saveNow);
+	SAVING = SAVING.then(() => saveNow(replace));
 	updateNav();
 	return SAVING;
 }
 
-async function saveNow(): Promise<boolean> {
+async function saveNow(replace: boolean): Promise<boolean> {
 	if (!DATABASE) {
 		showIoStatus(SAVE_REFUSED, true);
 		return false;
@@ -706,10 +709,10 @@ async function saveNow(): Promise<boolean> {
 			return false;
 		}
 		const records = recordsNow();
-		const changes = CatalogRecords.changes(SAVED, records);
-		if (!changes.count && SEEN_REVISION !== null) return true;
+		const changes = CatalogRecords.changes(replace ? new Map() : SAVED, records);
+		if (!replace && !changes.count && SEEN_REVISION !== null) return true;
 		try {
-			const saved = await DATABASE.save(changes, SEEN_REVISION);
+			const saved = await DATABASE.save(changes, SEEN_REVISION, replace);
 			SEEN_REVISION = saved.revision;
 			SAVED = changes.snapshot;
 			// the books added have their place among all of them now
@@ -722,6 +725,7 @@ async function saveNow(): Promise<boolean> {
 					CatalogRecords.ownText('books', {...rec, position}),
 				);
 			}
+			onCatalogSaved?.();
 			if (WHOLE) await DATABASE.keepDuplicateCount(saved.revision, duplicateCount(CATALOG)).catch(() => {});
 			return true;
 		} catch (e) {
@@ -735,7 +739,7 @@ async function saveNow(): Promise<boolean> {
 				);
 				return false;
 			}
-			const both = tries < 3 ? await catchUp() : [];
+			const both = !replace && tries < 3 ? await catchUp() : [];
 			if (both) {
 				showIoStatus(
 					both.length
@@ -760,9 +764,9 @@ async function saveNow(): Promise<boolean> {
  * that was done, else what both changed (an empty list when the two can't be put together otherwise), and
  * then CATALOG is as it was.
  */
-async function catchUp(): Promise<string[] | null> {
+async function catchUp(fromSync = false): Promise<string[] | null> {
 	// A page that never read a stored catalog has nothing to go by.
-	if (!DATABASE || SEEN_REVISION === null) return [];
+	if (!DATABASE || (!fromSync && SEEN_REVISION === null)) return [];
 	let before: Book[];
 	try {
 		// a page that holds only some of the catalog reads only what it holds, as it is stored now
@@ -780,8 +784,12 @@ async function catchUp(): Promise<string[] | null> {
 						),
 					)
 					.then(({result, revision}) => (revision === null ? null : {records: result, revision}));
-		if (!stored) return [];
-		const {records, conflicts} = CatalogRecords.merge(SAVED, recordsNow(), stored.records, WHOLE);
+		if (!stored || (fromSync && canRefresh && !canRefresh())) return [];
+		const mine = recordsNow();
+		const clean = fromSync && !CatalogRecords.changes(SAVED, mine).count;
+		const {records, conflicts} = clean
+			? {records: stored.records, conflicts: []}
+			: CatalogRecords.merge(SAVED, mine, stored.records, WHOLE);
 		if (conflicts.length) return conflicts;
 		before = CATALOG.books;
 		CATALOG.replaceWith(CatalogRecords.toCatalog(records));
@@ -864,62 +872,28 @@ async function holdPlaces() {
 }
 
 // ------------------------------------------------------------ what syncing devices needs
-// Syncing devices is sync.ts's, which only Import & sync loads; what it needs of the stored catalog is here, so
-// the database and the saves stay this module's own.
 
-/**
- * What this browser keeps of its syncs (the database's syncBase() and keepSyncBase()), for sync.ts. Throws a plain
- * error when this browser keeps no catalog.
- */
-export function syncedCopies(): Pick<CatalogDatabase, 'syncBase' | 'keepSyncBase'> {
+/** The local catalog sync reads and writes. The database revision protects against concurrent page saves. */
+export function syncedCopies(): CatalogDatabase {
 	if (!DATABASE) throw new Error(SAVE_REFUSED || spell('this browser keeps no catalog to sync'));
 	return DATABASE;
 }
 
-/** @returns the saves asked for so far, once they are done (whether the catalog was kept) */
-export function savesDone(): Promise<boolean> {
-	return SAVING;
+/** Notify sync after a local edit is stored. Incoming changes are applied directly to IndexedDB. */
+export function whenCatalogSaved(notify: () => void): void {
+	onCatalogSaved = notify;
 }
 
-/**
- * Put the catalog a sync gave in place of the one the page holds and save it, then draw the page again.
- * With `replace` this one goes first (but for its exclusions, which are only ever added to): the synced
- * catalog names its series and people under other ids, which can't be stored beside this one's names.
- * Throws a plain error when not all of it could be saved.
- * @param synced the catalog the sync gave
- * @param replace whether the synced catalog takes the place of this one rather than being taken into it
- */
-export async function takeInSynced(synced: Catalog, replace: boolean): Promise<void> {
-	const before = CATALOG.books;
-	const failed = () =>
-		new Error(spell('what the other devices changed could not be saved here, so nothing was sent'));
-	if (replace) {
-		const db = DATABASE;
-		if (!db) throw failed();
-		const previousSave = SAVING;
-		const replaceSaved = previousSave.then(async () => {
-			const changes = CatalogRecords.changes(new Map(), CatalogRecords.fromCatalog(synced));
-			const {revision} = await db.save(changes, SEEN_REVISION, true);
-			SEEN_REVISION = revision;
-			SAVED = changes.snapshot;
-			CATALOG.replaceWith(synced);
-			await db.keepDuplicateCount(revision, duplicateCount(CATALOG)).catch(() => {});
-			updateNav();
-		});
-		SAVING = replaceSaved.then(
-			() => true,
-			() => previousSave,
-		);
-		try {
-			await replaceSaved;
-		} catch {
-			throw failed();
-		}
-	} else {
-		CATALOG.replaceWith(synced);
-		if (!(await persist()) || CatalogRecords.changes(SAVED, recordsNow()).count) throw failed();
-	}
-	if (redrawPage) redrawPage(before);
+/** Refresh the open page from IndexedDB without discarding changes still being edited in it. */
+export async function refreshStoredCatalog(): Promise<void> {
+	const prior = SAVING;
+	const refresh = prior.then(async saved => {
+		if (saved && DATABASE && SEEN_REVISION !== (await storedRevision()) && (canRefresh?.() ?? true))
+			await catchUp(true);
+		return saved;
+	});
+	SAVING = refresh.catch(() => prior);
+	await refresh;
 }
 
 // ------------------------------------------------------------ runs on a catalog's shelves
@@ -986,9 +960,14 @@ export function showCatalogJob(job: CatalogJob | null) {
  */
 export async function startPage(
 	init: () => void | Promise<void>,
-	page: {whole?: boolean; refresh?: (before: Book[]) => void; onCatalogJob?: (job: CatalogJob | null) => void} = {},
+	page: {
+		whole?: boolean;
+		refresh?: (before: Book[]) => void;
+		canRefresh?: () => boolean;
+		onCatalogJob?: (job: CatalogJob | null) => void;
+	} = {},
 ) {
-	({onCatalogJob = null, refresh: redrawPage = null} = page);
+	({onCatalogJob = null, refresh: redrawPage = null, canRefresh = null} = page);
 	await loadCatalog(!!page.whole);
 	CATALOG.assignIds(); // the page knows every entry by its id (a catalog that can't be saved has none yet)
 	askToKeepStorage();
@@ -996,6 +975,7 @@ export async function startPage(
 	updateNav();
 	if (STARTUP_NOTICE) showIoStatus(STARTUP_NOTICE, true);
 	else showHandedStatus();
+	if (DATABASE) void import('./sync.js').then(({startAutoSync}) => startAutoSync());
 }
 
 /** The sessionStorage key of a status line handed to the next page this tab opens (openWithStatus). */

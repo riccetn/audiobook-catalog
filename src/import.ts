@@ -37,7 +37,7 @@ import {
 	needsBackup,
 	bookPageHref,
 } from './store.js';
-import {savedPassphrase, savePassphrase, lastSync, syncCatalog} from './sync.js';
+import {savedPassphrase, savePassphrase, lastSync, syncCatalog, onAutoSync, requestAutoSync} from './sync.js';
 import {
 	showIoStatus,
 	byId,
@@ -285,20 +285,8 @@ async function importBackup(file: File) {
 		}
 		// and the marks are taken as text, to point them at the books restored
 		const keptMarks = CATALOG.markTexts();
-		// A backup of a catalog made apart from this one (the same export imported on two devices) has this one's
-		// series and people under other ids, which can't be stored beside this one's names, as each name is stored
-		// once: this catalog goes first, as when a sync replaces it (takeInSynced in store.ts).
-		if (namedUnderOtherIds(CATALOG.nameIds, nameIds)) {
-			const had = new Catalog();
-			had.replaceWith(CATALOG);
-			const emptied = new Catalog();
-			emptied.addExclusions(CATALOG.exclusions.entries); // only ever added to
-			CATALOG.replaceWith(emptied);
-			if (!(await persist())) {
-				CATALOG.replaceWith(had); // persist said why; the catalog is as it was
-				return;
-			}
-		}
+		// Different ids can reuse names from the current catalog. Replace those records in a single save.
+		const replace = namedUnderOtherIds(CATALOG.nameIds, nameIds);
 		CATALOG.books = books;
 		CATALOG.marks = new Map();
 		CATALOG.nameIds = nameIds;
@@ -308,7 +296,7 @@ async function importBackup(file: File) {
 		CATALOG.addMarkTexts(keptMarks);
 		CATALOG.addMarks(marks.map(m => ({...m})));
 		CATALOG.resolveMarks();
-		persist();
+		if (!(await persist(replace))) return;
 		noteBackup().then(refreshPage); // what was restored is in that backup
 		// one whole sentence for each case, as spell() wants
 		const restored = series.size
@@ -1494,6 +1482,7 @@ async function saveServerTyped(remove: boolean) {
 	}
 	try {
 		saveServer(remove ? null : {url: address, key: key.value});
+		requestAutoSync();
 		SERVER_STATE = 'unchecked';
 		url.value = '';
 		key.value = '';
@@ -1570,16 +1559,18 @@ async function checkServer(saved?: string) {
 
 // ------------------------------------------------------------ syncing devices
 // The passphrase is kept in this browser only, like the server's key; syncing itself is syncCatalog() in sync.ts.
-async function showSync() {
+async function showSync(conflicts: string[] = []) {
 	const saved = Boolean(savedPassphrase());
 	byId('syncPassphraseState').textContent = saved
 		? spell('A passphrase is saved in this browser only (never in a backup).')
 		: spell('Save the passphrase your devices sync with; the first device to sync sets it.');
 	byId('syncPassphraseRemove').style.display = saved ? '' : 'none';
 	const last = await lastSync();
-	byId('syncState').textContent = last
-		? spell('Last synced {when}.', {when: new Date(last.at).toLocaleString()})
-		: spell('Not synced from this browser yet.');
+	byId('syncState').textContent = conflicts.length
+		? spell('Used the synced version for overlapping changes to {entries}.', {entries: firstThree(conflicts)})
+		: last
+			? spell('Last synced {when}.', {when: new Date(last.at).toLocaleString()})
+			: spell('Not synced from this browser yet.');
 	showSyncTile(last);
 }
 
@@ -1856,6 +1847,7 @@ async function saveReceivedSettings() {
 	try {
 		if (settings.server) {
 			saveServer(settings.server);
+			requestAutoSync();
 			SERVER_STATE = 'unchecked';
 		}
 		if (settings.passphrase) savePassphrase(settings.passphrase);
@@ -2216,6 +2208,18 @@ byId('mergePreferSelect').addEventListener('change', () => {
 	if (PENDING_MERGE) previewMerge();
 });
 onFilesPicked('importFile', files => importBackup(files[0]));
+
+onAutoSync((outcome, error) => {
+	if (!savedPassphrase() || !savedServer()) return;
+	if (error) {
+		byId('syncState').textContent = spell('Automatic sync will retry. {problem}', {
+			problem: Text.errorPhrase(error),
+		});
+		return;
+	}
+	if (outcome?.taken || outcome?.sent) showSyncChoice('', []);
+	void showSync(outcome?.conflicts ?? []);
+});
 
 export const READY = startPage(
 	() => {

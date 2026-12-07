@@ -3530,5 +3530,5 @@ export const READY = startPage(
 		void loadFormNames();
 		ASKING = showCatalogPicks();
 	},
-	{refresh},
+	{refresh, canRefresh: () => !changes().length},
 );

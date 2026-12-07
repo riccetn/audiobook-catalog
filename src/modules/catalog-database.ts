@@ -6,7 +6,7 @@ import {CatalogRecords} from './catalog-records.js';
 import {Contributor} from './contributor.js';
 import type {BackupJSON} from './backup.js';
 /** the synced copy this browser last read or sent (`copy` names it, see CatalogSync.seal) */
-export type SyncBase = {revision: number; copy: string; backup: BackupJSON; at: string};
+export type SyncBase = {revision: number; copy: string; backup: BackupJSON; at: string; server?: string};
 import type {RecordSet, RecordOf, StoreName, Changes} from './catalog-records.js';
 
 /** What a save finds when another tab saved since this page last read or wrote the catalog. */
@@ -751,6 +751,7 @@ export class CatalogDatabase {
 		changes: Changes,
 		expected: number | null,
 		replace = false,
+		syncBase?: SyncBase,
 	): Promise<{revision: number; positions: Map<string, number>}> {
 		const tx = this.db.transaction(CatalogDatabase.ALL_STORES, 'readwrite');
 		const done = committed(tx);
@@ -765,6 +766,7 @@ export class CatalogDatabase {
 			await new SaveTransaction(tx, this.keyRange).write(changes, positions);
 			const next = (revision || 0) + 1;
 			meta.put({key: 'revision', value: next, savedAt: new Date().toISOString()});
+			if (syncBase) meta.put({key: 'sync', value: syncBase});
 			return next;
 		};
 		try {
