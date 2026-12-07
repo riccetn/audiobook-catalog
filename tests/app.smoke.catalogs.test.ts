@@ -1047,6 +1047,93 @@ test("the Edit series page compares a series' books with Hardcover when asked, a
 	assert.match(again.els.catalogNotes.textContent, /No catalog is ticked/);
 	assert.doesNotMatch(again.els.editBooks.innerHTML, /editOut|not found on/, 'nothing of the last run is shown');
 });
+test('the Edit page reuses renamed authors, narrators and publishers by their saved catalog ids', async () => {
+	const state = hardcoverState();
+	state.editions[501].publisher = {id: 5101, name: 'Aethon Audio'};
+	state.editions[501].contributions[0].author.id = 4105;
+	const hardcover = fakeHardcover(state).fetch;
+	const storage = new Map([['audiobook-catalog-hardcover-token', 'tok-123']]);
+	const setTimeout = (fn: () => unknown, ms: number) => {
+		if (ms === 1000) Promise.resolve().then(fn);
+		return 0;
+	};
+	const options = {hardcover, storage, setTimeout};
+	const edit = await bootAsked('#series=Gull+Isle', {
+		...options,
+		files: {'books.json': JSON.stringify([{t: 'Brine Tide', a: ['Someone Else'], s: 'Gull Isle', sn: '2'}])},
+	});
+	const add = edit.els['fresh-0-add'];
+	add.checked = true;
+	add.listeners.change[0]({target: add});
+	assert.ok(await saveEdit(edit));
+
+	const renamed = [
+		['author', 'a', 'Ann Vale', 'A. Vale', '4103'],
+		['narrator', 'n', 'Hollis Marr', 'H. Marr', '4105'],
+		['publisher', 'p', 'Aethon Audio', 'Aethon', '5101'],
+	];
+	const db = databaseOf(storage);
+	for (const [kind, hash, before, name, externalId] of renamed) {
+		const original = db.records('contributors').find(c => c.kind === kind && c.name === before);
+		assert.deepEqual(original?.external, {hardcover: externalId});
+		const credit = await boot({
+			...options,
+			page: kind + '.html',
+			hash: `#${hash}=${original.id}`,
+		});
+		credit.els.creditEditBtn.listeners.click[0]();
+		credit.els.cf_name.value = name;
+		await credit.els.creditForm.listeners.submit[0]({preventDefault() {}});
+		await idle();
+		const stored = db.records('contributors').find(c => c.id === original.id);
+		assert.equal(stored.name, name);
+		assert.deepEqual(stored.external, {hardcover: externalId});
+	}
+
+	const lookup = await bootAdd('', options);
+	lookup.els.fillFrom.value = 'https://hardcover.app/id/edition/501';
+	await lookup.ctx.fillFromCatalog();
+	assert.deepEqual(
+		[lookup.els.b0_a.value, lookup.els.b0e0_n.value, lookup.els.b0e0_p.value],
+		['A. Vale', 'H. Marr', 'Aethon'],
+	);
+
+	state.books[82] = {
+		...state.books[77],
+		id: 82,
+		title: 'The Next Tide',
+		featured_book_series: {...state.books[77].featured_book_series, position: 3},
+	};
+	state.editions[502] = {...state.editions[501], id: 502, book_id: 82, asin: 'B0TIDEWAT2'};
+	state.shelf.push({id: 3, book_id: 82, edition_id: 502, status_id: 3, user_book_reads: []});
+	const again = await bootAsked('#series=Gull+Isle', options);
+	assert.deepEqual(
+		again.get(
+			"RUN.review.books.get(DRAFTS[0].id).fields.filter(f => ['a', 'n', 'p'].includes(f.field)).map(f => f.field)",
+		),
+		[],
+	);
+	const next = again.els['fresh-0-add'];
+	next.checked = true;
+	next.listeners.change[0]({target: next});
+	assert.deepEqual(
+		[again.els.b2_a.value, again.els.b2e0_n.value, again.els.b2e0_p.value],
+		['A. Vale', 'H. Marr', 'Aethon'],
+	);
+	assert.ok(await saveEdit(again));
+	const saved = await kept(storage);
+	const sequel = saved.books.find((b: any) => b.t === 'The Next Tide');
+	assert.deepEqual([sequel.a, sequel.e[0].n, sequel.e[0].p], [['A. Vale'], ['H. Marr'], ['Aethon']]);
+	for (const [kind, , before, name] of renamed)
+		assert.deepEqual(
+			db
+				.records('contributors')
+				.filter(c => c.kind === kind && [before, name].includes(c.name))
+				.map(c => c.name),
+			[name],
+		);
+});
+
 test('the Edit page puts your books on your Hardcover shelf, and adds their dates listened, only when ticked, once Save has kept the catalog', async () => {
 	const mine = [
 		{t: 'Lantern Hours', a: ['R. T. Hale'], r: ['2024-05-01'], e: [{ext: {'audible.com': 'B0LANTERN1'}}]},

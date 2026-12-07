@@ -233,6 +233,7 @@ export class Catalog {
 				if (shareable && !idOf.has(values)) idOf.set(values, id);
 			}
 		}
+		const newNames = new Map<NamedKind, Set<string>>();
 		for (const kind of Catalog.NAMED_KINDS) {
 			const ids = this.nameIds[kind],
 				info = this.infoMap(kind);
@@ -247,10 +248,13 @@ export class Catalog {
 				}
 			}
 			const seen = new Set();
+			const added = new Set<string>();
+			newNames.set(kind, added);
 			for (const name of names) {
 				let id = ids.get(name);
 				if (!id || seen.has(id)) {
 					const had = id;
+					if (had === undefined) added.add(name);
 					ids.set(name, (id = newId()));
 					const entry = had === undefined ? undefined : info.get(had);
 					if (entry && entry.name === name) {
@@ -261,27 +265,33 @@ export class Catalog {
 				seen.add(id);
 			}
 		}
-		this.keepImportedCreditIds(this.books);
+		this.keepImportedCreditIds(this.books, newNames);
 		this.resolveMarks();
 	}
 
-	/** Save the ids used to distinguish accepted namesake credits. Other found ids are picked separately. */
-	keepImportedCreditIds(books: Iterable<Book>) {
+	/** Save the identity of new and disambiguated credits. Extra ids for existing entries are picked separately. */
+	keepImportedCreditIds(books: Iterable<Book>, newNames?: ReadonlyMap<NamedKind, ReadonlySet<string>>) {
 		for (const b of books) {
-			this.keepCreditIds('authors', b.authors, b.authorExternal);
+			this.keepCreditIds('authors', b.authors, b.authorExternal, newNames?.get('authors'));
 			for (const ed of b.editions) {
-				this.keepCreditIds('narrators', ed.narrators, ed.narratorExternal);
-				this.keepCreditIds('publishers', ed.publishers, ed.publisherExternal);
+				this.keepCreditIds('narrators', ed.narrators, ed.narratorExternal, newNames?.get('narrators'));
+				this.keepCreditIds('publishers', ed.publishers, ed.publisherExternal, newNames?.get('publishers'));
 			}
 		}
 	}
 
-	private keepCreditIds(kind: ContributorKind, names: string[], refs: Record<string, Record<string, string>>) {
+	private keepCreditIds(
+		kind: ContributorKind,
+		names: string[],
+		refs: Record<string, Record<string, string>>,
+		newNames?: ReadonlySet<string>,
+	) {
 		for (const name of names) {
 			if (!Object.hasOwn(refs, name)) continue;
 			const external = Object.fromEntries(
 				Object.entries(refs[name]).filter(([source, value]) => {
 					if (!ExternalCatalog.isId(source, Contributor.ONE[kind], value)) return false;
+					if (newNames?.has(name)) return true;
 					const qualifier = Contributor.idQualifier(source, value);
 					const at = name.lastIndexOf(qualifier);
 					return at > 0 && /^(?: \d+)?$/.test(name.slice(at + qualifier.length));

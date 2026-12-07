@@ -139,8 +139,10 @@ export class HardcoverSource extends BookSource {
 		}
 		const rec = HardcoverSync.bookRecord(book);
 		rec.ext = {hardcover: bookId};
-		if (edition) rec.e = [HardcoverSync.edition(edition).toJSON()];
-		return Book.fromRecord(Book.fixSeriesTitle(rec));
+		const found = Book.fromRecord(Book.fixSeriesTitle(rec));
+		found.authorExternal = HardcoverSync.peopleIds(book.contributions);
+		if (edition) found.editions = [HardcoverSync.edition(edition)];
+		return found;
 	}
 
 	// ------------------------------------------------------------------ series and people

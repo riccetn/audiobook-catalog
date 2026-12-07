@@ -98,7 +98,7 @@ export class HardcoverClient extends CatalogClient {
 		books: `query Books($ids: [Int!]) {
 	books(where: {id: {_in: $ids}}) {
 		id title
-		contributions { contribution author { name } }
+		contributions { contribution author { id name } }
 		featured_book_series { position series { name } }
 	}
 }`,
@@ -107,7 +107,7 @@ export class HardcoverClient extends CatalogClient {
 		id book_id asin isbn_13 isbn_10 release_date audio_seconds reading_format_id
 		image { url } cached_image
 		publisher { id name }
-		contributions { contribution author { name } }
+		contributions { contribution author { id name } }
 	}
 }`,
 		addBook: `mutation AddBook($object: UserBookCreateInput!) { insert_user_book(object: $object) { id error } }`,
@@ -144,7 +144,7 @@ authors(where: {id: {_in: $ids}}) { id canonical_id name bio books_count image {
 		id book_id asin isbn_13 isbn_10 release_date audio_seconds reading_format_id
 		image { url } cached_image
 		publisher { id name }
-		contributions { contribution author { name } }
+		contributions { contribution author { id name } }
 	}
 }`,
 		// the audiobook editions of several books
@@ -153,7 +153,7 @@ authors(where: {id: {_in: $ids}}) { id canonical_id name bio books_count image {
 		id book_id asin isbn_13 isbn_10 release_date audio_seconds reading_format_id
 		image { url } cached_image
 		publisher { id name }
-		contributions { contribution author { name } }
+		contributions { contribution author { id name } }
 	}
 }`,
 		editionBook: `query EditionBook($id: Int!) {

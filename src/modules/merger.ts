@@ -98,6 +98,16 @@ export class Merger {
 	 * Add books to a catalog the way imports do (merge()), never adding one its exclusions list covers.
 	 */
 	static into(catalog: Catalog, incoming: Book[], opts?: MergeOptions): MergeReport {
+		const report = new Merger(catalog.books, catalog.exclusions, opts).merge(
+			incoming,
+			Merger.creditResolver(catalog),
+		);
+		catalog.keepImportedCreditIds([...report.added, ...report.matches.flatMap(m => m.books)]);
+		return report;
+	}
+
+	/** Resolve a source book's credits against the catalog and any earlier books handled by this resolver. */
+	static creditResolver(catalog: Catalog): (book: Book) => void {
 		const known = (kind: ContributorKind) => {
 			const info = catalog.infoByName(kind);
 			return new Map([...catalog.namesOf(kind)].map(name => [name, info.get(name)?.external || {}]));
@@ -105,7 +115,7 @@ export class Merger {
 		const authors = known('authors'),
 			narrators = known('narrators'),
 			publishers = known('publishers');
-		const nameCredits = (book: Book) => {
+		return (book: Book) => {
 			[book.authors, book.authorExternal] = Merger.creditNames(authors, book.authors, book.authorExternal);
 			for (const ed of book.editions) {
 				[ed.narrators, ed.narratorExternal] = Merger.creditNames(narrators, ed.narrators, ed.narratorExternal);
@@ -116,9 +126,6 @@ export class Merger {
 				);
 			}
 		};
-		const report = new Merger(catalog.books, catalog.exclusions, opts).merge(incoming, nameCredits);
-		catalog.keepImportedCreditIds([...report.added, ...report.matches.flatMap(m => m.books)]);
-		return report;
 	}
 
 	/** Resolve ids before names. Qualify an exact namesake because storage requires a unique name per credit kind. */
@@ -144,7 +151,10 @@ export class Merger {
 			}
 			const external = {...Object.fromEntries(ids), ...known.get(canonical)};
 			known.set(canonical, external);
-			credits.set(canonical, Object.fromEntries(ids.filter(([source, id]) => external[source] === id)));
+			credits.set(canonical, {
+				...credits.get(canonical),
+				...Object.fromEntries(ids.filter(([source, id]) => external[source] === id)),
+			});
 		}
 		return [[...credits.keys()], Object.fromEntries(credits)];
 	}

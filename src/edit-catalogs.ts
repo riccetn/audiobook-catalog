@@ -12,7 +12,7 @@ import {CatalogConnectors} from './modules/catalog-connectors.js';
 import {CATALOG, showCatalogJob, whenSaved, type CatalogJob} from './store.js';
 import {spell, plural} from './dom.js';
 import {savedKey, savedServer, catalogClient} from './connections.js';
-import type {Book} from './modules/book.js';
+import {Book} from './modules/book.js';
 import type {MergeReport} from './modules/merger.js';
 import type {ShelfSync, ShelfComparison, ShelfPart, EditionFix, SyncPlan, PlanGroup} from './modules/shelf-sync.js';
 import type {Phrase} from './modules/text.js';
@@ -126,6 +126,13 @@ export class CatalogRun {
 		);
 	}
 
+	/** A source book's credits as they appear in this catalog. */
+	resolveCredits(book: Book): Book {
+		const copy = book.clone();
+		Merger.creditResolver(CATALOG)(copy);
+		return copy;
+	}
+
 	/**
 	 * `book` with a catalog's book taken in (its ids, dates listened and edition details, and its edition with
 	 * `withEdition`), and the ids that catalog found for it; null when it is another book.
@@ -171,7 +178,8 @@ export class CatalogRun {
 		const from = this.review.missing[missing] && this.review.missing[missing].from.find(f => f.source === source);
 		if (!from) return null;
 		const {sync, result} = this.sources[source];
-		return sync.missingBook(result.missing[from.at], this.part);
+		const book = await sync.missingBook(result.missing[from.at], this.part);
+		return book && this.resolveCredits(book);
 	}
 
 	/** Add a missing book (as missingBook() gave it) to the catalog, as an import would. */
@@ -186,7 +194,11 @@ export class CatalogRun {
 	 */
 	fixEdition(book: Book, source: number, fix: EditionFix, fill: boolean): Book | null {
 		const copy = book.clone();
-		return this.sources[source].sync.kind.fixEdition([copy], fix, {remove: true, fill}).length ? copy : null;
+		const audio =
+			fill && fix.audio ? this.resolveCredits(new Book({editions: [fix.audio]})).editions[0] : fix.audio;
+		return this.sources[source].sync.kind.fixEdition([copy], {...fix, audio}, {remove: true, fill}).length
+			? copy
+			: null;
 	}
 
 	/**
