@@ -87,14 +87,11 @@ already has stays that one's.
 
 ## Covers
 
-AudiobookDB has a cover for most books and releases. The address of its image can't be worked out from the
-release's id (as Amazon's is from an ASIN), so an edition keeps its key once AudiobookDB has given it: when
-_Fill in from another catalog_ fills in an AudiobookDB release, and when **Compare** finds your book there (the
-release's cover, else the book's; ticked under **Save the AudiobookDB ids and covers found**). A cover already kept
-is never replaced. The book's card and page then show AudiobookDB's cover before any other, over its drawn one,
-loaded from AudiobookDB's image server without the proxy; _Online covers_ off turns it off with the
-others. The _Edit_ page shows no field
-for it: removing the release from the edition doesn't remove the cover, but removing the edition does.
+AudiobookDB has a cover for most books and releases. _Fill in from another catalog_ and **Compare** can save its
+image URL on the edition. They use the release's cover if available, then the book's, and preserve a URL already
+in the field. You can paste, replace or clear the URL in the edition's **Cover URL** field.
+The app loads AudiobookDB images directly from its image server. Turn off _Online covers_ to show
+the drawn cover instead.
 
 ## When something is wrong
 

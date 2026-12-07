@@ -105,6 +105,7 @@ export class HardcoverClient extends CatalogClient {
 		editions: `query Editions($ids: [Int!]) {
 	editions(where: {id: {_in: $ids}}) {
 		id book_id asin isbn_13 isbn_10 release_date audio_seconds reading_format_id
+		image { url } cached_image
 		publisher { id name }
 		contributions { contribution author { name } }
 	}
@@ -141,6 +142,7 @@ authors(where: {id: {_in: $ids}}) { id canonical_id name bio books_count image {
 		audioEditions: `query AudioEditions($book: Int!) {
 	editions(where: {book_id: {_eq: $book}, reading_format_id: {_eq: 2}}, order_by: {id: asc}, limit: 1) {
 		id book_id asin isbn_13 isbn_10 release_date audio_seconds reading_format_id
+		image { url } cached_image
 		publisher { id name }
 		contributions { contribution author { name } }
 	}
@@ -149,6 +151,7 @@ authors(where: {id: {_in: $ids}}) { id canonical_id name bio books_count image {
 		audiobookEditions: `query AudiobookEditions($books: [Int!]) {
 	editions(where: {book_id: {_in: $books}, reading_format_id: {_eq: 2}}, order_by: {id: asc}) {
 		id book_id asin isbn_13 isbn_10 release_date audio_seconds reading_format_id
+		image { url } cached_image
 		publisher { id name }
 		contributions { contribution author { name } }
 	}

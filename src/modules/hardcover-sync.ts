@@ -2,6 +2,7 @@
 // requests (its API answers with open CORS headers), so the page asks it. It is only ever reached through a
 // HardcoverClient, and the catalog is never changed here. The reading of answers and the planning are static,
 // so the tests run them offline.
+import {Cover} from './cover.js';
 import {Text, PhraseError} from './text.js';
 import {Isbn} from './isbn.js';
 import {Edition} from './edition.js';
@@ -562,6 +563,9 @@ export class HardcoverSync extends ShelfSync {
 		const ed = new Edition({
 			external: {...(asin ? {[ExternalCatalog.AMAZON_SITE]: asin} : {}), hardcover: String(edition.id)},
 		});
+		const images = [edition.image, edition.cached_image];
+		const cover = images.map(image => (Text.isObject(image) ? image.url : null)).find(Cover.isUrl);
+		if (cover) ed.coverUrl = cover;
 		// the ISBN-10 and ISBN-13 of an edition are one ISBN; should they differ, the ISBN-13 wins
 		const isbn = [edition.isbn_13, edition.isbn_10].map(Isbn.parse).find(Boolean);
 		if (isbn) ed.isbn = isbn;

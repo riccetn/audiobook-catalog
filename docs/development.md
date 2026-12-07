@@ -228,7 +228,7 @@ removed by editing `external-catalog.ts`, and, when the app reads or writes it, 
 | a family's `mark`                    | what a "Keep separate" mark writes before its ids                                     | `markPrefix(family)`                                      | `Duplicates`                           |
 | a catalog's `matchesBooks`           | a book's own id there finds the book in an import                                     | `BOOK_MATCHING`                                           | `Merger`                               |
 | a catalog's `lookups`                | the kinds whose id its client can be asked for (`CatalogClient.lookupId`)             | `looksUp(key, kind)`, `CatalogConnectors.client(catalog)` | `connections.ts`, the forms' id fields |
-| a catalog's `cover`                  | where its covers are: by an edition's id, by ISBN, or by a key the edition keeps      | `coverOf(key)`                                            | `Cover`                                |
+| a catalog's `cover`                  | where its covers are by edition ID or ISBN                                            | `coverOf(key)`                                            | `Cover`                                |
 | a catalog's `alias`                  | another word an edition's text names it by ("gr")                                     | `byLabel(label)`                                          | `Edition.parse`                        |
 | a group's `mark`, `color`, `favicon` | its icon                                                                              | `groupOf(key)`                                            | the Edit page's `catalogIcon`          |
 

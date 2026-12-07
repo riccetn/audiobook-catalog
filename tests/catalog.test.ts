@@ -3829,7 +3829,7 @@ test("AudiobookdbSync: your Read shelf, the release that is yours, and the ids f
 				p: ['Gullwing Audio'],
 				d: '2020-02-02',
 				len: 570,
-				img: {audiobookdb: 'd2'.repeat(32)},
+				img: `https://cdn.audiobookdb.org/${'d2'.repeat(32)}/large.jpg`,
 			},
 		],
 	});
@@ -5268,19 +5268,13 @@ test("comparing with Hardcover can be only a series' or an author's books, on bo
 	);
 });
 
-test("a book's AudiobookDB cover is kept by its key on the edition, and looked for before any other", () => {
-	const key = 'f4'.repeat(32),
-		other = '5e'.repeat(32);
-	assert.equal(
-		AudiobookdbClient.coverKey([
-			{
-				id: 'Img000000001',
-				url: `https://cdn.audiobookdb.org/${key}`,
-				sourceUrl: `https://cdn.audiobookdb.org/${key}/source.jpg:book`,
-			},
-		]),
-		key,
-	);
+test('a single edition cover URL round trips and older cover maps keep the preferred image', () => {
+	const key = 'f4'.repeat(32);
+	const base = `https://cdn.audiobookdb.org/${key}`;
+	const url = base + '/large.jpg';
+	const hardcover = 'https://assets.hardcover.app/editions/glass-orchard.jpg';
+	assert.equal(AudiobookdbClient.coverUrl([{url: base, sourceUrl: base + '/source.jpg:book'}]), url);
+	assert.equal(AudiobookdbClient.coverUrl([{url}]), url);
 	for (const none of [
 		undefined,
 		[],
@@ -5288,53 +5282,57 @@ test("a book's AudiobookDB cover is kept by its key on the edition, and looked f
 		[{url: 'https://cdn.audiobookdb.org/abc'}],
 		['x'],
 	])
-		assert.equal(AudiobookdbClient.coverKey(none), null);
+		assert.equal(AudiobookdbClient.coverUrl(none), null);
+
+	const ext = {audiobookdb: 'RlsGlass0001'};
+	const covers = {hardcover, audiobookdb: key};
 	const book = Book.fromJSON({
 		t: 'The Glass Orchard',
 		a: ['Wren Halloway'],
-		e: [{ext: {'audible.com': 'B0GLASS001'}}, {ext: {audiobookdb: 'RlsGlass0001'}, img: {audiobookdb: key}}],
+		e: [{ext: {'audible.com': 'B0GLASS001'}}, {ext, img: covers}],
 	});
-	assert.deepEqual(Cover.addresses(book), [
-		`https://cdn.audiobookdb.org/${key}/small.jpg`,
-		'https://m.media-amazon.com/images/P/B0GLASS001.01.MZZZZZZZ.jpg',
-	]);
-	assert.equal(Cover.addresses(book, 'large')[0], `https://cdn.audiobookdb.org/${key}/large.jpg`);
-	// stored as it was read, and checked
-	assert.deepEqual(json(book).e[1], {ext: {audiobookdb: 'RlsGlass0001'}, img: {audiobookdb: key}});
+	const edition = book.editions[1];
+	assert.equal(edition.fields().img, url);
+	assert.deepEqual(json(edition), {ext, img: url});
 	assert.deepEqual(Check.validate([json(book)], {}).errors, []);
-	const bad = Book.fromJSON({
-		t: 'T',
-		a: ['A'],
-		e: [
-			{ext: {'audible.com': 'B1'}, img: {audiobookdb: 'https://cdn.audiobookdb.org/' + key}},
-			{img: {audiobookdb: key}},
-		],
-	});
+	assert.deepEqual(edition.fillFrom(Edition.fromJSON({ext, img: hardcover})), []);
 	assert.deepEqual(
-		json(bad).e[0].img,
-		{audiobookdb: 'https://cdn.audiobookdb.org/' + key},
-		'kept aside for the Check',
+		Edition.fromFields(edition.fields()).editions.map(e => e.toJSON()),
+		[{ext, img: url}],
 	);
-	assert.deepEqual(
-		Check.validate([json(bad)], {}).errors.map((e: any) => e.replace(/^.*?edition/, 'edition')),
-		["edition #1: 'img' must map a catalog (audiobookdb) to its cover's key", 'edition #2: is empty'],
-	);
-	// the edition's form keeps it without showing it; a cover alone is no edition
-	assert.deepEqual(
-		Edition.fromFields(book.editions[1].fields()).editions.map(e => e.toJSON()),
-		[{ext: {audiobookdb: 'RlsGlass0001'}, img: {audiobookdb: key}}],
-	);
-	assert.deepEqual(Edition.fromFields({'img:audiobookdb': key}).editions, []);
-	// filling in never replaces one
-	const ed = Edition.fromJSON({ext: {audiobookdb: 'RlsGlass0001'}, img: {audiobookdb: key}});
-	assert.deepEqual(
-		ed.fillFrom(Edition.fromJSON({ext: {audiobookdb: 'RlsGlass0001'}, img: {audiobookdb: other}})),
-		[],
-	);
-	assert.deepEqual(Edition.fromJSON({ext: {audiobookdb: 'RlsGlass0001'}}).fillFrom(ed), ['img']);
-	// kept in this browser's records
+	assert.deepEqual(Cover.addresses(book), [url, 'https://m.media-amazon.com/images/P/B0GLASS001.01.MZZZZZZZ.jpg']);
+	assert.deepEqual(Edition.fromFields({img: url}).editions, []);
+	assert.equal(Edition.fromFields({img: 'javascript:example'}).bad.length, 1);
+	const cleared = Edition.fromFields({...edition.fields(), img: ''}).editions[0];
+	assert.equal(cleared.coverUrl, undefined);
+	assert.deepEqual(cleared.fillFrom(Edition.fromJSON({ext, img: hardcover})), ['img']);
+	assert.equal(cleared.coverUrl, hardcover);
+
+	book.coverUrl = 'https://images.example.org/custom-glass-orchard.jpg';
+	assert.deepEqual(Cover.addresses(book).slice(0, 2), [book.coverUrl, url]);
+
 	const catalog = catalogFixture({books: [json(book)]});
-	assert.deepEqual(CatalogRecords.toCatalog(recordsOf(catalog)).books[0].editions[1].covers, {audiobookdb: key});
+	const records = recordsOf(catalog);
+	const {coverUrl, ...record} = records.editions[1];
+	assert.equal(coverUrl, url);
+	records.editions[1] = {...record, covers};
+	assert.equal(CatalogRecords.toCatalog(records).books[0].editions[1].coverUrl, url);
+	const mine = recordsOf(catalog);
+	const theirs = recordsOf(catalog);
+	theirs.editions[1].coverUrl = hardcover;
+	const merged = CatalogRecords.merge(CatalogRecords.snapshot(records), mine, theirs);
+	assert.deepEqual(merged.conflicts, []);
+	assert.equal(merged.records.editions[1].coverUrl, hardcover);
+
+	const backup = Backup.write(catalog);
+	const saved = backup.editions[record.id];
+	assert.equal(saved.coverUrl, url);
+	assert.equal(saved.covers, undefined);
+	delete saved.coverUrl;
+	saved.covers = {hardcover};
+	const restored = Backup.records(backup).editions.find(ed => ed.id === record.id);
+	assert.equal(restored?.coverUrl, hardcover);
+	assert.equal(restored?.covers, undefined);
 });
 
 test("AudiobookdbSync.addIds gives an edition with a release id that release's cover, else its book's, and its box set's copies too", () => {
@@ -5363,8 +5361,10 @@ test("AudiobookdbSync.addIds gives an edition with a release id that release's c
 		['Tidewater', 'Lantern Hours'],
 	);
 	assert.deepEqual(
-		json(list).map((b: any) => b.e.map((e: any) => e.img && e.img.audiobookdb)),
-		[['d2'.repeat(32)], ['d2'.repeat(32)], ['a1'.repeat(32), undefined]],
+		json(list).map((b: any) => b.e.map((e: any) => e.img)),
+		[['d2'], ['d2'], ['a1', undefined]].map(list =>
+			list.map(hash => hash && `https://cdn.audiobookdb.org/${hash.repeat(32)}/large.jpg`),
+		),
 	);
 	assert.deepEqual(AudiobookdbSync.addIds(list, found), [], 'once it has one, nothing more');
 });
@@ -5732,7 +5732,7 @@ test('CatalogLookup asks Audible and AudiobookDB through the catalog proxy', asy
 				p: ['Gullwing Audio'],
 				d: '2021-03-04',
 				len: 612,
-				img: {audiobookdb: 'c1'.repeat(32)},
+				img: `https://cdn.audiobookdb.org/${'c1'.repeat(32)}/large.jpg`,
 			},
 		],
 	});
@@ -5764,7 +5764,7 @@ test('CatalogLookup asks Audible and AudiobookDB through the catalog proxy', asy
 				p: ['Gullwing Audio'],
 				d: '2021-03-04',
 				len: 612,
-				img: {audiobookdb: 'c1'.repeat(32)},
+				img: `https://cdn.audiobookdb.org/${'c1'.repeat(32)}/large.jpg`,
 			},
 		],
 	});
@@ -5817,7 +5817,10 @@ test('CatalogLookup asks Audible and AudiobookDB through the catalog proxy', asy
 });
 
 test('CatalogLookup asks Hardcover, with a token, for its books and for the ASINs, ISBNs and Goodreads ids it knows', async () => {
-	const hc = fakeHardcover(hardcoverState());
+	const state = hardcoverState();
+	const cover = 'https://assets.hardcover.app/editions/tidewater.jpg';
+	state.editions[501].image = {url: cover};
+	const hc = fakeHardcover(state);
 	const lookup = new CatalogLookup(fakeCatalogs().fetch, [new HardcoverClient(hc.fetch, 'tok-123', async () => {})]);
 	const tidewater = {
 		t: 'Tidewater',
@@ -5825,16 +5828,30 @@ test('CatalogLookup asks Hardcover, with a token, for its books and for the ASIN
 		s: 'Gull Isle',
 		sn: '1',
 		ext: {hardcover: '77'},
-		e: [{ext: {'amazon.com': 'B0TIDEWAT1', hardcover: '501'}, n: ['Hollis Marr'], len: 600}],
+		e: [
+			{
+				ext: {'amazon.com': 'B0TIDEWAT1', hardcover: '501'},
+				n: ['Hollis Marr'],
+				len: 600,
+				img: cover,
+			},
+		],
 	};
 	// a book's page by its name: its audiobook edition comes with it
 	assert.deepEqual(
 		JSON.parse(JSON.stringify((await lookup.find('https://hardcover.app/books/tidewater')).book)),
 		tidewater,
 	);
+	state.editions[501].image = null;
+	state.editions[501].cached_image = {url: cover};
 	assert.deepEqual(
 		JSON.parse(JSON.stringify((await lookup.find('hardcover.app/books/tidewater/editions/501')).book)),
 		tidewater,
+	);
+	assert.ok(
+		hc.sent
+			.filter(({query}) => /^query (AudioEditions|Editions)\(/.test(query))
+			.every(({query}) => query.includes('image { url }')),
 	);
 	// an Audible page's ASIN, which stays the site's
 	const audible = await lookup.find('https://www.audible.com/pd/B0TIDEWAT1');
@@ -7387,7 +7404,6 @@ test('a catalog says what its ids can do, so nothing else names it', () => {
 	// its covers, its icon, and the ids of a record from before they were kept by catalog
 	assert.equal(ExternalCatalog.coverOf('amazon.xx'), ExternalCatalog.coverOf('audible.com'));
 	assert.equal(ExternalCatalog.coverOf('goodreads'), null);
-	assert.deepEqual(Cover.CATALOGS, ['audiobookdb']);
 	assert.equal(ExternalCatalog.groupOf('audible.de')!.mark, 'Au');
 	assert.deepEqual(ExternalCatalog.BOOK_MATCHING, ['hardcover']);
 	assert.equal(ExternalCatalog.byLabel('GR')!.key, 'goodreads');

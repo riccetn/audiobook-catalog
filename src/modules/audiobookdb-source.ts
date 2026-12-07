@@ -146,8 +146,8 @@ export class AudiobookdbSource extends BookSource {
 			if (released) ed.d = released;
 			const minutes = AudiobookdbSource.minutes(release);
 			if (minutes) ed.len = minutes;
-			const cover = AudiobookdbClient.coverKey(release.images) || AudiobookdbClient.coverKey(book.images);
-			if (Object.keys(ed).length && cover) ed.img = {audiobookdb: cover};
+			const cover = AudiobookdbClient.coverUrl(release.images) || AudiobookdbClient.coverUrl(book.images);
+			if (Object.keys(ed).length && cover) ed.img = cover;
 			if (Object.keys(ed).length) rec.e = [ed];
 		}
 		const result = Book.fromRecord(Book.fixSeriesTitle(rec));

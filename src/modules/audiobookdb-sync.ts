@@ -276,9 +276,7 @@ export class AudiobookdbSync extends ShelfSync {
 			...new Set(
 				books
 					.filter(
-						b =>
-							b.idOn('audiobookdb') &&
-							b.editions.some(ed => !ed.idOn('audiobookdb') || !ed.covers.audiobookdb),
+						b => b.idOn('audiobookdb') && b.editions.some(ed => !ed.idOn('audiobookdb') || !ed.coverUrl),
 					)
 					.map(b => b.idOn('audiobookdb') as string),
 			),
@@ -518,13 +516,12 @@ export class AudiobookdbSync extends ShelfSync {
 							}
 							gained = true;
 						}
-					if (ed.covers.audiobookdb) continue;
+					if (ed.coverUrl) continue;
 					const cover =
 						release &&
-						(AudiobookdbClient.coverKey(release.images) || AudiobookdbClient.coverKey(detail.images));
+						(AudiobookdbClient.coverUrl(release.images) || AudiobookdbClient.coverUrl(detail.images));
 					if (!cover) continue;
-					for (const x of [ed, ...copiesOf(ed).filter(y => !y.covers.audiobookdb)])
-						x.covers = {...x.covers, audiobookdb: cover};
+					for (const x of [ed, ...copiesOf(ed).filter(y => !y.coverUrl)]) x.coverUrl = cover;
 					gained = true;
 				}
 			}

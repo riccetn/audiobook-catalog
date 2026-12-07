@@ -1,6 +1,6 @@
 // An edition of a book: the title it was released under when that is not the book's (a UK edition's, say), its ids in external catalogs (an ASIN per Audible and Amazon site, Goodreads,
 // Hardcover, Open Library, ...; see ExternalCatalog), its ISBN, narrators, publishers, release date, length and your own
-// description of it ("UK edition"), and the key of its cover in a catalog that keeps one (Cover). A box set is one edition on each of its titles, linked by the ids the
+// description of it ("UK edition"), and its cover URL (Cover). A box set is one edition on each of its titles, linked by the ids the
 // copies share (sameAs).
 import {Text, PhraseError} from './text.js';
 import {Isbn} from './isbn.js';
@@ -36,8 +36,8 @@ export interface EditionInit {
 	description?: string;
 	/** web addresses of other pages about it (its publisher's page, say), in the order typed */
 	links?: string[];
-	/** the key of its cover by catalog: {"audiobookdb": "<the image's hash>"} */
-	covers?: Record<string, string>;
+	/** the URL of its cover image */
+	coverUrl?: string;
 	/** the id it is stored under in this browser, which never changes; a box set's copies share it */
 	id?: string;
 }
@@ -69,7 +69,7 @@ const EDITION_FIELDS: Record<string, StoredField<Edition>> = {
 	len: [v => typeof v === 'number', (ed, v) => (ed.minutes = v)],
 	desc: [Text.nonEmpty, (ed, v) => (ed.description = v)],
 	links: [Text.isNameList, (ed, v) => (ed.links = v ? [...v] : [])],
-	img: [Cover.isKeys, (ed, v) => (ed.covers = v ? {...v} : {})],
+	img: [v => Cover.storedUrl(v) !== undefined, (ed, v) => (ed.coverUrl = Cover.storedUrl(v))],
 };
 /** whether a catalog is a site of a family whose ids several sites share (an ASIN's) */
 const isSite: (key: string) => boolean = key => ExternalCatalog.siteFamily(key) !== null;
@@ -111,8 +111,8 @@ export class Edition {
 	description: string | undefined;
 	/** web addresses of other pages about it, which name nothing imports match by */
 	links: string[];
-	/** the key of its cover by catalog (Cover.addresses() makes the address) */
-	covers: Record<string, string>;
+	/** the URL of its cover image */
+	coverUrl: string | undefined;
 	/** what the stored edition holds that is not an edition's value (the Check reports it) */
 	extra: Record<string, unknown>;
 
@@ -128,7 +128,7 @@ export class Edition {
 		minutes,
 		description,
 		links = [],
-		covers = {},
+		coverUrl,
 		id,
 	}: EditionInit = {}) {
 		this.id = id;
@@ -143,7 +143,7 @@ export class Edition {
 		this.minutes = minutes;
 		this.description = description;
 		this.links = [...links];
-		this.covers = {...covers};
+		this.coverUrl = coverUrl;
 		this.extra = {};
 	}
 
@@ -177,7 +177,7 @@ export class Edition {
 		else if (key === 'p') v = this.publishers.length ? [...this.publishers] : undefined;
 		else if (key === 'len') v = this.minutes;
 		else if (key === 'links') v = this.links.length ? [...this.links] : undefined;
-		else if (key === 'img') v = Object.keys(this.covers).length ? {...this.covers} : undefined;
+		else if (key === 'img') v = this.coverUrl;
 		else if (Object.hasOwn(TEXT_FIELDS, key)) v = this[TEXT_FIELDS[key]];
 		return v === undefined ? this.extra[key] : v;
 	}
@@ -368,7 +368,7 @@ export class Edition {
 		}
 	}
 
-	/** Whether it holds nothing but its stored id and covers, which is no edition (the Check says so). */
+	/** Whether it holds nothing but its stored id and cover, which is no edition (the Check says so). */
 	isEmpty(): boolean {
 		return !Object.keys(this.toJSON()).some(k => k !== Edition.ID_KEY && k !== 'img');
 	}
@@ -439,8 +439,7 @@ export class Edition {
 	/**
 	 * The edition as the text of each of the editor's fields, e.g. {'ext:audible.com': 'B0X', 'ext:goodreads':
 	 * '4242', len: '10h 42m', n: 'Ann Vale, Bo Reed', ...}: each external catalog's id has a field of its own,
-	 * `ext:` and the catalog, and so has each cover's key, `img:` and the catalog (the editor shows none, but
-	 * keeps them).
+	 * `ext:` and the catalog, and the cover URL has a field named `img`.
 	 */
 	fields(): Record<string, string> {
 		const fields: Record<string, string> = Object.fromEntries(
@@ -451,7 +450,7 @@ export class Edition {
 		// one per line, as the field shows them
 		if (this.links.length) fields.links = this.links.join('\n');
 		for (const [key, v] of this.externalList()) fields['ext:' + key] = v;
-		for (const [catalog, v] of Object.entries(this.covers)) fields['img:' + catalog] = v;
+		if (this.coverUrl) fields.img = this.coverUrl;
 		return fields;
 	}
 
@@ -653,7 +652,7 @@ export class Edition {
 	 * checks a part with that label. Each field is read on its own, so a description or narrator list may
 	 * hold a ';'. An external catalog's field holds an id or the address of the edition's page there (an
 	 * Audible or Amazon page names its own site); the address of a book's page names the book. Several ISBNs
-	 * make that many editions (splitIsbns); the first keeps the covers' keys (`img:`, which the editor doesn't show). Returns {editions (none when every field is empty), bad (the
+	 * make that many editions (splitIsbns); the first keeps the cover URL. Returns {editions (none when every field is empty), bad (the
 	 * fields that could not be read, as "Label {value}" with the value typed), book (the book's external ids found)}.
 	 * @param known publishers' names kept whole though they hold a comma (Text.splitPublishers): the edition's own, the catalog's
 	 */
@@ -670,12 +669,8 @@ export class Edition {
 		const ext: Record<string, string> = {};
 		const bad: Phrase[] = [];
 		const book: Record<string, string> = {};
-		const img: Record<string, string> = {};
-		for (const [k, text] of Object.entries(fields)) {
-			const catalog = k.startsWith('img:') ? k.slice(4) : null,
-				value = Text.tidy(String(text || ''));
-			if (catalog && value && Cover.isKey(catalog, value)) img[catalog] = value;
-		}
+		const img = (fields.img || '').trim();
+		if (img && !Cover.isUrl(img)) bad.push(Text.phrase('Cover URL {value}', {value: img}));
 		for (const [k, text] of Object.entries(fields)) {
 			const catalog = k.startsWith('ext:') ? k.slice(4) : null,
 				value = Text.tidy(String(text || ''));
@@ -729,7 +724,7 @@ export class Edition {
 		}
 		if (Object.keys(ext).length) ed.ext = ExternalCatalog.order(ext);
 		// a cover alone is no edition
-		if (Object.keys(ed).length && Object.keys(img).length) ed.img = img;
+		if (Object.keys(ed).length && Cover.isUrl(img)) ed.img = img;
 		return {
 			editions: Object.keys(ed).length ? Edition.splitIsbns(Edition.order(ed)).map(Edition.fromJSON) : [],
 			bad,
