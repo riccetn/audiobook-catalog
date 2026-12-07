@@ -146,6 +146,8 @@ export class Validator {
 			}
 			if ('ext' in b) idProblems(ExternalCatalog.problems(b.ext, 'book'), label, errors, warnings);
 			if ('links' in b) Validator.checkLinks(b.links, 'book', label, errors, warnings);
+			if ('coverUrl' in b && !Cover.isUrl(b.coverUrl))
+				errors.push(about(label, "'coverUrl' must be an HTTP or HTTPS address"));
 			if ('pl' in b && !nameList(b.pl))
 				errors.push(about(label, "'pl' must be a non-empty list of places' names"));
 			if ('g' in b && !(Array.isArray(b.g) && b.g.every(nonEmpty))) {

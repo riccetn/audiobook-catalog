@@ -45,7 +45,7 @@ books. _Standalone_ is the same page for the books in no series (`series.html#st
 **Books** (`library.html#view=books`) lists every book, 50 at a time, grouped by series (or as one list when sorted),
 with the search, the filters as chips (_Author_, _Genre_, _Listened_ (a year, or _Listening now_) and the order). The
 view menu at the end of the chips (_Grid_) shows the series and books as a grid of covers or as a _List_ (the books as
-cards, the series as rows without covers), kept in this browser, and turns _Covers from other catalogs_ on or off. A
+cards, the series as rows without covers), kept in this browser, and turns _Online covers_ on or off. A
 book's title or cover, anywhere,
 opens its own page (`book.html`), and the cover moves into the page's own as it opens (not when your device asks for
 less motion).
@@ -90,16 +90,13 @@ links of both; imports bring none, and never match a book by them.
 
 **Covers**: every book has a square cover, drawn by the app: the colors of its series (so a series' books match;
 a book in no series has its own), a circle that moves with its number, and its number, title and first author set as
-type. A small cover (on a card, in a tracklist) shows only the number. When another catalog has the book's cover, it
-is laid over the drawn one and fades in once it has loaded. First comes AudiobookDB's cover of an edition, when the
-edition has one: _Fill in from another catalog_ and AudiobookDB's **Compare** keep it with the edition
-([AudiobookDB](audiobookdb.md#covers)). Otherwise nothing is stored for it: the page asks for the cover by the ids the
-book's editions already have, first Amazon's image of each ASIN (an audiobook's square cover), then Open Library's of
-the edition's Open Library id and of its ISBN, and shows the first that loads; when none does, the drawn cover stays.
-Asking tells AudiobookDB, Amazon and Open Library which covers you look at, so _Covers from other catalogs_ (at the
-end of a series' page, and in the Library's view menu) turns asking off, and every book shows its drawn cover;
-the choice is kept in this browser. Firefox's strict tracking protection blocks Amazon's images; the cover then comes
-from Open Library when it has one.
+type. A small cover (on a card, in a tracklist) shows only the number. To use your own image, open **Edit** and paste
+a direct HTTP or HTTPS link into **Cover image URL**, then choose **Review & save**. Clear the field to remove the link.
+
+The app tries the custom image first, then any AudiobookDB cover saved on the edition, then Amazon by ASIN and Open
+Library by edition ID or ISBN. The first image that loads appears over the drawn cover. _Online covers_ at the end of
+a series' page and in the Library's view menu controls these requests. Turn it off to show drawn covers throughout the
+app. The setting is kept in this browser.
 
 **Edit in the app**
 

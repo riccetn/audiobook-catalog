@@ -15,6 +15,7 @@
 import {Text} from './modules/text.js';
 import type {Phrase} from './modules/text.js';
 import {Book} from './modules/book.js';
+import {Cover} from './modules/cover.js';
 import {Edition} from './modules/edition.js';
 import {Series} from './modules/series.js';
 import {Catalog} from './modules/catalog.js';
@@ -157,6 +158,7 @@ const BOOK_FIELDS: [string, string][] = [
 	['sn', 'Number in the series'],
 	['g', 'Genres'],
 	['pl', 'Places'],
+	['coverUrl', 'Cover image URL'],
 	['r', 'Listened'],
 	// you are listening to it now when either is filled in
 	['crs', 'Listening since'],
@@ -166,7 +168,7 @@ const BOOK_FIELDS: [string, string][] = [
 const bookFields = (): [string, string][] => BOOK_FIELDS.filter(([k]) => k !== 's' || EDITING.kind !== 'series');
 // The sections of a book's panel its fields are in, by their keys: the book itself, and your listening to it.
 const BOOK_SECTIONS: [string, string[]][] = [
-	['Book', ['t', 'a', 's', 'sn', 'g', 'pl']],
+	['Book', ['t', 'a', 's', 'sn', 'g', 'pl', 'coverUrl']],
 	['Listening', ['r', 'crs', 'cra']],
 ];
 // The fields of an edition the page edits, besides its ids: [Edition.fields() key, label].
@@ -299,6 +301,7 @@ export function bookFieldText(b: Book, key: string): string {
 	if (key === 'sn') return b.number || '';
 	if (key === 'g') return b.genres.join(', ');
 	if (key === 'pl') return b.places.join(', ');
+	if (key === 'coverUrl') return b.coverUrl || '';
 	if (key === 'r') return b.read.join(', ');
 	if (key === 'crs') return b.reading?.since || '';
 	if (key === 'cra') return b.reading?.at === undefined ? '' : Text.formatTimecode(b.reading.at);
@@ -561,7 +564,12 @@ function bookCard(d: Draft, i: number): HTMLElement {
 			label,
 			bookFieldText(b, k),
 			bookFieldText(d.before, k),
-			{'data-book': String(i), onchange, ...(k === 'cra' ? {placeholder: spell('h:mm:ss')} : {})},
+			{
+				'data-book': String(i),
+				onchange,
+				...(k === 'cra' ? {placeholder: spell('h:mm:ss')} : {}),
+				...(k === 'coverUrl' ? {type: 'url', placeholder: 'https://…'} : {}),
+			},
 			choicesFor(d, null, null, k),
 			{
 				...(k in NAME_FIELDS ? {names: k} : {}),
@@ -2278,6 +2286,9 @@ export function readBookFields(i: number) {
 	if (!title) problems.push(spell('A book needs a title.'));
 	if (!authors.length) problems.push(spell('A book needs an author.'));
 	const needs = problems.length;
+	const coverUrl = value('coverUrl').trim();
+	const badCoverUrl = !!coverUrl && !Cover.isUrl(coverUrl);
+	if (badCoverUrl) problems.push(spell('Enter an HTTP or HTTPS URL for the cover image.'));
 	const {dates, bad} = Text.parseDates(value('r'));
 	if (bad.length)
 		problems.push(spell('Not a date: {dates}. Use YYYY-MM-DD, or YYYY-MM / YYYY.', {dates: bad.join(', ')}));
@@ -2305,6 +2316,7 @@ export function readBookFields(i: number) {
 	invalid('r', bad.length > 0);
 	invalid('crs', since === null);
 	invalid('cra', at === null);
+	invalid('coverUrl', badCoverUrl);
 	for (const g of ExternalCatalog.groupsFor('book')) {
 		const input = document.getElementById(inputId(i, null, 'ext_' + g.key)) as HTMLInputElement | null;
 		const text = input ? Text.tidy(input.value) : '';
@@ -2329,6 +2341,7 @@ export function readBookFields(i: number) {
 			: undefined;
 	b.external = external.ids;
 	b.links = Text.parseLinks(value('links'));
+	b.coverUrl = coverUrl || undefined;
 	markFields(i);
 }
 
