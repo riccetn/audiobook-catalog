@@ -72,7 +72,7 @@ import type {NewNote} from './combo-box.js';
 import type {Child, FormField} from './dom.js';
 import type {NamedKind} from './modules/catalog.js';
 import type {CatalogRun, CatalogChoice, SendPicks} from './edit-catalogs.js';
-import type {CatalogEntry, FieldChoices} from './modules/book-review.js';
+import type {CatalogEntry, FieldChoices, ValueChoice} from './modules/book-review.js';
 import type {NotAudio} from './modules/shelf-sync.js';
 import type {Filled} from './modules/catalog-lookup.js';
 import type {EntryInfo} from './modules/book-source.js';
@@ -359,14 +359,21 @@ function field(
 	was: string,
 	attrs: Record<string, any> = {},
 	choices: FieldChoices[] = [],
-	{names, extra = []}: {names?: string; extra?: HTMLElement[]} = {},
+	{
+		names,
+		extra = [],
+		onChoice,
+	}: {names?: string; extra?: HTMLElement[]; onChoice?: (choice: ValueChoice) => void} = {},
 ): HTMLElement {
 	// links one per line
 	const input = buildElement(attrs['data-key'] === 'links' ? 'textarea' : 'input', {id, ...attrs});
 	(input as HTMLInputElement).value = value;
 	const onchange = (attrs.onchange as (() => void) | undefined) || (() => {});
 	const named = names === undefined ? undefined : NAME_FIELDS[names];
-	const chips = choiceChips(id, value, choices, onchange);
+	const chips = choiceChips(id, value, choices, choice => {
+		onChoice?.(choice);
+		onchange();
+	});
 	// a value typed over the catalogs' says which it is now
 	if (chips.length) input.addEventListener('change', () => markChips(chips[0], (input as HTMLInputElement).value));
 	return buildElement(
@@ -447,7 +454,12 @@ function markChips(box: Element, value: string) {
  * The other catalogs' values for a field, under it: each a line with the catalogs that have it, the value, and Use,
  * which puts it in the field's input (`id`), then read as if typed (`onchange`). The one the field holds says so.
  */
-function choiceChips(id: string, value: string, choices: FieldChoices[], onchange: () => void): HTMLElement[] {
+function choiceChips(
+	id: string,
+	value: string,
+	choices: FieldChoices[],
+	onChoice: (choice: ValueChoice) => void,
+): HTMLElement[] {
 	const all = choices.flatMap(f => f.choices);
 	if (!all.length) return [];
 	const box = buildElement(
@@ -465,7 +477,7 @@ function choiceChips(id: string, value: string, choices: FieldChoices[], onchang
 					onclick: () => {
 						fieldById(id).value = c.text;
 						markChips(box, c.text);
-						onchange();
+						onChoice(c);
 					},
 				},
 				buildElement(
@@ -574,6 +586,9 @@ function bookCard(d: Draft, i: number): HTMLElement {
 			choicesFor(d, null, null, k),
 			{
 				...(k in NAME_FIELDS ? {names: k} : {}),
+				...(k === 'a'
+					? {onChoice: (c: ValueChoice) => (b.authorExternal = Book.copyCreditIds(c.creditIds))}
+					: {}),
 				...(k === 'r' ? {extra: [readTodayButton(inputId(i, null, k), onchange)]} : {}),
 				...(k === 'crs' ? {extra: [startTodayButton(inputId(i, null, k), onchange)]} : {}),
 			},
@@ -705,7 +720,17 @@ function editionCard(d: Draft, i: number, j: number): HTMLElement {
 					: {}),
 			},
 			choicesFor(d, ed, j, k),
-			k === 'n' || k === 'p' ? {names: k} : {},
+			k === 'n' || k === 'p'
+				? {
+						names: k,
+						onChoice: c => {
+							const ids = Edition.copyCreditIds(c.creditIds);
+							const current = d.book.editions[j];
+							if (k === 'n') current.narratorExternal = ids;
+							else current.publisherExternal = ids;
+						},
+					}
+				: {},
 		);
 	// its ids: those it has, and Another id behind Add an id
 	const another = anotherIdField(i, j, onchange);
@@ -1657,7 +1682,7 @@ function pickFresh(n: number, source: number | null) {
 		dropNew({kind: 'fresh', n});
 	} else {
 		FRESH_PICKS.set(n, source);
-		draftNew({kind: 'fresh', n}, run.sources[source].result.incoming[at.at]);
+		draftNew({kind: 'fresh', n}, run.resolveCredits(run.sources[source].result.incoming[at.at]));
 	}
 	drawNewBooks();
 	showChangeCount();
@@ -2440,6 +2465,8 @@ export function readEditionFields(i: number, j: number) {
 	if (problems.length) return;
 	const [first, ...more] = read.editions;
 	first.id = ed.id;
+	first.narratorExternal = ed.narratorExternal;
+	first.publisherExternal = ed.publisherExternal;
 	if (first.title && Book.sameTitle(first.title, d.book.title)) first.title = undefined;
 	d.book.editions = [...d.book.editions.slice(0, j), first, ...more, ...d.book.editions.slice(j + 1)];
 	for (const [catalog, id] of Object.entries(read.book))
@@ -3167,6 +3194,37 @@ const FILLED: Record<Filled, string> = {
 	edition: 'an edition',
 };
 
+/** Load contributor records that can match this lookup by catalog id or by name. */
+async function loadCreditMatches(book: Book) {
+	const credits = [
+		['author', book.authorExternal],
+		...book.editions.flatMap(ed => [
+			['narrator', ed.narratorExternal] as const,
+			['publisher', ed.publisherExternal] as const,
+		]),
+	] as const;
+	const matches = credits.flatMap(([kind, refs]) =>
+		Object.entries(refs).flatMap(([name, ids]) =>
+			Object.entries(ids).map(([source, id]) => ({kind, name, key: source + ' ' + id})),
+		),
+	);
+	if (!matches.length) return;
+	const ids = await queryCatalog(async r =>
+		(
+			await Promise.all(
+				matches.map(async ({kind, name, key}) => {
+					const [sameId, sameName] = await Promise.all([
+						r.all('contributors', 'externalKeys', key),
+						r.allKeys('contributors', 'kindName', [kind, name]),
+					]);
+					return [...sameId.filter(c => c.kind === kind).map(c => c.id), ...sameName.map(String)];
+				}),
+			)
+		).flat(),
+	);
+	await loadRecords({contributors: [...new Set(ids)]});
+}
+
 /** Fill in: look up what is typed in its field, and fill the book's gaps from it. */
 export async function fillFromCatalog() {
 	const field = fieldById('fillFrom'),
@@ -3176,9 +3234,10 @@ export async function fillFromCatalog() {
 	FILLING = text;
 	showIoStatus(spell('Looking it up…'));
 	try {
-		const [{CatalogLookup}, {CatalogConnectors}] = await Promise.all([
+		const [{CatalogLookup}, {CatalogConnectors}, {Merger}] = await Promise.all([
 			import('./modules/catalog-lookup.js'),
 			import('./modules/catalog-connectors.js'),
+			import('./modules/merger.js'),
 		]);
 		const server = savedServer();
 		const found = await new CatalogLookup(
@@ -3186,8 +3245,10 @@ export async function fillFromCatalog() {
 			keyedClients(CatalogConnectors.CLIENTS),
 			server ? route => fetchViaProxy(route, server) : null,
 		).find(text, d.book.authors);
+		await loadCreditMatches(found.book);
 		// the page started again meanwhile (another tab's save)
 		if (DRAFTS[0] !== d) return;
+		Merger.creditResolver(CATALOG)(found.book);
 		const b = d.book.clone();
 		const filled = CatalogLookup.fill(b, found.book, {publishers: knownPublishers()}).map(what =>
 			spell(FILLED[what]),

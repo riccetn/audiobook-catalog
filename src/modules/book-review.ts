@@ -11,6 +11,7 @@ import {Merger} from './merger.js';
 import {ExternalCatalog} from './external-catalog.js';
 import {MultiComparison} from './multi-comparison.js';
 import type {Catalog} from './catalog.js';
+import type {Difference} from './comparison.js';
 import type {Exclusions} from './exclusions.js';
 import type {MergeOptions} from './merger.js';
 import type {NewBook} from './multi-comparison.js';
@@ -20,7 +21,7 @@ import type {InfoId, NotAudio, ShelfComparison} from './shelf-sync.js';
 /** One catalog compared: its name, its key in ExternalCatalog, and its comparison. */
 export type ReviewSource = {label: string; catalog: string; result: ShelfComparison};
 /** A value a catalog has for a field, as the field's input takes it, and the catalogs that have it. */
-export type ValueChoice = {text: string; labels: string[]};
+export type ValueChoice = {text: string; labels: string[]; creditIds?: Difference['creditIds']};
 /**
  * A field of a book (`edition` null) or of one of its editions (by its stored id; its place in the book as
  * compared, when it has no id) that the catalogs have other values for.
@@ -114,6 +115,7 @@ export class BookReview {
 					choices: f.choices.map(c => ({
 						text: c.text,
 						labels: [...new Set(c.from.map(x => sources[x.source].label))],
+						...(c.creditIds ? {creditIds: c.creditIds} : {}),
 					})),
 				});
 			}

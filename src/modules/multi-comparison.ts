@@ -19,7 +19,11 @@ export type ComparedSource = {label: string; result: ShelfComparison};
  * A value a field could take: its text, and the catalogs that have it, each by its place in the sources and
  * the key of its Difference there.
  */
-export type FieldChoice = {text: string; from: {source: number; key: string}[]};
+export type FieldChoice = {
+	text: string;
+	from: {source: number; key: string}[];
+	creditIds?: Difference['creditIds'];
+};
 /** A field of one of your books that some catalog has another value for (or has where yours has none). */
 export interface FieldChoices {
 	/** what picks it: "<book place>:<field>" and, for an edition's value, ":<edition place>" */
@@ -114,8 +118,15 @@ export class MultiComparison {
 			const same = (c: FieldChoice) =>
 				d.field === 'len' || d.field === 'd' ? c.text === d.there : Text.norm(c.text) === Text.norm(d.there);
 			const choice = field.choices.find(same);
-			if (choice) choice.from.push({source, key: d.key});
-			else field.choices.push({text: d.there, from: [{source, key: d.key}]});
+			if (choice) {
+				choice.from.push({source, key: d.key});
+				if (choice.text === d.there && d.creditIds) choice.creditIds ??= d.creditIds;
+			} else
+				field.choices.push({
+					text: d.there,
+					from: [{source, key: d.key}],
+					...(d.creditIds ? {creditIds: d.creditIds} : {}),
+				});
 		}
 		const differing = [...books.values()].sort((x, y) => x.place - y.place);
 		return {differing, fresh: MultiComparison.fresh(catalog, sources), gains: MultiComparison.gains(sources)};

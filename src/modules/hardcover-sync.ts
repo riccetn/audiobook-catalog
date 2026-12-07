@@ -541,7 +541,7 @@ export class HardcoverSync extends ShelfSync {
 
 	/** The Hardcover ids carried by people credited on a book or edition. */
 	static peopleIds(contributions: unknown, role?: string): Record<string, Record<string, string>> {
-		const refs: Record<string, Record<string, string>> = {};
+		const refs: Record<string, Record<string, string>> = Object.create(null);
 		for (const c of Array.isArray(contributions) ? contributions : []) {
 			if (!Text.isObject(c) || (role ? c.contribution !== role : !!c.contribution && c.contribution !== 'Author'))
 				continue;
@@ -659,9 +659,10 @@ export class HardcoverSync extends ShelfSync {
 			const authorExternal = HardcoverSync.peopleIds(book.contributions);
 			// a print book's or an ebook's edition is not one to fill in yours with
 			const said = HardcoverClient.notAudio(edition);
-			if (Text.isObject(edition) && !said) rec.e = [HardcoverSync.edition(edition).toJSON()];
+			const audio = Text.isObject(edition) && !said ? HardcoverSync.edition(edition) : null;
 			const read = Book.fromRecord(Book.fixSeriesTitle(rec));
 			read.authorExternal = authorExternal;
+			if (audio) read.editions = [audio];
 			result.books.push(read);
 			if (edition && edition.reading_format_id === HardcoverClient.AUDIO) result.audio.add(read);
 			if (said)
