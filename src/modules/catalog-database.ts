@@ -469,7 +469,7 @@ class SaveTransaction {
 				this.os('editions').delete(id);
 				continue;
 			}
-			const fresh = {...ed, bookIds};
+			const fresh = {...CatalogRecords.withCoverUrl(ed), bookIds};
 			this.os('editions').put(fresh);
 			editions.set(id, fresh);
 			bookIds.forEach(b => affectedBooks.add(b));

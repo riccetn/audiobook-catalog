@@ -11,6 +11,7 @@
 import {Text} from './text.js';
 import {Book} from './book.js';
 import {Edition} from './edition.js';
+import {Cover} from './cover.js';
 import {Series} from './series.js';
 import {Contributor} from './contributor.js';
 import {Place} from './place.js';
@@ -96,8 +97,10 @@ export interface EditionRecord {
 	released?: string;
 	minutes?: number;
 	description?: string;
-	/** the key of its cover by catalog ({"audiobookdb": "<the image's hash>"}) */
-	covers?: Record<string, string>;
+	/** the URL of its cover image */
+	coverUrl?: string;
+	/** cover map read from older records */
+	readonly covers?: unknown;
 	/** web addresses of other pages about it */
 	links?: string[];
 	/** "asin B0…" (whichever site), "goodreads 12345", "hardcover 678", "isbn 978…", for matching imports */
@@ -594,7 +597,7 @@ export class CatalogRecords {
 		if (ed.released) rec.released = ed.released;
 		if (ed.minutes !== undefined) rec.minutes = ed.minutes;
 		if (ed.description) rec.description = ed.description;
-		if (Object.keys(ed.covers).length) rec.covers = {...ed.covers};
+		if (ed.coverUrl) rec.coverUrl = ed.coverUrl;
 		if (ed.links.length) rec.links = [...ed.links];
 		return rec;
 	}
@@ -824,11 +827,19 @@ export class CatalogRecords {
 					released: ed.released,
 					minutes: ed.minutes,
 					description: ed.description,
-					covers: ed.covers,
+					coverUrl: ed.coverUrl ?? Cover.storedUrl(ed.covers),
 					links: ed.links,
 				});
 			}),
 		});
+	}
+
+	/** Convert the cover on an older edition record without changing the original. */
+	static withCoverUrl<T extends {coverUrl?: string; covers?: unknown}>(record: T): Omit<T, 'covers'> {
+		if (!('covers' in record)) return record;
+		const {covers, ...current} = record;
+		const url = current.coverUrl ?? Cover.storedUrl(covers);
+		return url === undefined ? current : {...current, coverUrl: url};
 	}
 
 	/**
@@ -999,14 +1010,16 @@ export class CatalogRecords {
 		for (const store of CatalogRecords.STORE_NAMES) {
 			const derived = CatalogRecords.DERIVED[store];
 			if (!derived) continue;
-			/** a record's own values, as text */
-			const own: (rec: Record<string, any> | undefined) => string | undefined = rec =>
-				rec &&
-				JSON.stringify(
-					Object.entries(rec)
+			/** A record's own values, as text. Treat conversion of an older cover as the same value. */
+			const own = (rec: Record<string, any> | undefined): string | undefined => {
+				if (!rec) return undefined;
+				const current = store === 'editions' ? CatalogRecords.withCoverUrl(rec) : rec;
+				return JSON.stringify(
+					Object.entries(current)
 						.filter(([k]) => !derived.includes(k))
 						.sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)),
 				);
+			};
 			const byKey: (list: Record<string, any>[]) => Map<string, Record<string, any>> = list =>
 				new Map(list.map(rec => [JSON.stringify(CatalogRecords.keyOf(store, rec)), rec]));
 			const was = base.get(store) || new Map();
@@ -1014,13 +1027,8 @@ export class CatalogRecords {
 				their = byKey(theirs[store] as Record<string, any>[]);
 			const out: Record<string, any>[] = [];
 			for (const key of new Set([...my.keys(), ...their.keys(), ...was.keys()])) {
-				const before = was.has(key)
-					? JSON.stringify(
-							(JSON.parse(was.get(key) as string) as [string, unknown][]).filter(
-								([k]) => k !== 'position',
-							),
-						)
-					: undefined;
+				const previous = was.get(key);
+				const before = previous === undefined ? undefined : own(Object.fromEntries(JSON.parse(previous)));
 				const m = own(my.get(key)),
 					t = own(their.get(key));
 				let pick = their.get(key);

@@ -1012,12 +1012,13 @@ test('back and forward step through series, searches and filters, and books', as
 	assert.equal(book.get('BOOK_FILTER'), saltRoad);
 	assert.match(book.els.results.innerHTML, /<h1 class="bookTitle">The Salt Road<\/h1>/);
 });
-test('editing a book keeps its editions, and their covers', async () => {
+test('an edition has one cover URL that can be edited and saved on its own', async () => {
 	const page = await bootBook(SALT_ROAD);
 	const {storage} = page;
-	const cover = 'e3'.repeat(32);
+	const hash = 'e3'.repeat(32);
+	const hardcover = 'https://assets.hardcover.app/editions/salt-road.jpg';
 	page.run(
-		`CATALOG.books[0].editions = [{ext: { 'audible.com': 'TESTASIN01', goodreads: '4242' }, p: ['Gull Audio'], len: 642, img: {audiobookdb: '${cover}'}}, {ext: { 'audible.com': 'TESTASIN02' }}].map(e => Edition.fromJSON(e)); persist()`,
+		`CATALOG.books[0].editions = [{ext: { 'audible.com': 'TESTASIN01', goodreads: '4242' }, p: ['Gull Audio'], len: 642, img: {audiobookdb: '${hash}'}}, {ext: { 'audible.com': 'TESTASIN02' }}].map(e => Edition.fromJSON(e)); persist()`,
 	);
 	await idle();
 	const edit = await bootEditBook(SALT_ROAD, {storage});
@@ -1028,36 +1029,31 @@ test('editing a book keeps its editions, and their covers', async () => {
 	assert.equal(els.b0e0_len.value, '10h 42m');
 	assert.equal(els['b0e0_ext-goodreads'].value, '4242');
 	assert.equal(els['b0e1_ext-audible.com'].value, 'TESTASIN02');
-	assert.doesNotMatch(els['book-0'].innerHTML, /img:/, 'no field shows the cover key');
-	typeIn(els, 'b0_t', 'Renamed In The App');
+	assert.equal(els.b0e0_img.value, `https://cdn.audiobookdb.org/${hash}/large.jpg`);
+	assert.equal(els['book-0-ed-0'].querySelectorAll('input[type="url"]').length, 1);
+	typeIn(els, 'b0e0_img', hardcover);
 	assert.equal(await saveEdit(edit), true);
-	assert.equal(edit.ctx.location.assigned, 'book.html#book=' + bookIdOf(edit.get, 'Renamed In The App'));
+	assert.equal(edit.ctx.location.assigned, 'book.html#book=' + bookIdOf(edit.get, SALT_ROAD));
 	const saved = (await kept(storage)).books[0];
 	assert.deepEqual(
 		{t: saved.t, e: saved.e},
 		{
-			t: 'Renamed In The App',
+			t: SALT_ROAD,
 			e: [
 				{
 					ext: {'audible.com': 'TESTASIN01', goodreads: '4242'},
 					p: ['Gull Audio'],
 					len: 642,
-					img: {audiobookdb: cover},
+					img: hardcover,
 				},
 				{ext: {'audible.com': 'TESTASIN02'}},
 			],
 		},
 	);
-	const shown = await bootBook('Renamed In The App', {storage});
-	assert.match(shown.els.results.innerHTML, /<h1 class="bookTitle">Renamed In The App<\/h1>/);
-	// AudiobookDB's cover comes first, at the page's size, over the drawn one
-	assert.match(
-		shown.els.results.innerHTML,
-		new RegExp(
-			`<span class="cover drawn large sleeveCover"[^>]*>(?:<span [^>]*>[^<]*</span>)+<img src="https://cdn\\.audiobookdb\\.org/${cover}/large\\.jpg"`,
-		),
-	);
+	const shown = await bootBook(SALT_ROAD, {storage});
+	assert.ok(shown.els.results.innerHTML.includes(`<img src="${hardcover}"`), 'the saved URL is used as the cover');
 });
+
 test("a book edited on its Edit page keeps its id, and so do its editions, a box set's shared one included", async () => {
 	const box = {ext: {'audible.com': 'B0BOX00001'}};
 	const books = [

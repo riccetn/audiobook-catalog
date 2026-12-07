@@ -93,10 +93,11 @@ a book in no series has its own), a circle that moves with its number, and its n
 type. A small cover (on a card, in a tracklist) shows only the number. To use your own image, open **Edit** and paste
 a direct HTTP or HTTPS link into **Cover image URL**, then choose **Review & save**. Clear the field to remove the link.
 
-The app tries the custom image first, then any AudiobookDB cover saved on the edition, then Amazon by ASIN and Open
-Library by edition ID or ISBN. The first image that loads appears over the drawn cover. _Online covers_ at the end of
-a series' page and in the Library's view menu controls these requests. Turn it off to show drawn covers throughout the
-app. The setting is kept in this browser.
+The app tries the book's custom image first, then the saved **Cover URL** on its editions. _Fill in from another
+catalog_ can fill an edition's URL from AudiobookDB or Hardcover. The app can also look up images on Amazon by ASIN
+and Open Library by edition ID or ISBN. The first image that loads appears over the drawn cover. _Online covers_
+at the end of a series' page and in the Library's view menu controls these requests. Turn it off to show drawn
+covers throughout the app. The setting is kept in this browser.
 
 **Edit in the app**
 

@@ -180,6 +180,7 @@ const EDITION_FIELDS: [string, string][] = [
 	['len', 'Length'],
 	['isbn', 'ISBN'],
 	['desc', 'Description'],
+	['img', 'Cover URL'],
 	['links', 'Links'],
 ];
 
@@ -697,6 +698,7 @@ function editionCard(d: Draft, i: number, j: number): HTMLElement {
 				// a short name for it, as the book form's: "UK edition", "Full cast"
 				...(k === 'desc' ? {placeholder: spell('e.g. UK edition')} : {}),
 				...(k === 't' ? {placeholder: spell('the same as the book')} : {}),
+				...(k === 'img' ? {type: 'url', placeholder: 'https://…'} : {}),
 				// an edition's page on a catalog typed among its links goes to its id
 				...(k === 'links'
 					? {placeholder: spell('https://… one per line'), onfocusout: () => editionLinksToIds(i, j)}
@@ -730,7 +732,10 @@ function editionCard(d: Draft, i: number, j: number): HTMLElement {
 	const panel = OPEN_PANEL && OPEN_PANEL.startsWith(`${i}:${j}:`) ? OPEN_PANEL.split(':')[2] : null;
 	return buildElement(
 		'details',
-		{class: was && was.format() === ed.format() ? 'editEdition' : 'editEdition changed', id: `book-${i}-ed-${j}`},
+		{
+			class: was && !editionFieldChanges(was, ed).length ? 'editEdition' : 'editEdition changed',
+			id: `book-${i}-ed-${j}`,
+		},
 		buildElement('summary', {}, ...editionSummary(d, ed), ...editionMarks(d, j)),
 		buildElement(
 			'div',
@@ -865,7 +870,7 @@ function mergePanel(i: number, j: number): HTMLElement {
 function splitPanel(i: number, j: number): HTMLElement {
 	const fields = DRAFTS[i].book.editions[j].fields();
 	// its covers and links stay on the edition kept
-	const keys = Object.keys(fields).filter(k => !k.startsWith('img:') && k !== 'links');
+	const keys = Object.keys(fields).filter(k => k !== 'img' && k !== 'links');
 	const label = (k: string) =>
 		k.startsWith('ext:')
 			? spell(Edition.fieldLabel(k.slice(4)))
@@ -1048,8 +1053,9 @@ function editionOffers(d: Draft, j: number): {offer: Offer; lines: string[]; now
 	const out: {offer: Offer; lines: string[]; now: Edition}[] = [];
 	for (const offer of offersFor(d)) {
 		const now = editionIn(offer.after, ed, j);
-		if (!now || now.format() === ed.format()) continue;
-		out.push({offer, lines: editionFieldChanges(ed, now), now});
+		if (!now) continue;
+		const lines = editionFieldChanges(ed, now);
+		if (lines.length) out.push({offer, lines, now});
 	}
 	return out;
 }
@@ -1248,7 +1254,7 @@ function editionFinds(d: Draft, i: number, j: number): HTMLElement[] {
 				run,
 				`book-${i}-ed-${j}-take-${offer.key}`,
 				offer.source,
-				lines.join('; ') || spell('a cover'),
+				lines.join('; '),
 				() => {
 					d.book = withEditionOf(d, j, now);
 					renderBook(i);
@@ -1301,10 +1307,10 @@ function editionMarks(d: Draft, j: number): HTMLElement[] {
 
 /** The covers taking a catalog's ids would add to the book, to see before taking them. */
 function coverPreviews(before: Book, after: Book): HTMLElement[] {
-	const before_ = new Set(before.editions.flatMap(ed => Object.values(ed.covers)));
-	const added = after.editions.flatMap(ed => Object.entries(ed.covers).filter(([, v]) => !before_.has(v)));
-	const images = added.map(([catalog, key]) =>
-		coverImage(Book.fromJSON({t: after.title, a: after.authors, e: [{img: {[catalog]: key}}]}), 'small'),
+	const kept = new Set(before.editions.map(ed => ed.coverUrl));
+	const added = new Set(after.editions.map(ed => ed.coverUrl).filter(url => url && !kept.has(url)));
+	const images = [...added].map(img =>
+		coverImage(Book.fromJSON({t: after.title, a: after.authors, e: [{img}]}), 'small'),
 	);
 	return images.length ? [buildElement('span', {class: 'editCovers'}, ...images)] : [];
 }
@@ -2386,7 +2392,6 @@ export function readEditionFields(i: number, j: number) {
 	const ed = d.book.editions[j];
 	const card = byId(`book-${i}-ed-${j}`);
 	const typed: Record<string, string> = {};
-	for (const [k, v] of Object.entries(ed.fields())) if (k.startsWith('img:')) typed[k] = v; // its covers stay
 	const problems: string[] = [];
 	for (const input of card.querySelectorAll('[data-key]') as unknown as HTMLInputElement[]) {
 		const k = input.getAttribute('data-key') as string;
@@ -2588,23 +2593,24 @@ export function bookChanges(before: Book, after: Book, excluded: string[] = []):
 			out.push(spell('New edition: {edition}', {edition: editionText(ed) || spell('(empty)')}));
 			continue;
 		}
-		if (was.format() === ed.format()) continue;
+		const changes = editionFieldChanges(was, ed);
+		if (!changes.length) continue;
 		out.push(
 			spell('Edition {edition}: {changes}', {
 				edition: editionName(was).name,
-				changes: editionFieldChanges(was, ed).join('; ') || spell('a cover'),
+				changes: changes.join('; '),
 			}),
 		);
 	}
 	return out;
 }
 
-/** What changed on an edition, one line per field (a cover alone, none). */
+/** What changed on an edition, one line per field. */
 function editionFieldChanges(was: Edition, ed: Edition): string[] {
 	const a = was.fields(),
 		b = ed.fields();
 	return [...new Set([...Object.keys(a), ...Object.keys(b)])]
-		.filter(k => !k.startsWith('img:') && (a[k] || '') !== (b[k] || ''))
+		.filter(k => (a[k] || '') !== (b[k] || ''))
 		.map(k => {
 			const label = k.startsWith('ext:')
 				? Edition.fieldLabel(k.slice(4))

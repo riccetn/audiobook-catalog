@@ -1470,7 +1470,11 @@ test('the page compares the catalog with AudiobookDB through the proxy, with a k
 	// the covers: Lantern Hours' book's (its release has none), Tidewater's release's; Brine Tide has none
 	assert.deepEqual(
 		saved.books.map((b: any) => b.e.map((e: any) => e.img)),
-		[[{audiobookdb: 'a1'.repeat(32)}], [undefined], [{audiobookdb: 'd2'.repeat(32)}]],
+		[
+			[`https://cdn.audiobookdb.org/${'a1'.repeat(32)}/large.jpg`],
+			[undefined],
+			[`https://cdn.audiobookdb.org/${'d2'.repeat(32)}/large.jpg`],
+		],
 	);
 	assert.deepEqual(saved.authors['R. T. Hale'].ext, {audiobookdb: 'PrsnHale0001'});
 	assert.deepEqual(saved.authors['Ann Vale'].ext, {audiobookdb: 'PrsnVale0001'});
@@ -2109,7 +2113,7 @@ test('with a catalog proxy saved, a new book is filled in from Audible and Audio
 			p: 'Gullwing Audio',
 			d: '2021-03-04',
 			len: '10h 12m',
-			'img:audiobookdb': 'c1'.repeat(32),
+			img: `https://cdn.audiobookdb.org/${'c1'.repeat(32)}/large.jpg`,
 		},
 	]);
 	assert.match(
@@ -2142,7 +2146,7 @@ test('with a catalog proxy saved, a new book is filled in from Audible and Audio
 			p: 'Gullwing Audio Ltd',
 			d: '2021-03-04',
 			len: '10h 12m',
-			'img:audiobookdb': 'c1'.repeat(32),
+			img: `https://cdn.audiobookdb.org/${'c1'.repeat(32)}/large.jpg`,
 		},
 	]);
 	// a title is searched on the catalogs, by the authors typed: Audible's one edition of it, then AudiobookDB by its ASIN

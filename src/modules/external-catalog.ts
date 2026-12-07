@@ -59,18 +59,12 @@ export interface CatalogDefinition {
 	cover?: CoverDefinition;
 }
 export type CoverSize = 'small' | 'large';
-/** Where a catalog's covers are; in an address {id}, {isbn} or {key} is replaced, URL-encoded, and {size} by `sizes`. */
+/** Where a catalog's covers are; in an address {id} or {isbn} is replaced, URL-encoded, and {size} by `sizes`. */
 export interface CoverDefinition {
 	/** the address of the cover of an edition's id there */
 	byId?: string;
 	/** the address of the cover of an ISBN */
 	byIsbn?: string;
-	/** the address of a cover an edition keeps the key of (`img`), as its address can't be worked out from an id */
-	byKey?: string;
-	/** what such a key is (a regular expression) */
-	key?: string;
-	/** what the catalog's answers have before the key in an image's address */
-	keyAt?: string;
 	/** what {size} is for a card's cover and for the details' */
 	sizes: Record<CoverSize, string>;
 }
@@ -325,14 +319,6 @@ const DEFINITIONS: CatalogDefinition[] = [
 			author: {id: AUDIOBOOKDB_ID, url: 'https://audiobookdb.org/people/{id}'},
 			narrator: {id: AUDIOBOOKDB_ID, url: 'https://audiobookdb.org/people/{id}'},
 			publisher: {id: AUDIOBOOKDB_ID, url: 'https://audiobookdb.org/publishers/{id}'},
-		},
-		// AudiobookDB keeps each image under the hash of its content; the key alone is no image, its sizes (192 and
-		// 768 pixels) are below it.
-		cover: {
-			byKey: 'https://cdn.audiobookdb.org/{key}/{size}.jpg',
-			key: '[0-9a-f]{64}',
-			keyAt: 'https://cdn.audiobookdb.org/',
-			sizes: {small: 'small', large: 'large'},
 		},
 	},
 	// The open catalogs: their data is free to use, and they have APIs a later lookup could use.

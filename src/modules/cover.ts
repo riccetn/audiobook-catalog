@@ -1,7 +1,5 @@
-// A book's cover: the one drawn for every book (drawn(): its colors from its series, so a series' books match, its
-// title and author set as type), with the book's custom image over it when one is set. The other options are
-// covers from catalog image keys, edition ids or ISBNs. The page tries the addresses in order and shows the first
-// that loads.
+// The page tries the book's custom cover URL, its editions' saved URLs, then covers by id and ISBN.
+// The first image that loads appears over the drawn cover.
 import {Text} from './text.js';
 import {ExternalCatalog} from './external-catalog.js';
 import type {CoverDefinition, CoverSize} from './external-catalog.js';
@@ -16,10 +14,10 @@ for (const def of ExternalCatalog.ALL)
 		BY_ID.push({family: def.family, cover: def.cover});
 
 /**
- * A cover's address from its catalog's pattern, with `value` in place of {id}, {isbn} or {key}.
+ * A cover's address from its catalog's pattern, with `value` in place of {id} or {isbn}.
  */
 function address(pattern: string, cover: CoverDefinition, size: CoverSize, value: string): string {
-	return pattern.replace(/\{(?:id|isbn|key)\}/, encodeURIComponent(value)).replace('{size}', cover.sizes[size]);
+	return pattern.replace(/\{(?:id|isbn)\}/, encodeURIComponent(value)).replace('{size}', cover.sizes[size]);
 }
 
 /** A drawn cover's colors: its ground, its type, and its circle's (the motif). */
@@ -110,9 +108,6 @@ export class Cover {
 		return {bg, fg, motif, x, y, number: book.number || '', title: book.title, author: book.author || ''};
 	}
 
-	/** the catalogs an edition keeps a cover's key from (`img`), in the order they are tried */
-	static CATALOGS: string[] = ExternalCatalog.ALL.filter(def => def.cover && def.cover.byKey).map(def => def.key);
-
 	/** Whether a value is an absolute HTTP or HTTPS address. */
 	static isUrl(value: unknown): value is string {
 		if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return false;
@@ -123,57 +118,29 @@ export class Cover {
 		}
 	}
 
-	/**
-	 * Whether a value is what an edition keeps as its covers: an object of catalog -> the key of its image there,
-	 * at least one.
-	 */
-	static isKeys(v: unknown): v is Record<string, string> {
-		return (
-			Text.isObject(v) &&
-			Object.keys(v).length > 0 &&
-			Object.entries(v).every(
-				([catalog, key]) =>
-					Cover.CATALOGS.includes(catalog) && typeof key === 'string' && Cover.isKey(catalog, key),
-			)
-		);
+	/** Read a saved URL or the preferred image from an older catalog-keyed cover map. */
+	static storedUrl(value: unknown): string | undefined {
+		if (Cover.isUrl(value)) return value;
+		if (!Text.isObject(value)) return undefined;
+		const {audiobookdb, hardcover} = value;
+		const audiobookdbUrl =
+			typeof audiobookdb === 'string' && /^[0-9a-f]{64}$/.test(audiobookdb)
+				? `https://cdn.audiobookdb.org/${audiobookdb}/large.jpg`
+				: audiobookdb;
+		if (Object.keys(value).some(key => key !== 'audiobookdb' && key !== 'hardcover')) return undefined;
+		if (Object.hasOwn(value, 'audiobookdb') && !Cover.isUrl(audiobookdbUrl)) return undefined;
+		if (Object.hasOwn(value, 'hardcover') && !Cover.isUrl(hardcover)) return undefined;
+		return Cover.isUrl(audiobookdbUrl) ? audiobookdbUrl : Cover.isUrl(hardcover) ? hardcover : undefined;
 	}
 
 	/**
-	 * Whether `key` is a cover's key on `catalog`.
-	 */
-	static isKey(catalog: string, key: string): boolean {
-		const cover = Cover.CATALOGS.includes(catalog) ? ExternalCatalog.coverOf(catalog) : null;
-		return !!cover && !!cover.key && new RegExp(`^(?:${cover.key})$`).test(key);
-	}
-
-	/**
-	 * The key of the cover a catalog's answer gives the address of ("https://cdn.audiobookdb.org/<key>"), which is
-	 * what an edition keeps; null when it is no address of a cover there.
-	 */
-	static keyOf(catalog: string, image: unknown): string | null {
-		const cover = ExternalCatalog.coverOf(catalog),
-			url = typeof image === 'string' ? image.trim() : '';
-		if (!cover || !cover.keyAt || !url.startsWith(cover.keyAt)) return null;
-		const key = url.slice(cover.keyAt.length).replace(/\/$/, '');
-		return Cover.isKey(catalog, key) ? key : null;
-	}
-
-	/**
-	 * The addresses a book's cover may be at, best first, each once: its custom URL, then each edition's covers by
-	 * stored keys, then each edition's covers by catalog id and ISBN.
+	 * The addresses a book's cover may be at, best first, each once: the book URL, edition URLs, then covers by id and ISBN.
 	 * @param size 'small' for a card, 'large' for the book's details
 	 */
 	static addresses(book: Book, size: CoverSize = 'small'): string[] {
 		const found: string[] = [];
 		if (Cover.isUrl(book.coverUrl)) found.push(book.coverUrl);
-		for (const catalog of Cover.CATALOGS) {
-			const cover = ExternalCatalog.coverOf(catalog);
-			for (const ed of book.editions) {
-				const key = ed.covers[catalog];
-				if (cover && cover.byKey && key && Cover.isKey(catalog, key))
-					found.push(address(cover.byKey, cover, size, key));
-			}
-		}
+		for (const ed of book.editions) if (Cover.isUrl(ed.coverUrl)) found.push(ed.coverUrl);
 		for (const {family, cover} of BY_ID)
 			for (const ed of book.editions) {
 				if (cover.byId)

@@ -102,7 +102,7 @@ const SHAPES: Record<string, [(v: unknown) => boolean, string]> = {
 	reading: [Book.isReading, 'a start date and a place in the book'],
 	links: [isTextList, 'a list of addresses'],
 	external: [v => ExternalCatalog.isIds(v) || (Text.isObject(v) && !Object.keys(v).length), 'ids by catalog'],
-	covers: [Cover.isKeys, 'keys by catalog'],
+	covers: [v => Text.isObject(v) && Cover.storedUrl(v) !== undefined, 'a cover map'],
 	minutes: [v => typeof v === 'number', 'a number'],
 	total: [v => typeof v === 'number' || v === 'many', 'a number or "many"'],
 	status: [v => Series.STATUSES.includes(v as any), Series.STATUSES.join(' or ')],
@@ -176,7 +176,7 @@ export class Backup {
 			'minutes',
 			'description',
 			'links',
-			'covers',
+			'coverUrl',
 		],
 		series: ['name', 'total', 'status', 'reading', 'note', 'external', 'links'],
 		contributors: ['kind', 'name', 'bio', 'url', 'photo', 'portrait', 'external', 'links'],
@@ -287,7 +287,7 @@ export class Backup {
 				const rec: Record<string, unknown> = {id};
 				for (const list of LISTS[store] || []) rec[list] = [];
 				for (const [field, v] of Object.entries(value)) {
-					if (!fields.includes(field))
+					if (!fields.includes(field) && !(store === 'editions' && field === 'covers'))
 						throw new PhraseError('{store} {id} has a field no backup has: {field}', {
 							store,
 							id: Text.repr(id),
@@ -302,6 +302,10 @@ export class Backup {
 							shape: Text.phrase(shape[1]),
 						});
 					rec[field] = v;
+				}
+				if (store === 'editions' && 'covers' in rec) {
+					rec.coverUrl ??= Cover.storedUrl(rec.covers);
+					delete rec.covers;
 				}
 				const kinds = KINDS[store];
 				if (kinds && !kinds.includes(rec.kind as string))

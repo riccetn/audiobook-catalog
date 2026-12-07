@@ -377,12 +377,8 @@ export class Validator {
 		if ('n' in ed && !nameList(ed.n)) errors.push(about(label, "'n' must be a non-empty list of narrators' names"));
 		if ('p' in ed && !nameList(ed.p))
 			errors.push(about(label, "'p' must be a non-empty list of publishers' names"));
-		if ('img' in ed && !Cover.isKeys(ed.img))
-			errors.push(
-				about(label, "'img' must map a catalog ({catalogs}) to its cover's key", {
-					catalogs: Cover.CATALOGS.join(', '),
-				}),
-			);
+		if ('img' in ed && Cover.storedUrl(ed.img) === undefined)
+			errors.push(about(label, "'img' must be a cover URL"));
 		// a cover alone is no edition
 		if (!Object.keys(ed).some(k => k !== Edition.ID_KEY && k !== 'img')) errors.push(about(label, 'is empty'));
 		if (nonEmpty(ed.d) && Text.parseDate(ed.d) !== ed.d) {
