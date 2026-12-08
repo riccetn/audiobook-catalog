@@ -9,10 +9,11 @@ import {Comparison} from './modules/comparison.js';
 import {Merger} from './modules/merger.js';
 import {BookReview} from './modules/book-review.js';
 import {CatalogConnectors} from './modules/catalog-connectors.js';
-import {CATALOG, showCatalogJob, whenSaved, type CatalogJob} from './store.js';
+import {CATALOG, showCatalogJob, type CatalogJob} from './store.js';
 import {spell, plural} from './dom.js';
 import {savedKey, savedServer, catalogClient} from './connections.js';
 import {Book} from './modules/book.js';
+import type {Catalog} from './modules/catalog.js';
 import type {MergeReport} from './modules/merger.js';
 import type {ShelfSync, ShelfComparison, ShelfPart, EditionFix, SyncPlan, PlanGroup} from './modules/shelf-sync.js';
 import type {Phrase} from './modules/text.js';
@@ -113,14 +114,14 @@ export class CatalogRun {
 	/** the series or author compared */
 	part: ShelfPart;
 
-	constructor(sources: Compared[], notes: string[], ids: string[], part: ShelfPart) {
+	constructor(catalog: Catalog, sources: Compared[], notes: string[], ids: string[], part: ShelfPart) {
 		this.sources = sources;
 		this.part = part;
 		this.labels = sources.map(s => s.sync.label);
 		this.keys = sources.map(s => s.sync.kind.CLIENT.CATALOG);
 		this.notes = notes;
 		this.review = BookReview.compare(
-			CATALOG,
+			catalog,
 			sources.map(({sync, result}) => ({label: sync.label, catalog: sync.kind.CLIENT.CATALOG, result})),
 			ids,
 		);
@@ -309,15 +310,15 @@ export class CatalogRun {
  * Compare the books of a series or an author (`name`, with `ids` the books shown) with every catalog that can
  * be asked and isn't left out, in turn, with the run shown in the banner on top; with `only` (one book's Edit
  * page), only the books shown are compared and read from the catalogs, not the rest of their series or author's.
- * The page holds the whole catalog (a catalog's book may be one outside the series).
+ * The comparison uses the whole catalog with the page's drafts applied (matches can be outside the series).
  */
 export async function runCatalogs(
+	catalog: Catalog,
 	kind: 'series' | 'author',
 	name: string,
 	ids: string[],
 	only = false,
 ): Promise<CatalogRun> {
-	await whenSaved(); // compared with the catalog as saved
 	const skip = skipped();
 	const notes: string[] = [];
 	const sources: Compared[] = [];
@@ -333,10 +334,10 @@ export async function runCatalogs(
 		const job: CatalogJob = {catalog: Client.LABEL, mode: 'compare', dryRun: true, running: true, elapsed: 0};
 		showCatalogJob(job);
 		const sync = new (Sync as new (client: unknown) => ShelfSync)(catalogClient(Client, savedKey(Client)));
-		const asking: ShelfPart = {...Sync.part(CATALOG, kind, name), ...(only ? {books: ids} : {})};
+		const asking: ShelfPart = {...Sync.part(catalog, kind, name), ...(only ? {books: ids} : {})};
 		try {
 			const result = await sync.compare(
-				CATALOG,
+				catalog,
 				(text, done, total) => {
 					Object.assign(job, {step: text, done, total, elapsed: Date.now() - started});
 					showCatalogJob(job);
@@ -357,5 +358,5 @@ export async function runCatalogs(
 		}
 	}
 	showCatalogJob(null);
-	return new CatalogRun(sources, notes, ids, part);
+	return new CatalogRun(catalog, sources, notes, ids, part);
 }

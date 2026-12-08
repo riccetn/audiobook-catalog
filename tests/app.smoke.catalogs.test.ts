@@ -927,6 +927,39 @@ test("a book's Edit page asks the other catalogs about that book only, by its se
 	await added.ctx.ASKING;
 	assert.equal(added.get('RUN'), null);
 });
+test('Ask the catalogs and Ask again use unsaved book and edition IDs', async () => {
+	const hc = fakeHardcover(hardcoverState());
+	const edit = await bootEditBook('Local title', {
+		files: {'books.json': JSON.stringify([{t: 'Local title', a: ['Local Author'], e: [{p: 'Local Audio'}]}])},
+		hardcover: hc.fetch,
+		storage: new Map([['audiobook-catalog-hardcover-token', 'tok-123']]),
+		setTimeout: (fn: () => unknown, ms: number) => {
+			if (ms === 1000) Promise.resolve().then(fn);
+			return 0;
+		},
+	});
+	const {els, get} = edit;
+	await edit.ctx.ASKING;
+	const ask = async () => {
+		els.askBtn.listeners.click[0]();
+		await edit.ctx.ASKING;
+		assert.ok(hc.sent.some(s => s.query.startsWith('query ShelfByBooks') && s.variables.books.includes(77)));
+		assert.match(els['book-0'].textContent, /Tidewater/);
+		assert.equal(get("CATALOG.books[0].idOn('hardcover')"), null);
+	};
+	// Click while the book ID is still being resolved from its address.
+	const lookup = typeBookId(els, 'hardcover', 'https://hardcover.app/books/tidewater');
+	await ask();
+	await lookup;
+	await typeBookId(els, 'hardcover', '');
+	typeIn(els, 'b0_a', 'Ann Vale');
+	els['b0e0_more-catalog'].value = 'hardcover';
+	typeIn(els, 'b0e0_more', '501');
+	hc.sent.length = 0;
+	await ask();
+	assert.equal(get('RUN.part.name'), 'Ann Vale');
+	assert.equal(get("CATALOG.books[0].editions[0].idOn('hardcover')"), null);
+});
 test("the Edit series page compares a series' books with Hardcover when asked, and adds a new book only when ticked", async () => {
 	const mine = [
 		{t: 'Lantern Hours', a: ['R. T. Hale'], r: ['2024-05-01'], e: [{ext: {'audible.com': 'B0LANTERN1'}}]},
@@ -1857,6 +1890,33 @@ test("the Edit series page shows on an edition's card what the catalogs say of i
 	added.querySelector('button')!.listeners.click[0]();
 	assert.deepEqual(get("DRAFTS[0].book.editions.map(ed => ed.ids('asin'))"), [['B0WRONGST3'], ['B0LANTERN2']]);
 	assert.equal(els['book-0'].querySelector('.editNewEdition'), null, 'offered no more');
+});
+test('Ask again uses the current series name, external ID and book number', async () => {
+	const behind = fakeProxyCatalogs();
+	const {els, get, ctx} = await bootAsked('#series=Local+Series', {
+		files: {
+			'books.json': JSON.stringify([
+				{t: 'The Lantern Keeper', a: ['Ann Vale'], s: 'Local Series', sn: '8', e: [{p: 'Gullwing Audio'}]},
+			]),
+		},
+		proxy: (url: string) => behind.route(url.replace('https://catalog-proxy.example.workers.dev/proxy/', '')),
+		storage: new Map([SERVER_SAVED, ['audiobook-catalog-edit-skip', '["audiobookdb"]']]),
+		setTimeout: (fn: () => unknown, ms: number) => {
+			if (ms === 250) Promise.resolve().then(fn);
+			return 0;
+		},
+	});
+	assert.match(els.catalogNotes.textContent, /Audible: couldn't compare/);
+	els.sf_name.value = 'Gull Isle';
+	els.sf_ext_audible.value = 'https://www.audible.com/series/Gull-Isle/B0SERIES02';
+	typeIn(els, 'b0_sn', '2');
+	els.askBtn.listeners.click[0]();
+	await ctx.ASKING;
+	assert.equal(get('RUN.part.name'), 'Gull Isle');
+	assert.match(els['book-0-ed-0'].textContent, /Audible: Narrators: .*Take/);
+	assert.equal(get('CATALOG.books[0].series'), 'Local Series');
+	assert.equal(get('CATALOG.books[0].number'), '8');
+	assert.equal(get("CATALOG.nameIds.series.has('Gull Isle')"), false);
 });
 test("the Edit series page takes from Audible a book's edition when asked, and keeps the series' id found when ticked", async () => {
 	const mine = [

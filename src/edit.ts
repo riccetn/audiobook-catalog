@@ -5,7 +5,7 @@
 // edit (the series, its books, the books the catalogs found), and the panel of the one picked shows beside it
 // (every book's panel is on the page, the others hidden, so what is typed is read and saved alike). Editions are
 // merged, split and removed here too (a removed one may be excluded from imports, Exclusions.editionEntries). The
-// other catalogs are asked when the page opens (edit-catalogs.ts, loaded with import()): what they have that
+// other catalogs are asked on request (edit-catalogs.ts, loaded with import()): what they have that
 // differs is shown on each book to pick, with what they would add and the books none of yours are, and your books
 // to put on your shelves there (and their reads), sent when the page saves, once ticked. One book also
 // fills in from a catalog's page (Fill in, catalog-lookup.ts, loaded with import()), and is removed here. Nothing
@@ -31,6 +31,7 @@ import {
 	storedBookId,
 	storedContributorId,
 	wholeCatalog,
+	whenSaved,
 	valueFromPageHash,
 	idFromAddress,
 	bookPageHref,
@@ -2117,10 +2118,13 @@ async function showCatalogPicks() {
  */
 export function askCatalogs(): Promise<void> {
 	ASKING = (async () => {
+		await Promise.all(BOOK_LOOKUPS.values());
+		const id = seriesId();
+		if (id !== null) await lookupIdFields('sf_ext_', 'series');
 		const part = comparedPart();
 		if (part === undefined) return;
 		// the series' own info is asked of the catalogs at the same time, listed under the series panel
-		const series = EDITING.kind === 'series' ? fillSeries() : Promise.resolve();
+		const series = id !== null ? fillSeries() : Promise.resolve();
 		try {
 			await askAboutBooks(part);
 		} finally {
@@ -2158,11 +2162,23 @@ async function askAboutBooks(part: {kind: 'series' | 'author'; name: string}): P
 		return;
 	}
 	await wholeCatalog();
+	await whenSaved();
+	const drafts = DRAFTS.filter(d => !d.added);
+	const books = new Map(drafts.map(d => [d.id, d.book]));
+	const catalog = CATALOG.clone();
+	catalog.books = catalog.books.map(b => books.get(b.id as string)?.clone() ?? b);
+	const id = seriesId();
+	if (id !== null) {
+		const name = catalog.nameOf('series', id);
+		if (name !== undefined && name !== part.name) catalog.renameEntry('series', name, part.name);
+		catalog.series.set(catalog.idFor('series', part.name), new Series(part.name, seriesLookupInfo(id)));
+	}
 	// one book's page asks about that book only, not the rest of its series or author's
 	RUN = await catalogs.runCatalogs(
+		catalog,
 		part.kind,
 		part.name,
-		DRAFTS.filter(d => !d.added).map(d => d.id),
+		drafts.map(d => d.id),
 		EDITING.kind === 'book',
 	);
 	FRESH_PICKS = new Map();
@@ -2714,13 +2730,15 @@ function comparedPart(): {kind: 'series' | 'author'; name: string} | undefined {
 	const editing = EDITING;
 	if (editing.kind === 'add' || editing.kind === 'missing') return undefined;
 	if (editing.kind === 'book') {
-		const b = CATALOG.book(editing.id);
+		const b = DRAFTS[0]?.book;
 		if (!b) return undefined;
 		if (b.series) return {kind: 'series', name: b.series};
 		return b.authors.length ? {kind: 'author', name: b.authors[0]} : undefined;
 	}
 	const name = shownName();
-	return name === undefined ? undefined : {kind: editing.kind, name};
+	return name === undefined
+		? undefined
+		: {kind: editing.kind, name: editing.kind === 'series' ? Text.tidy(fieldById('sf_name').value) || name : name};
 }
 
 /** The page the Edit page came from: the series', the author's, the book's, or (adding one) its series' or the Library's books. */
@@ -3159,6 +3177,18 @@ async function removeBook() {
 }
 
 // ------------------------------------------------------------------ Fill in the series from other catalogs
+/** What the series panel currently has for catalog lookups. */
+function seriesLookupInfo(id: string): EntryInfo {
+	const total = fieldById('sf_total').value.trim().toLowerCase();
+	const status = fieldById('sf_status').value;
+	return {
+		...(total === 'many' ? {total} : /^\d+$/.test(total) ? {total: Number(total)} : {}),
+		...(status === 'ongoing' || status === 'complete' ? {status} : {}),
+		external: readExternalFields('sf_ext_', 'series', CATALOG.series.get(id)?.external).ids,
+		links: Text.parseLinks(fieldById('sf_links').value),
+	};
+}
+
 /**
  * The series' info, asked with the books by Ask the catalogs: asks the catalogs a page may read about the series
  * (entry-fill.ts, loaded only now) and lists under the panel what they have that it lacks, to tick. Asking
@@ -3166,28 +3196,16 @@ async function removeBook() {
  */
 export async function fillSeries(): Promise<void> {
 	const id = seriesId();
-	const name = id === null ? undefined : CATALOG.nameOf('series', id);
-	if (id === null || name === undefined) return;
-	const had = CATALOG.series.get(id);
-	// what the panel holds now: a field that can't be read counts as empty, and Review & save says what is wrong with it
-	const current = (): EntryInfo => {
-		const total = fieldById('sf_total').value.trim().toLowerCase(),
-			status = fieldById('sf_status').value;
-		return {
-			...(total ? {total: /^\d+$/.test(total) ? parseInt(total, 10) : ('many' as const)} : {}),
-			...(status === 'ongoing' || status === 'complete' ? {status} : {}),
-			external: readExternalFields('sf_ext_', 'series', had ? had.external : {}).ids,
-			links: Text.parseLinks(fieldById('sf_links').value),
-		};
-	};
+	const part = comparedPart();
+	if (id === null || !part) return;
 	const {fillEntry, addedText} = await import('./entry-fill.js');
 	const {skipped} = await import('./edit-catalogs.js');
 	await fillEntry({
 		skip: skipped(),
 		kind: 'series',
-		name,
-		current,
-		books: DRAFTS.map(d => d.book),
+		name: part.name,
+		current: () => seriesLookupInfo(id),
+		books: DRAFTS.filter(d => !d.added).map(d => d.book.clone()),
 		box: byId('sf_fill'),
 		still: () => seriesId() === id,
 		onAdd: (info, added) => {
