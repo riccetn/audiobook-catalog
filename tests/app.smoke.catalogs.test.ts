@@ -2536,5 +2536,16 @@ test('automatic catalog sync uploads, polls, and merges offline changes across o
 	assert.equal(pc.get(`CATALOG.books.some(b => b.id === '${removed}')`), false);
 	await pc.tick(15_000);
 	assert.deepEqual(pc.requests.at(-1), {method: 'GET', status: 204});
+
+	const author = pc.get(`CATALOG.book('${id}').authors[0]`);
+	const oldAuthorId = pc.get(`CATALOG.nameIds.authors.get(${JSON.stringify(author)})`);
+	await pc.run(`CATALOG.renameEntry('authors', ${JSON.stringify(author)}, 'Renamed author'); persist()`);
+	await pc.run(
+		`CATALOG.books.push(new Book({title: 'New author credit', authors: [${JSON.stringify(author)}]})); persist()`,
+	);
+	await pc.tick(250);
+	await reopened.tick(15_000);
+	assert.equal(reopened.get(`CATALOG.nameIds.authors.get('Renamed author') ?? null`), oldAuthorId);
+	assert.equal(reopened.get(`CATALOG.books.find(b => b.title === 'New author credit')?.authors[0] ?? null`), author);
 	db.close();
 });
