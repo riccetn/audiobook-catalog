@@ -624,8 +624,10 @@
 		margin: 0;
 		padding: 10px 12px;
 		border-radius: var(--radius-md);
-		background: color-mix(in oklab, var(--accent) 6%, var(--surface));
 		font-size: var(--text-meta);
+	}
+	.editTake {
+		background: color-mix(in oklab, var(--blue) 6%, var(--surface));
 	}
 	.editTake > span:first-child {
 		flex: 1 1 16rem;
@@ -955,7 +957,7 @@
 		padding: 12px 14px;
 		border-radius: var(--radius-md);
 		background: var(--surface);
-		box-shadow: inset 3px 0 0 color-mix(in oklab, var(--accent) 70%, transparent);
+		box-shadow: inset 3px 0 0 color-mix(in oklab, var(--blue) 70%, transparent);
 		font-size: var(--text-ui);
 	}
 	.creditForm .entryAnswer {
