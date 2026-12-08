@@ -120,5 +120,11 @@ With your token saved, **+ Start listening** on a book's page or on _Home_ puts 
 shelf on Hardcover, and **Finished today** or **+ Listened today** moves it to _Read_ with today as a read (a book not
 on your shelves yet is added, as your edition there when it has its Hardcover edition id). It is sent once the
 change's **Undo** is gone, a few seconds later; an undone change sends nothing. Only a book with a Hardcover id is
-updated, and **Stop listening** changes nothing there. Turn it off with _Update my shelves here when I start or
-finish a book_ in Hardcover's card on Import & sync ([Your shelves follow along](workflows.md)).
+updated, and **Stop listening** changes nothing there.
+
+**Save place** on _Home_ or the book's page sends the exact listening time to the current read on Hardcover
+after **Undo** expires. Changing _Place in the book_ in Edit sends it when **Save** succeeds. Earlier positions
+and 0:00:00 are valid, and clearing the field clears the current read's listening position.
+
+Turn these updates off with _Update my shelves here when I start a book, save my place, or finish a book_ in
+Hardcover's card on Import & sync ([Your shelves follow along](workflows.md)).

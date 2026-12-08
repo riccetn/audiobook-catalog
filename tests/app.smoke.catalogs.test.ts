@@ -1437,6 +1437,71 @@ test('starting and finishing a book on its page puts it on your shelves on Hardc
 	assert.equal(abdb.sent.length, sent[1], 'AudiobookDB is off');
 	assert.equal(tide.els.ioStatus.textContent, 'Tidewater: on your Hardcover Currently Reading shelf.');
 });
+test('Home, book details and Edit sync exact listening positions to the same Hardcover read', async () => {
+	const title = 'Tidewater';
+	const mine = [{t: title, a: ['Ann Vale'], s: 'Gull Isle', ext: {hardcover: '77'}, e: [{ext: {hardcover: '501'}}]}];
+	const state = hardcoverState();
+	const hc = fakeHardcover(state);
+	const row = state.shelf.find((ub: any) => ub.book_id === 77);
+	const previousRead = {...row.user_book_reads[0], id: 1, progress_seconds: 9000};
+	row.user_book_reads = [{...previousRead}];
+	const options = {
+		hardcover: hc.fetch,
+		storage: new Map([['audiobook-catalog-hardcover-token', 'tok-123']]),
+		setTimeout(fn: () => unknown, ms: number) {
+			if (ms === 500 || ms === 1000) Promise.resolve().then(fn);
+			return 0;
+		},
+	};
+	const page = await bootBook(title, {...options, files: {'books.json': JSON.stringify(mine)}});
+	const changePlace = async (els: typeof page.els, value: string, suffix = '') => {
+		els['readingAt' + suffix].value = value;
+		els['readingSave' + suffix].dispatch('click');
+		await idle();
+	};
+	page.els.results.querySelector('.startReading')!.dispatch('click');
+	await idle();
+	await changePlace(page.els, '1:02:03');
+	assert.equal(hc.sent.length, 0, 'progress waits for Undo');
+	await page.run('sendShelfUpdates()');
+	assert.equal(row.status_id, 2);
+	const active = row.user_book_reads[1];
+	assert.deepEqual(
+		[active.started_at, active.edition_id, active.progress_seconds],
+		[page.get('Text.today()'), 501, 3723],
+	);
+
+	const home = await boot({page: 'index.html', ...options, files: null});
+	await changePlace(home.els, '0:05:07', '-0');
+	await changePlace(home.els, '0:05:09', '-0');
+	home.els.ioStatus.querySelector('.undo')!.dispatch('click');
+	await idle();
+	await home.run('sendShelfUpdates()');
+	assert.equal(active.progress_seconds, 307, 'undo restores the earlier pending position');
+
+	const edit = await bootEdit('Gull Isle', {...options, files: null});
+	typeIn(edit.els, 'b0_cra', '0:00:00');
+	assert.equal(active.progress_seconds, 307, 'typing in Edit waits for Save');
+	assert.equal(await saveEdit(edit), true);
+	assert.equal(active.progress_seconds, 0);
+
+	const editBook = await bootEditBook(title, {...options, files: null});
+	typeIn(editBook.els, 'b0_cra', '');
+	assert.equal(await saveEdit(editBook), true);
+	assert.equal(active.progress_seconds, null);
+	assert.equal(active.started_at, page.get('Text.today()'));
+
+	const reopened = await bootBook(title, {...options, files: null});
+	await changePlace(reopened.els, '1:30');
+	reopened.els.readingDone.dispatch('click');
+	await idle();
+	await reopened.run('sendShelfUpdates()');
+	assert.equal(active.progress_seconds, 90, 'finishing keeps the last saved position on the same read');
+	assert.equal(active.finished_at, page.get('Text.today()'));
+	assert.equal(row.status_id, 3);
+	assert.deepEqual(row.user_book_reads, [previousRead, active]);
+});
+
 test('the page compares the catalog with AudiobookDB through the proxy, with a key kept in this browser, and puts only what is ticked on your Read shelf', async () => {
 	const mine = [
 		{t: 'Lantern Hours', a: ['R. T. Hale'], r: ['2024-05-01'], e: [{ext: {'audible.com': 'B0LANTERN1'}}]},

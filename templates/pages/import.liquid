@@ -85,7 +85,7 @@
 				</div>
 			</div>
 			{%- if panel.listening %}
-			<p class="shelfUpdates" id="{{ panel.catalog }}ShelfUpdatesRow" hidden><label><input type="checkbox" id="{{ panel.catalog }}ShelfUpdates"> Update my shelves here when I start or finish a book</label></p>
+			<p class="shelfUpdates" id="{{ panel.catalog }}ShelfUpdatesRow" hidden><label><input type="checkbox" id="{{ panel.catalog }}ShelfUpdates"> {% if panel.catalog == 'hardcover' %}Update my shelves here when I start a book, save my place, or finish a book{% else %}Update my shelves here when I start or finish a book{% endif %}</label></p>
 			{%- endif %}
 			{%- if panel.key %}
 			<div class="keyRow" id="{{ panel.catalog }}KeyRow">

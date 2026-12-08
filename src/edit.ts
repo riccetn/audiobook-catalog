@@ -2926,6 +2926,23 @@ function showProblem(at: HTMLElement, status?: string) {
 	if (field) field.focus({preventScroll: true});
 }
 
+/** Send changed listening positions after Save and include the results in its status line. */
+async function syncPositions(books: Book[]) {
+	const linked = books.filter(book => book.idOn('hardcover'));
+	const messages: string[] = [];
+	let error = false;
+	if (linked.length) {
+		const {shelfUpdateStatus} = await import('./shelf-updates.js');
+		for (const book of linked) {
+			const status = await shelfUpdateStatus(book, {kind: 'position'});
+			if (!status) continue;
+			messages.push(status.message);
+			error ||= status.error;
+		}
+	}
+	return {messages, error};
+}
+
 /** Save: the books, the exclusions, then the series' rename and info. */
 export async function save() {
 	setReviewing(false);
@@ -2944,26 +2961,29 @@ export async function save() {
 	const news = [
 		...new Set(DRAFTS.filter(d => d.added || d.book.text() !== d.before.text()).flatMap(d => newEntries(d.book))),
 	];
+	const positions: Book[] = [];
 	for (const d of DRAFTS) {
 		if (d.added || d.book.text() === d.before.text()) continue;
 		if (!CATALOG.book(d.id)) continue; // removed in another tab meanwhile
-		others += CATALOG.saveBook(d.id, d.book.clone());
+		const book = d.book.clone();
+		others += CATALOG.saveBook(d.id, book);
+		if (book.reading?.at !== d.before.reading?.at) positions.push(book);
 		saved++;
 	}
 	const excluded = EXCLUDE.length ? CATALOG.addExclusions(EXCLUDE) : 0;
 	// the new books picked, as changed on the page from what their catalog has (the page holds the whole catalog
 	// once it asked one)
-	let added = 0;
+	const addedBooks: Book[] = [];
 	const run = RUN;
 	if (run)
 		for (const [n, source] of FRESH_PICKS) {
 			const d = newDraft('fresh', n)?.d;
-			added += (run.addFresh(n, source, d && addedBook(d))?.added || []).length;
+			addedBooks.push(...(run.addFresh(n, source, d && addedBook(d))?.added || []));
 		}
 	if (run)
 		for (const [n, {book}] of MISSING_PICKS) {
 			const d = newDraft('missing', n)?.d;
-			if (book) added += run.addMissing(d ? addedBook(d) : book).added.length;
+			if (book) addedBooks.push(...run.addMissing(d ? addedBook(d) : book).added);
 		}
 	const parts: string[] = [];
 	let newId: string | null = null;
@@ -2991,6 +3011,8 @@ export async function save() {
 	if (!(await persist())) return;
 	// sent only once the catalog is kept, so what was saved stays even if a catalog stops answering
 	const sent = run && [...SEND_PICKS.values()].some(keys => keys.size) ? await run.send(SEND_PICKS) : null;
+	const progress = await syncPositions([...positions, ...addedBooks.filter(book => book.reading?.at !== undefined)]);
+	const added = addedBooks.length;
 	parts.push(
 		...[
 			saved
@@ -3024,10 +3046,11 @@ export async function save() {
 		sent && sent.problems.length
 			? spell('Not everything went through: {problems}.', {problems: sent.problems.join('; ')})
 			: '',
+		...progress.messages,
 	]
 		.filter(Boolean)
 		.join(' ');
-	showIoStatus(status, Boolean(sent && sent.problems.length));
+	showIoStatus(status, progress.error || Boolean(sent && sent.problems.length));
 	const back = returnHref();
 	if (back) openWithStatus(back, status);
 }
@@ -3051,17 +3074,19 @@ async function saveNew() {
 	EDITING = {kind: 'book', id};
 	d.id = id;
 	d.book = book.clone();
-	d.before = book.clone();
 	setAddress('replace', '#book=' + hashValue(id));
 	if (!(await persist())) return render();
+	d.before = book.clone();
+	const progress = await syncPositions(book.reading?.at === undefined ? [] : [book]);
 	const status = [
 		spell('Added {title}.', {title: book.title}),
 		others ? spell('Also updated the shared edition on {books}.', {books: plural(others, 'other book')}) : '',
+		...progress.messages,
 		news.length ? spell('New in the catalog: {names}.', {names: news.join(', ')}) : '',
 	]
 		.filter(Boolean)
 		.join(' ');
-	showIoStatus(status);
+	showIoStatus(status, progress.error);
 	openWithStatus(bookPageHref(id), status);
 }
 
