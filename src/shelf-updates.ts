@@ -27,10 +27,9 @@ export function listeningSyncs() {
 }
 
 /**
- * Put `change` of `book` on your shelves on each catalog that takes it, side by side, and say on the status line
- * what was done, or what went wrong (as an error, which stays). Says nothing when nothing needed doing.
+ * Put `change` of `book` on your shelves on each catalog that takes it, and return what was done or what went wrong.
  */
-export async function updateShelves(book: Book, change: ListeningChange): Promise<void> {
+export async function shelfUpdateStatus(book: Book, change: ListeningChange) {
 	const syncs = listeningSyncs();
 	if (!syncs.length) return;
 	// each catalog's answer, in the order of the syncs, whichever answers first
@@ -48,13 +47,22 @@ export async function updateShelves(book: Book, change: ListeningChange): Promis
 	const done = answers.flatMap(a => ('done' in a && a.done ? [a.done] : []));
 	const failed = answers.flatMap(a => ('failed' in a ? [a.failed] : []));
 	if (failed.length)
-		showIoStatus(
-			spell("{title}: your shelves weren't updated ({problems})", {
+		return {
+			message: spell("{title}: your shelves weren't updated ({problems})", {
 				title: book.title,
 				problems: Text.joinPhrases(failed),
 			}),
-			true,
-		);
-	else if (done.length)
-		showIoStatus(spell('{title}: {done}.', {title: book.title, done: Text.joinPhrases(done, ', ')}));
+			error: true,
+		};
+	if (done.length)
+		return {
+			message: spell('{title}: {done}.', {title: book.title, done: Text.joinPhrases(done, ', ')}),
+			error: false,
+		};
+}
+
+/** Send a listening change and show its status on Home or the book page. */
+export async function updateShelves(book: Book, change: ListeningChange): Promise<void> {
+	const status = await shelfUpdateStatus(book, change);
+	if (status) showIoStatus(status.message, status.error);
 }

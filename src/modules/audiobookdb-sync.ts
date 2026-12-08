@@ -317,11 +317,12 @@ export class AudiobookdbSync extends ShelfSync {
 	 * on one of them only, so AudiobookDB takes it off the other. Needs your API key, and the book's AudiobookDB id.
 	 */
 	async updateListening(book: Book, change: ListeningChange): Promise<Phrase | null> {
+		if (change.kind === 'position' && !change.started) return null;
 		const id = book.idOn('audiobookdb');
 		if (!id || !AudiobookdbClient.ID.test(id) || !this.client.key) return null;
 		const shelves = await this.client.shelves();
 		const shelf =
-			change.kind === 'started' ? AudiobookdbSync.listeningShelf(shelves) : AudiobookdbSync.readShelf(shelves);
+			change.kind === 'finished' ? AudiobookdbSync.readShelf(shelves) : AudiobookdbSync.listeningShelf(shelves);
 		if (list(shelf.books).some(b => b.id === id)) return null;
 		await this.client.addToShelf(shelf.slug, id);
 		return Text.phrase('on your AudiobookDB {shelf} shelf', {shelf: tidyText(shelf.name) || shelf.slug});

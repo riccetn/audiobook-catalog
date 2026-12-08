@@ -382,8 +382,9 @@ listening to there (Hardcover's _Currently Reading_, AudiobookDB's _Currently Li
 few seconds later, once the change's **Undo** is gone (or at once when you leave the page), so an undone change
 sends nothing, and starting then finishing a book sends only the finish. Only a book with an id on that catalog
 (its book id, which Compare finds) is updated; **Stop listening** leaves your shelves as they are. The status line
-says what was done, or what went wrong. Turn it off for a catalog with _Update my shelves here when I start or finish
-a book_ in its card on Import & sync.
+says what was done, or what went wrong. Hardcover also updates the current read when you save or clear your
+place on _Home_, the book's page, or in Edit. Each catalog's card on Import & sync has a checkbox to turn off
+its automatic updates.
 
 **Goodreads**: import from and export to Goodreads; see [Goodreads](goodreads.md).
 

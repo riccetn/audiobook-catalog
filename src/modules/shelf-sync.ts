@@ -9,7 +9,7 @@ import type {Phrase, PhraseValue} from './text.js';
 import {Series} from './series.js';
 import {Comparison} from './comparison.js';
 import {CatalogClient} from './catalog-client.js';
-import type {Book} from './book.js';
+import type {Book, Reading} from './book.js';
 import type {Edition, EditionValue} from './edition.js';
 import type {Catalog, NamedKind} from './catalog.js';
 import type {MergeOptions} from './merger.js';
@@ -117,10 +117,12 @@ export interface ShelfComparison {
 export type Sent = {shelved: number; reads: number; problems: Phrase[]};
 export type PlanGroup = 'add' | 'reads';
 /**
- * A change of what you listen to, as a book's page and Home make it, which updateListening() puts on your shelves
- * there: you started listening to the book (`started`), or finished it on `date` (`finished`, a YYYY-MM-DD).
+ * A change made as you listen. A position can also carry a start that was waiting to be sent.
  */
-export type ListeningChange = {kind: 'started'} | {kind: 'finished'; date: string};
+export type ListeningChange =
+	| {kind: 'started'}
+	| {kind: 'position'; started?: boolean}
+	| {kind: 'finished'; date: string; reading?: Reading; clearPosition?: boolean};
 
 /** Compares the catalog with your shelves on one catalog, and puts books (and reads) on them. */
 export class ShelfSync {

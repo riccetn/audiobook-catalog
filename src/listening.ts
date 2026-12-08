@@ -1,9 +1,8 @@
 // The book you are listening to, as a book's page (book.ts) and Home (home.ts) show it and change it: the on-air
 // line (since when), how far you are (a bar with the place, the percent and the length), the field for the place you
 // have come to with Save place, Finished today and Stop listening; and + Start listening. Each change is saved at
-// once and said in the status line, with Undo. Loading and saving live in store.ts. Starting and finishing a book
-// also go to your shelves on the other catalogs (shelf-updates.ts), once the Undo is gone: an undone change sends
-// nothing.
+// once and said in the status line, with Undo. Loading and saving live in store.ts. Shelf updates go out once
+// the Undo is gone, including Hardcover progress.
 import {Text} from './modules/text.js';
 import {Book} from './modules/book.js';
 import {CATALOG, persist} from './store.js';
@@ -145,7 +144,12 @@ export function readingNow(id: string, b: Book, page: Redraw): HTMLElement {
  * is gone (`timer`), or at once when the page is left; `before` is the one it took the place of, which its Undo
  * puts back (null for none: Stop listening, or nothing waiting).
  */
-type Waiting = {change: ListeningChange | null; before: Waiting | null; timer: ReturnType<typeof setTimeout>};
+type Waiting = {
+	change: ListeningChange | null;
+	saved: Promise<boolean>;
+	before: Waiting | null;
+	timer: ReturnType<typeof setTimeout>;
+};
 const WAITING: Map<string, Waiting> = new Map();
 /** The updates sent so far, which the tests await. */
 export let SHELF_UPDATES: Promise<unknown> = Promise.resolve();
@@ -155,10 +159,16 @@ export let SHELF_UPDATES: Promise<unknown> = Promise.resolve();
  * change of it still waiting (so Start listening and then Finished today send only the finish).
  * @returns the waiting change, which its Undo hands back to unwait()
  */
-function wait(id: string, change: ListeningChange | null): Waiting {
+function wait(id: string, change: ListeningChange | null, saved: Promise<boolean>): Waiting {
 	const before = WAITING.get(id) || null;
 	if (before) clearTimeout(before.timer);
-	const waiting: Waiting = {change, before, timer: setTimeout(() => send(id), STATUS_TIME)};
+	const pending = before?.change;
+	if (
+		change?.kind === 'position' &&
+		(pending?.kind === 'started' || (pending?.kind === 'position' && pending.started))
+	)
+		change = {...change, started: true};
+	const waiting: Waiting = {change, saved, before, timer: setTimeout(() => send(id), STATUS_TIME)};
 	WAITING.set(id, waiting);
 	return waiting;
 }
@@ -167,8 +177,10 @@ function wait(id: string, change: ListeningChange | null): Waiting {
 function unwait(id: string, waiting: Waiting) {
 	if (WAITING.get(id) !== waiting) return;
 	clearTimeout(waiting.timer);
-	WAITING.delete(id);
-	if (waiting.before?.change) wait(id, waiting.before.change);
+	if (waiting.before) {
+		waiting.before.timer = setTimeout(() => send(id), STATUS_TIME);
+		WAITING.set(id, waiting.before);
+	} else WAITING.delete(id);
 }
 
 /** Send a book's waiting change to your shelves on the other catalogs (shelf-updates.ts, loaded only now). */
@@ -182,6 +194,7 @@ function send(id: string) {
 	if (!b || !change) return;
 	const book = b.clone();
 	SHELF_UPDATES = SHELF_UPDATES.then(async () => {
+		if (!(await waiting.saved)) return;
 		const {updateShelves} = await import('./shelf-updates.js');
 		await updateShelves(book, change);
 	}).catch((exc: unknown) =>
@@ -214,9 +227,15 @@ export function changeReading(
 	const message = change(b);
 	if (message === null) return;
 	page.render();
-	persist();
+	const saved = persist();
 	page.refresh();
-	const waiting = shelf === undefined ? null : wait(id, shelf);
+	if (shelf?.kind === 'finished' && before.reading && !b.reading)
+		shelf = {
+			...shelf,
+			reading: before.reading,
+			clearPosition: before.reading.at === undefined && WAITING.get(id)?.change?.kind === 'position',
+		};
+	const waiting = shelf === undefined ? null : wait(id, shelf, saved);
 	showIoStatus(message, false, () => {
 		if (waiting) unwait(id, waiting);
 		const now = CATALOG.book(id);
@@ -268,6 +287,7 @@ export function saveReadingPlace(id: string, typed: string, page: Redraw) {
 				: spell('At {at} in {title}.', {at: Text.formatTimecode(at), title: b.title});
 		},
 		page,
+		{kind: 'position'},
 	);
 }
 

@@ -80,7 +80,7 @@ export class HardcoverClient extends CatalogClient {
 		shelfByBooks: `query ShelfByBooks($user: Int!, $offset: Int!, $books: [Int!]) {
 	user_books(where: {user_id: {_eq: $user}, book_id: {_in: $books}}, order_by: {id: asc}, limit: ${PAGE}, offset: $offset) {
 		id book_id edition_id status_id
-		user_book_reads(order_by: {id: asc}) { finished_at edition_id }
+		user_book_reads(order_by: {id: asc}) { id edition_id started_at finished_at progress_pages progress_seconds }
 	}
 }`,
 		// a title search: Hardcover's own search (Typesense), whose `results` are its hits with their documents
@@ -160,6 +160,7 @@ authors(where: {id: {_in: $ids}}) { id canonical_id name bio books_count image {
 	editions(where: {id: {_eq: $id}}) { book_id book { title } }
 }`,
 		addRead: `mutation AddRead($id: Int!, $read: DatesReadInput!) { insert_user_book_read(user_book_id: $id, user_book_read: $read) { id error } }`,
+		updateRead: `mutation UpdateRead($id: Int!, $read: DatesReadInput!) { update_user_book_read(id: $id, object: $read) { id error } }`,
 	};
 
 	headers: Record<string, string>;

@@ -185,8 +185,18 @@ export function fakeHardcover(state: any) {
 			return answer({update_user_book: {id: ub.id, error: null}});
 		}
 		if (query.startsWith('mutation AddRead')) {
-			state.shelf.find((ub: any) => ub.id === variables.id).user_book_reads.push({...variables.read});
-			return answer({insert_user_book_read: {id: 1, error: null}});
+			const id = sent.length;
+			const read = {...variables.read};
+			if (!read.finished_at) read.id = id;
+			state.shelf.find((ub: any) => ub.id === variables.id).user_book_reads.push(read);
+			return answer({insert_user_book_read: {id, error: null}});
+		}
+		if (query.startsWith('mutation UpdateRead')) {
+			const read = state.shelf.flatMap((ub: any) => ub.user_book_reads).find((r: any) => r.id === variables.id);
+			if (!read) return answer({update_user_book_read: {id: null, error: 'read not found'}});
+			for (const key of ['edition_id', 'started_at', 'finished_at', 'progress_pages', 'progress_seconds'])
+				read[key] = variables.read[key] ?? null;
+			return answer({update_user_book_read: {id: read.id, error: null}});
 		}
 		throw new Error('unexpected query ' + query);
 	};

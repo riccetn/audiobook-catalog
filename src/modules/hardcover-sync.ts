@@ -466,20 +466,20 @@ export class HardcoverSync extends ShelfSync {
 
 	/**
 	 * Put a change of what you listen to on your Hardcover shelves (see ShelfSync.updateListening()): starting a
-	 * book puts it on Currently Reading, finishing it on Read with the date as a read (unless it has that read
-	 * already). A book not on your shelves is put there, as its edition of yours there when it has one; a book on
-	 * another shelf is moved. Only a book with a Hardcover book id is known there.
+	 * book puts it on Currently Reading, saving a position updates its current read, and finishing it puts it on
+	 * Read with the date as a read. Only a book with a Hardcover book id is known there.
 	 */
 	async updateListening(book: Book, change: ListeningChange): Promise<Phrase | null> {
 		const hcb = book.idOn('hardcover');
 		if (!hcb || !HardcoverClient.ID.test(hcb)) return null;
 		const client = this.client,
 			QUERIES = HardcoverClient.QUERIES;
-		const status = change.kind === 'started' ? HardcoverClient.CURRENTLY_READING : READ;
+		const status = change.kind === 'finished' ? READ : HardcoverClient.CURRENTLY_READING;
 		const shelfName = HardcoverClient.STATUSES[status];
-		const edition = book.editions
+		const editionId = book.editions
 			.map(ed => ed.idOn('hardcover'))
 			.find(hc => typeof hc === 'string' && HardcoverClient.ID.test(hc));
+		const edition = editionId ? {edition_id: Number(editionId)} : {};
 		const said = (r: Unchecked) => {
 			if (!r || r.error || !r.id)
 				throw new PhraseError('Hardcover said no ({error})', {
@@ -487,13 +487,44 @@ export class HardcoverSync extends ShelfSync {
 				});
 			return r.id as number;
 		};
-		const ub = (await client.shelfOfBooks([Number(hcb)], () => {})).find(
-			x => Text.isObject(x) && x.book_id === Number(hcb),
-		);
+		const findUserBook = async () =>
+			(await client.shelfOfBooks([Number(hcb)], () => {})).find(
+				x => Text.isObject(x) && x.book_id === Number(hcb),
+			);
+		const ub = await findUserBook();
+		const readsOf = (row: Unchecked) => (Array.isArray(row?.user_book_reads) ? row.user_book_reads : []);
+		const currentRead = (row: Unchecked) => {
+			const read = readsOf(row).at(-1);
+			return Text.isObject(read) && typeof read.id === 'number' && !read.finished_at ? read : null;
+		};
+		const at = book.reading?.at ?? null;
+		if (change.kind === 'position' && at === null && !change.started && ub?.status_id !== status) return null;
+		// Hardcover may clear omitted fields in an update, so carry the read's existing values forward.
+		const updateRead = async (read: Record<string, unknown>, fields: Record<string, unknown>) => {
+			const {id, edition_id, started_at, finished_at, progress_pages, progress_seconds} = read;
+			const object = {edition_id, started_at, finished_at, progress_pages, progress_seconds, ...fields};
+			said((await client.ask(QUERIES.updateRead, {id, read: object})).update_user_book_read);
+		};
+		let dated = false;
+		const haveDate =
+			change.kind === 'finished' &&
+			readsOf(ub).some((r: unknown) => Text.isObject(r) && r.finished_at === change.date);
+		if (change.kind === 'finished' && change.reading && !haveDate) {
+			const active = currentRead(ub);
+			if (active) {
+				await updateRead(active, {
+					finished_at: change.date,
+					...(change.reading.at !== undefined || change.clearPosition
+						? {progress_seconds: change.reading.at ?? null}
+						: {}),
+				});
+				dated = true;
+			}
+		}
 		let userBook: number,
 			moved = false;
 		if (!ub) {
-			const object = {book_id: Number(hcb), status_id: status, ...(edition ? {edition_id: Number(edition)} : {})};
+			const object = {book_id: Number(hcb), status_id: status, ...edition};
 			userBook = said((await client.ask(QUERIES.addBook, {object})).insert_user_book);
 			moved = true;
 		} else {
@@ -506,16 +537,38 @@ export class HardcoverSync extends ShelfSync {
 				moved = true;
 			}
 		}
-		let dated = false;
-		if (change.kind === 'finished') {
-			const have = (ub && Array.isArray(ub.user_book_reads) ? ub.user_book_reads : []).map(
-				(r: unknown) => Text.isObject(r) && r.finished_at,
-			);
-			if (!have.includes(change.date)) {
-				const read = {finished_at: change.date, ...(edition ? {edition_id: Number(edition)} : {})};
+		if (change.kind === 'position') {
+			// Moving to Currently Reading can create a read on Hardcover.
+			const row = moved ? await findUserBook() : ub;
+			const active = currentRead(row);
+			if (active && (active.progress_seconds ?? null) !== at) {
+				await updateRead(active, {
+					...(at !== null ? edition : {}),
+					started_at: active.started_at ?? book.reading?.since,
+					progress_seconds: at,
+				});
+			} else if (!active && at !== null) {
+				const read = {
+					edition_id: edition.edition_id ?? row?.edition_id,
+					started_at: book.reading?.since,
+					progress_seconds: at,
+				};
 				said((await client.ask(QUERIES.addRead, {id: userBook, read})).insert_user_book_read);
-				dated = true;
-			}
+			} else return moved ? Text.phrase('on your Hardcover {shelf} shelf', {shelf: shelfName}) : null;
+			return at === null
+				? Text.phrase('listening position cleared on Hardcover')
+				: Text.phrase('listening position saved on Hardcover at {at}', {at: Text.formatTimecode(at)});
+		}
+		if (change.kind === 'finished' && !haveDate && !dated) {
+			const read = {
+				finished_at: change.date,
+				...edition,
+				...(change.reading?.at !== undefined
+					? {started_at: change.reading.since, progress_seconds: change.reading.at}
+					: {}),
+			};
+			said((await client.ask(QUERIES.addRead, {id: userBook, read})).insert_user_book_read);
+			dated = true;
 		}
 		if (!moved && !dated) return null;
 		return dated && change.kind === 'finished'
