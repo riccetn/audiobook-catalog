@@ -536,6 +536,6 @@ export const READY = (() => {
 				.map(k => String((k as IDBValidKey[])[1]));
 			await showAddress();
 		},
-		{refresh: refreshShown},
+		{refresh: refreshShown, canRefresh: () => EDITING === null && NEW_IN === null},
 	);
 })();

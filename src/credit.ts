@@ -644,6 +644,6 @@ export function startCreditPage(kind: 'author' | 'narrator' | 'publisher'): Prom
 			await loadShown();
 			render();
 		},
-		{refresh: refreshShown},
+		{refresh: refreshShown, canRefresh: () => EDITING === null},
 	);
 }

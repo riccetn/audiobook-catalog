@@ -6743,6 +6743,40 @@ test('imports keep same-name contributors with conflicting ids distinct through 
 	assert.deepEqual(storedPatch.infoByName('authors').get(qualified)?.external, {hardcover: '999'});
 });
 
+test('edition fills keep existing contributor ids and add ids from other catalogs', () => {
+	const ids = {narratorExternal: {'Ann Vale': {hardcover: '123'}}};
+	const external = {'audible.com': 'B0LANTERN1'};
+	const incoming = new Edition({
+		external,
+		narrators: ['Ann Vale'],
+		narratorExternal: {'Ann Vale': {hardcover: '999', audiobookdb: 'another-id'}},
+	});
+	const edition = new Edition({external, narrators: ['Ann Vale'], ...ids});
+	const expected = {'Ann Vale': {hardcover: '123', audiobookdb: 'another-id'}};
+	const book = new Book({editions: [edition.clone()]});
+	edition.fillFrom(incoming);
+	assert.deepEqual(edition.narratorExternal, expected);
+	assert.equal(CatalogLookup.fillEdition(book, incoming), true);
+	assert.deepEqual(book.editions[0].narratorExternal, expected);
+	assert.equal(CatalogLookup.fillEdition(book, incoming), false);
+});
+
+test('an imported box set carries its author ids to the books it creates', () => {
+	const authorExternal = {'Ann Vale': {hardcover: '123'}};
+	const catalog = new Catalog();
+	const collection = new Book({
+		title: 'The Lantern Collection',
+		authors: ['Ann Vale'],
+		authorExternal,
+		series: 'Lantern',
+		number: '1-2',
+		editions: [new Edition({external: {'audible.com': 'B0LANTERN1'}})],
+	});
+	assert.equal(Merger.into(catalog, [collection]).added.length, 3);
+	const stored = Backup.toCatalog(Backup.write(catalog));
+	assert.deepEqual(stored.infoByName('authors').get('Ann Vale')?.external, authorExternal['Ann Vale']);
+});
+
 test('sync resolves new credits against a contributor deleted on another device', () => {
 	const original = new Catalog({
 		books: [new Book({title: 'Existing Book', authors: ['Ann Vale', 'Cy Hale']})],

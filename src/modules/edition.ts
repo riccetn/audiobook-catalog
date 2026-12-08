@@ -199,6 +199,16 @@ export class Edition {
 		return Object.fromEntries(Object.entries(ids).map(([name, values]) => [name, {...values}]));
 	}
 
+	/** Combine contributor ids, keeping the first map's ids when both maps give one for the same catalog. */
+	static mergeCreditIds(
+		kept: Record<string, Record<string, string>>,
+		incoming: Record<string, Record<string, string>>,
+	): Record<string, Record<string, string>> {
+		const merged = new Map(Object.entries(Edition.copyCreditIds(kept)));
+		for (const [name, ids] of Object.entries(incoming)) merged.set(name, {...ids, ...merged.get(name)});
+		return Object.fromEntries(merged);
+	}
+
 	// ------------------------------------------------------------------ ids
 	/**
 	 * Its external ids as [catalog, id] pairs in the usual order, e.g. [["audible.com", "B0X"], ["goodreads", "4242"]].
@@ -321,8 +331,8 @@ export class Edition {
 				gained.push(k);
 			}
 		}
-		this.narratorExternal = {...this.narratorExternal, ...Edition.copyCreditIds(from.narratorExternal)};
-		this.publisherExternal = {...this.publisherExternal, ...Edition.copyCreditIds(from.publisherExternal)};
+		this.narratorExternal = Edition.mergeCreditIds(this.narratorExternal, from.narratorExternal);
+		this.publisherExternal = Edition.mergeCreditIds(this.publisherExternal, from.publisherExternal);
 		return gained;
 	}
 

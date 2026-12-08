@@ -364,6 +364,7 @@ export class Merger {
 				return true;
 			};
 			const copy = (book: Book) => {
+				book.authorExternal = Book.copyCreditIds(rec.authorExternal);
 				book.genres = [...rec.genres];
 				book.read = [...rec.read];
 				book.editions = editions.map(ed => ed.clone());

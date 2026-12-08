@@ -399,6 +399,27 @@ test('a linked portrait is saved, shown in People, backed up and removable', asy
 	assert.equal((await kept(storage)).narrators?.['Ingrid Voss']?.photo, undefined);
 });
 
+test('a background refresh preserves the conflict check for an open author form', async () => {
+	const options = {page: 'author.html', hash: '#a=Wendell+Ashcombe'};
+	const local = await boot(options);
+	const remote = await boot({...options, storage: local.storage});
+	const submit = (page: typeof local) => page.els.creditForm.listeners.submit[0]({preventDefault() {}});
+
+	local.els.creditEditBtn.listeners.click[0]();
+	local.els.cf_bio.value = 'Local draft';
+	remote.els.creditEditBtn.listeners.click[0]();
+	remote.els.cf_url.value = 'https://wendell.example/';
+	await submit(remote);
+	await remote.saved();
+
+	await local.run('refreshStoredCatalog()');
+	await submit(local);
+	await local.saved();
+	assert.match(local.els.ioStatus.textContent, /Not saved: .*changed in another tab/);
+	const author = local.database.records('contributors').find(record => record.name === 'Wendell Ashcombe');
+	assert.equal(author?.url, 'https://wendell.example/');
+});
+
 test("author info can be added, edited and removed on the author's page, and links are checked", async () => {
 	const {els, get, storage} = await boot({page: 'author.html', hash: '#a=Wendell+Ashcombe'});
 	const editClick = () => els.creditEditBtn.listeners.click[0]();

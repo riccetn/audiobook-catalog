@@ -2,6 +2,7 @@
 // shared copy, so edits made offline can be merged when the server is reachable again.
 import {Catalog} from './modules/catalog.js';
 import {CatalogRecords} from './modules/catalog-records.js';
+import type {RecordSet} from './modules/catalog-records.js';
 import {Backup} from './modules/backup.js';
 import {CatalogSync} from './modules/catalog-sync.js';
 import type {SyncPrefer} from './modules/catalog-sync.js';
@@ -97,6 +98,23 @@ export function syncCatalog(prefer?: SyncPrefer): Promise<SyncOutcome> {
 	return run;
 }
 
+// An incremental save writes new names before it removes unused entries. Rebuild when a unique
+// name is moving to a different id, even if the final catalog has no duplicate names.
+function reusesName(current: RecordSet, next: RecordSet): boolean {
+	const reuses = <T extends {id: string}>(before: T[], after: T[], nameOf: (record: T) => string) => {
+		const owners = new Map(before.map(record => [nameOf(record), record.id]));
+		return after.some(record => {
+			const owner = owners.get(nameOf(record));
+			return owner !== undefined && owner !== record.id;
+		});
+	};
+	return (
+		reuses(current.series, next.series, record => record.name) ||
+		reuses(current.contributors, next.contributors, record => record.kind + ' ' + record.name) ||
+		reuses(current.places, next.places, record => record.name)
+	);
+}
+
 async function syncStoredCatalog(settings: SyncSettings, prefer?: SyncPrefer): Promise<SyncOutcome> {
 	const db = syncedCopies();
 	const checkSettings = () => {
@@ -151,11 +169,9 @@ async function syncStoredCatalog(settings: SyncSettings, prefer?: SyncPrefer): P
 		let kept = revision;
 		checkSettings();
 		if (merged) {
-			const replace = prefer === 'replace';
-			const changes = CatalogRecords.changes(
-				replace ? new Map() : CatalogRecords.snapshot(current),
-				CatalogRecords.fromCatalog(merged),
-			);
+			const next = CatalogRecords.fromCatalog(merged);
+			const replace = prefer === 'replace' || reusesName(current, next);
+			const changes = CatalogRecords.changes(replace ? new Map() : CatalogRecords.snapshot(current), next);
 			try {
 				kept = (await db.save(changes, revision, replace, pulled ?? undefined)).revision;
 			} catch (e) {
