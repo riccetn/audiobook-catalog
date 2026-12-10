@@ -89,16 +89,10 @@ otherwise the first is used and the book is flagged in the import output.
 ## Box sets
 
 A box set in an export, one whose series number is a range (Audible's `Ember (books 1-3)`, Goodreads'
-`The Ember Trilogy (Ember, #1-3)`), is kept both as its own book and as its titles: the set is a book of
-the series numbered `1-3`, and books 1, 2 and 3 of `Ember` each get the set's edition too, the same ASIN
-or Goodreads id on each (see [box sets](data-format.md)), with the set's name as the edition's
-description. The set's own book is found again by that edition, by its title, or by author, series and
-range, so the other export's copy of it fills it in rather than adding it twice. A title you already have
-(same first author, series and number) gains the edition beside its own editions, which are never filled
-in from the set's; a title you don't have yet is added as `Ember, Book 2`: rename it in its edit form. Each title
-gets the set's date listened when it has none. The import lists the box sets it kept. Importing the same set
-from the other export later fills in that edition on the set and every title (Goodreads' id beside
-Audible's ASIN). A box set you already have as one book gains its titles the same way.
+`The Ember Trilogy (Ember, #1-3)`), is stored as a collection numbered `1-3`. The collection owns its
+editions. Later imports match it by edition, title, or author, series and range. Missing titles are
+added as placeholders such as `Ember, Book 2` and can be renamed in the edit form. Each title gets the
+set's date listened when it has none.
 
 A Hardcover box set has no range, but when its edition is on titles you have that are numbers in a row
 of one series (books 1 and 2 of `Gull Isle`), the Hardcover import adds the set as their collection
@@ -110,11 +104,7 @@ say which titles it holds), or when it has no ASIN, Goodreads id or ISBN to tie 
 In a series, a box set (any book whose number is a range) is listed after the titles, and the series
 counts its titles, not the set: "3 owned + 1 box set".
 
-**Box sets already in your catalog**: _Box sets_ on _Tidy up_ (its summary counts the books it would add) brings the box sets you
-imported before this up to date: a set kept as one book (a range and an
-ASIN, Goodreads id, Hardcover id or ISBN) gains its titles as an import would add them, and titles that
-share an edition and are numbers in a row of one series gain the set as its own book, named by the
-edition's description (the set's name, from an import) or else `Series, Books 1-3`, with the dates listened
-all its titles have. Nothing on the exclusion list is added, so a title or set you removed stays away.
-**Preview** lists what it would add, full screen as a comparison is, and changes nothing until you press its **Add**
-button (_Add 2 books_).
+On _Tidy up_, **Box sets** removes shared collection editions from the individual titles. If consecutive
+titles share an edition and the collection entry is missing, the repair can add it with the listening
+dates common to those titles. The repair can also add missing titles for a numbered collection.
+**Preview** shows the books to add and the editions to remove. Select **Apply changes** to save the repair.

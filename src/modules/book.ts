@@ -354,6 +354,15 @@ export class Book {
 		return range && range[1] - range[0] < Series.BOX_MAX ? range : null;
 	}
 
+	/** Whether this collection covers an individual title in the same series. */
+	containsTitle(book: Book): boolean {
+		if (!this.series || !book.series || this.authorKey() !== book.authorKey()) return false;
+		if (Series.norm(this.series) !== Series.norm(book.series)) return false;
+		const range = Series.range(this.number);
+		const number = Series.bounds(book.number);
+		return !!(range && number && number[0] === number[1] && number[0] >= range[0] && number[0] <= range[1]);
+	}
+
 	// ------------------------------------------------------------------ reading it now
 	/**
 	 * Whether a stored value is what a book's `cr` holds: an object with a start date (`since`, as

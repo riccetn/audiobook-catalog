@@ -74,7 +74,7 @@ page on Open Library, Wikidata or Hardcover, or its ISBN.
 - _Insights_ sums up your listening: how many listens have a date and the hours they took (where the length is
   known), both per year as bars, this year's, and the narrators, authors and genres you listened to most. _Home_ says
   this year's in one line.
-- _Tidy up_ keeps the catalog in order on one page: the books entered twice to merge, box sets to keep as their titles,
+- _Tidy up_ keeps the catalog in order on one page: the books entered twice to merge, box set editions to move to their collections,
   what **Check** finds, the list of what imports skip, and _Gaps_, how complete the catalog is (what lacks an external
   id, a length, a release date, ...); the nav's badge counts the possible duplicates.
 - _Import & sync_ says at its top how old your last backup is, when you last synced and whether your server answers;

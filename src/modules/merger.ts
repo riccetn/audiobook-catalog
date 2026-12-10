@@ -1,5 +1,5 @@
 // The merge that adds imported books to the catalog without clobbering hand edits: what an import finds
-// already there only gains what it lacks. Box sets are kept both as their own book and as their titles.
+// already there only gains what it lacks. A box set's editions belong to its own book.
 import {Text} from './text.js';
 import {Edition} from './edition.js';
 import {Book} from './book.js';
@@ -28,6 +28,12 @@ export interface MergeReport {
 	matches: MergeMatch[];
 }
 
+export interface BoxSetRepair {
+	added: Book[];
+	excluded: Book[];
+	removed: {book: Book; edition: Edition; collection: Book}[];
+}
+
 /**
  * What became of one incoming book in merge(): the books it found (the book it matched first,
  * then any it gave dates read to, as a box set's titles), the books it added, and whether it was refused.
@@ -40,7 +46,7 @@ export interface MergeMatch {
 	excluded: boolean;
 	/** not addable (MergeOptions.addable) */
 	notAdded: boolean;
-	/** kept as its own book and as its titles */
+	/** matched as a numbered collection */
 	boxSet: boolean;
 }
 
@@ -175,12 +181,12 @@ export class Merger {
 	 * sources that keep every read, like Hardcover; a date counts as there when the book has it or the month
 	 * or year it falls in); `addable(book)` says whether an unmatched book may be added (others only fill
 	 * in a book they match, and go on `notAdded`).
-	 * A box set with a series range ("1-3") and an id or ISBN is kept as its own book and becomes its titles
-	 * too (see mergeBoxSet below); so is a book of another Hardcover book found by a box set's edition.
+	 * A box set with a series range ("1-3") and an id or ISBN owns its editions and can fill missing titles
+	 * in the series. Legacy shared editions can help identify a Hardcover collection with no range.
 	 * Returns {added, idsFilled, isbnsFilled, detailsFilled, editionsAdded,
 	 * datesFilled, excluded, notAdded, boxSets, matched}: books that gained an id by its family (an ASIN, a Goodreads
 	 * id), ISBNs, a narrator, publisher, release date or length, a new edition, dates read; box sets
-	 * kept as their own book and their titles ({title, authors, titles: how many you had, added: how many were added}).
+	 * matched ({title, authors, titles: how many you had, added: how many titles were added}).
 	 * The incoming books are copied, never changed or added themselves.
 	 */
 	merge(incoming: Book[], nameCredits?: (book: Book) => void): MergeReport {
@@ -290,24 +296,6 @@ export class Merger {
 				}
 			}
 		};
-		// Give book `i` (one title of a box set, whose titles are `set`) the set's edition `ed`: it fills in
-		// the copy the book has (by an id, or the one edition it shares with another title of the set that
-		// does not disagree, as when Goodreads' box set finds the one an Audible import split), else is added
-		// beside the book's own editions, which are other editions and never filled in.
-		const giveBoxEdition: (i: number, ed: Edition, set: number[]) => void = (i, ed, set) => {
-			const book = existing[i];
-			const shared = book.editions.filter(
-				x => !x.conflictsWith(ed) && copiesOf(x).some(([j]) => j !== i && set.includes(j)),
-			);
-			const target = book.editions.find(x => x.sameAs(ed)) || (shared.length === 1 ? shared[0] : undefined);
-			if (target) {
-				for (const field of target.fillFrom(ed)) note(filledReport(report, field), book);
-			} else {
-				book.editions = [...book.editions, ed.clone()];
-				note(report.editionsAdded, book);
-			}
-			indexBook(i);
-		};
 		// An edition of a box set's own book: the set's edition, described by the set's title when it has no description.
 		const setEdition: (ed: Edition, title: string) => Edition = (ed, title) => {
 			const copy = ed.clone();
@@ -317,8 +305,8 @@ export class Merger {
 
 		/**
 		 * An incoming box set (a series and a range, "1-3") is kept as its own title, and each number is a title
-		 * too, found by author, series and number (or by already holding the set's edition), or else added. The
-		 * set and every title get the set's edition, and the set's dates read when they have none. The set is
+		 * too, found by author, series and number (or by already holding a legacy copy), or else added.
+		 * The set owns the editions. Every title gets the set's dates read when it has none. The set is
 		 * found by holding its edition without being one title of the series, by its title, or by author, series
 		 * and range. Returns the places of the books found, or null when nothing ties the titles together, and
 		 * the set then merges as any other book.
@@ -335,10 +323,9 @@ export class Merger {
 				series = Series.norm(rec.series);
 			const ownsSet = (b: Book) => b.editions.some(x => editions.some(ed => x.sharesId(ed) && x.sameAs(ed)));
 			// the books holding one of the set's editions (the only ones ownsSet() may be true of), in order
-			const owners = () =>
-				[...new Set(editions.flatMap(ed => holdersOf(ed).map(([i]) => i)))]
-					.sort((i, j) => i - j)
-					.filter(i => ownsSet(existing[i]));
+			const owners = [...new Set(editions.flatMap(ed => holdersOf(ed).map(([i]) => i)))]
+				.sort((i, j) => i - j)
+				.filter(i => ownsSet(existing[i]));
 			const titleNumber = (b: Book) =>
 				b.authorKey() === author &&
 				Series.norm(b.series || '') === series &&
@@ -363,24 +350,21 @@ export class Merger {
 				indexBook(existing.length - 1);
 				return true;
 			};
-			const copy = (book: Book) => {
+			const copyDetails = (book: Book) => {
 				book.authorExternal = Book.copyCreditIds(rec.authorExternal);
 				book.genres = [...rec.genres];
 				book.read = [...rec.read];
-				book.editions = editions.map(ed => ed.clone());
 				return book;
 			};
 			const rangeKey = Text.key('series', author, series, String(rec.number).trim());
-			const named = [...(byTitle.get(titleKey(rec)) || [])].filter(
-				i => Text.norm(existing[i].title) === Text.norm(rec.title) && existing[i].authorKey() === author,
-			);
-			const setAt = [...owners().filter(i => titleNumber(existing[i]) === null), ...named];
+			const named = [...(byTitle.get(titleKey(rec)) || [])].filter(i => titleNumber(existing[i]) === null);
+			const setAt = [...owners.filter(i => titleNumber(existing[i]) === null), ...named];
 			let setIndex = setAt.length ? Math.min(...setAt) : -1;
 			const atRange = index.get(rangeKey);
 			if (setIndex < 0 && atRange !== undefined) setIndex = atRange;
 			const setFound = setIndex >= 0;
 			for (let n = lo; n <= hi; n++) {
-				let i = owners().find(i => titleNumber(existing[i]) === n) ?? -1;
+				let i = owners.find(i => titleNumber(existing[i]) === n) ?? -1;
 				if (i < 0) i = index.get(Text.key('series', author, series, String(n))) ?? -1;
 				if (i >= 0 && i !== setIndex) {
 					titles.push(i);
@@ -393,28 +377,43 @@ export class Merger {
 					series: rec.series,
 					number: String(n),
 				});
-				if (add(copy(title), false)) added++;
+				if (add(copyDetails(title), false)) added++;
 			}
 			const set = new Book({
 				title: rec.title,
 				authors: rec.authors,
 				series: rec.series,
 				number: String(rec.number).trim(),
+				editions,
 			});
-			if (!setFound && add(copy(set), true)) setIndex = existing.length - 1;
+			if (!setFound && add(copyDetails(set), true)) setIndex = existing.length - 1;
 			const found = setFound ? [...titles, setIndex] : titles;
 			if (found.length) report.matched++;
 			const before = found.map(i => JSON.stringify(existing[i]));
-			for (const i of found) {
-				for (const ed of editions) giveBoxEdition(i, ed, found);
-				giveDates(existing[i], rec);
+			if (setFound && (!opts.withEditions || opts.withEditions(original))) {
+				const collection = existing[setIndex];
+				const prior = [...collection.editions];
+				for (const ed of editions) {
+					const target =
+						collection.editions.find(x => x.sameAs(ed)) ||
+						(editions.length === 1 && prior.length === 1 && !prior[0].conflictsWith(ed)
+							? prior[0]
+							: undefined);
+					if (target) {
+						const legacyCopies = copiesOf(target);
+						for (const field of target.fillFrom(ed)) note(filledReport(report, field), collection);
+						for (const [i, copy] of legacyCopies) {
+							copy.fillFrom(target);
+							indexBook(i);
+						}
+					} else {
+						collection.editions.push(ed);
+						note(report.editionsAdded, collection);
+					}
+				}
+				indexBook(setIndex);
 			}
-			// every copy of the set's edition ends up with all it is known by
-			for (const ed of editions) {
-				const copies = holdersOf(ed);
-				for (const [, x] of copies) for (const [, y] of copies) x.fillFrom(y);
-				copies.forEach(([i]) => indexBook(i));
-			}
+			for (const i of found) giveDates(existing[i], rec);
 			const changed = found.filter((i, j) => JSON.stringify(existing[i]) !== before[j]).length;
 			if (added || changed || (!setFound && setIndex >= 0))
 				report.boxSets.push({title: rec.title, authors: rec.authors, titles: titles.length, added});
@@ -454,7 +453,8 @@ export class Merger {
 				continue;
 			}
 
-			const hit = rec.lookupKeys().find(k => index.has(k));
+			const lookup = rec.lookupKeys();
+			const hit = lookup.find(k => index.has(k));
 			if (hit !== undefined) {
 				let match = index.get(hit) as number,
 					book = existing[match];
@@ -492,12 +492,29 @@ export class Merger {
 						book = existing[set];
 					}
 				}
+				if (byEdition && book.isCollection() && !rec.isCollection()) {
+					const editionKeys = new Set(rec.editions.flatMap(ed => ed.idKeys().map(id => Text.key('ext', id))));
+					const title = lookup
+						.filter(k => !editionKeys.has(k))
+						.map(k => index.get(k))
+						.find(i => i !== undefined && book.containsTitle(existing[i]));
+					if (title !== undefined) {
+						const collection = book;
+						rec.editions = rec.editions.filter(ed => !collection.editions.some(x => x.sameAs(ed)));
+						match = title;
+						book = existing[title];
+					}
+				}
 				const isSet = book.isCollection();
 				// A Hardcover book other than this one, found by a box set's edition, is the box set: reading it
 				// was reading each of its titles, and so is reading a set kept as its own book.
 				const boxSet = !!(own && book.idOn(at) && own !== book.idOn(at));
 				const setEditions: Edition[] = [];
 				const readers = new Set([match]);
+				if (isSet && rec.read.length && rec.editions.some(ed => book.editions.some(own => own.sameAs(ed))))
+					existing.forEach((title, i) => {
+						if (book.containsTitle(title)) readers.add(i);
+					});
 				// an edition picked on Goodreads or Hardcover may be one picked at random, so it can be left out
 				const withEditions = !opts.withEditions || opts.withEditions(original);
 				for (const ed of rec.editions) {
@@ -569,65 +586,116 @@ export class Merger {
 		return report;
 	}
 
-	/**
-	 * Keep each box set in `books` both as its own book and as its titles (changes `books` in place, never
-	 * changing a value it has): a set kept as one book (a series range, "1-3", and an id or ISBN) gains its
-	 * titles the way an import of it would add them, and titles that share an edition, numbers in a row of one
-	 * series, gain the set as its own book (named by the edition's description, else "Series, Books 1-3"),
-	 * with the dates read they all have. Nothing `exclusions` covers is added.
-	 * Returns merge()'s report, whose `added` are the titles and sets added.
-	 */
-	static boxSets(books: Book[], exclusions?: Exclusions): MergeReport {
-		exclusions = exclusions || new Exclusions();
-		const report = new Merger(books, exclusions).merge(books.filter(b => b.isCollection()));
-		const done = new Set();
-		// every edition by its ids and ISBN, in the books' order, so its copies are found without reading every book
+	/** Move shared collection editions to their collection, inferring it from consecutive titles if needed. */
+	static boxSets(books: Book[], exclusions = new Exclusions()): BoxSetRepair {
+		const report: BoxSetRepair = {added: [], excluded: [], removed: []};
+		const collections = books.filter(b => b.isCollection());
 		const byKey: Map<string, [Book, Edition][]> = new Map();
-		const place: Map<Book, number> = new Map();
-		const keep = (x: Book) => {
-			place.set(x, place.size);
-			for (const y of x.editions)
-				for (const k of y.idAndIsbnKeys()) {
-					const list = byKey.get(k);
-					if (list) list.push([x, y]);
-					else byKey.set(k, [[x, y]]);
-				}
-		};
-		books.forEach(keep);
-		for (const b of [...books]) {
+		const keys = (ed: Edition) => [...ed.idAndIsbnKeys(), ...(ed.id ? [Text.key('uid', ed.id)] : [])];
+		const positions = new Set<string>();
+		const position = (b: Book, n: string | number) => Text.key(b.authorKey(), Series.norm(b.series), String(n));
+		for (const b of books) {
+			positions.add(position(b, String(b.number || '').trim()));
 			for (const ed of b.editions) {
-				if (done.has(ed) || !ed.idKeys().length) continue;
-				const copies = [...new Set(ed.idAndIsbnKeys().flatMap(k => byKey.get(k) || []))]
-					.filter(([, y]) => y.sameAs(ed))
-					.sort(
-						([x, y], [z, w]) =>
-							(place.get(x) as number) - (place.get(z) as number) ||
-							x.editions.indexOf(y) - z.editions.indexOf(w),
-					);
-				copies.forEach(([, y]) => done.add(y));
+				const entry: [Book, Edition] = [b, ed];
+				for (const k of keys(ed)) {
+					const list = byKey.get(k);
+					if (list) list.push(entry);
+					else byKey.set(k, [entry]);
+				}
+			}
+		}
+		const sameSeries = (a: Book, b: Book) =>
+			a.authorKey() === b.authorKey() && Series.norm(a.series) === Series.norm(b.series);
+		const sameEdition = (a: Edition, b: Edition) => a.sameAs(b) || (!!a.id && a.id === b.id && !a.conflictsWith(b));
+		const copiesOf = (ed: Edition) =>
+			[...new Set(keys(ed).flatMap(k => byKey.get(k) || []))].filter(
+				([b, copy]) => b.editions.includes(copy) && sameEdition(ed, copy),
+			);
+		const removeCopies = (set: Book, target: Edition, copies: [Book, Edition][]) => {
+			for (const [book, edition] of copies) {
+				if (book.isCollection() || !sameEdition(target, edition)) continue;
+				target.fillFrom(edition);
+				book.editions = book.editions.filter(ed => ed !== edition);
+				report.removed.push({book, edition, collection: set});
+			}
+		};
+		const add = (book: Book) => {
+			if (exclusions.covers(book)) {
+				report.excluded.push(book);
+				return false;
+			}
+			books.push(book);
+			report.added.push(book);
+			return true;
+		};
+
+		for (const set of collections) {
+			for (const ed of set.editions) {
+				// An external or stored id identifies a copy. For ISBN alone, also require a title in the set's range.
+				removeCopies(
+					set,
+					ed,
+					copiesOf(ed).filter(
+						([b, copy]) => ed.sharesId(copy) || (!!ed.id && ed.id === copy.id) || set.containsTitle(b),
+					),
+				);
+			}
+			const range = set.boxRange();
+			if (!range || exclusions.covers(set) || !set.editions.some(ed => ed.idAndIsbnKeys().length)) continue;
+			for (let n = range[0]; n <= range[1]; n++) {
+				const key = position(set, n);
+				if (positions.has(key)) continue;
+				const title = new Book({
+					title: Series.boxSetTitle(String(set.series), n),
+					authors: set.authors,
+					series: set.series,
+					number: String(n),
+					genres: set.genres,
+					read: set.read,
+				});
+				title.authorExternal = Book.copyCreditIds(set.authorExternal);
+				if (add(title)) positions.add(key);
+			}
+		}
+
+		const inspected = new Set<Edition>();
+		for (const b of books) {
+			if (b.isCollection()) continue;
+			for (const ed of b.editions) {
+				if (inspected.has(ed) || !keys(ed).length) continue;
+				const copies = copiesOf(ed);
+				copies.forEach(([, copy]) => inspected.add(copy));
 				const holders = [...new Set(copies.map(([x]) => x))];
 				const number = holders.some(x => x.isCollection()) ? null : Merger.collectionNumber(holders);
-				if (!number) continue;
-				const first = holders.find(x => x.number === number.split('-')[0]) || holders[0];
+				if (!number || !Series.wholeRange(number)) continue;
+				const first = holders.find(x => Number(x.number) === Number(number.split('-')[0])) || holders[0];
 				const dates = holders.every(x => x.read.length)
 					? first.read.filter(d => holders.every(x => x.read.includes(d)))
 					: [];
+				const matches = collections.filter(
+					set => sameSeries(set, first) && set.boxRange()?.join('-') === number,
+				);
+				if (matches.length > 1) continue;
+				const target = ed.clone();
+				if (matches.length === 1) {
+					const set = matches[0];
+					set.editions.push(target);
+					removeCopies(set, target, copies);
+					continue;
+				}
 				const set = new Book({
-					title: ed.description || `${first.series}, Books ${number}`,
+					title: ed.title || ed.description || `${first.series}, Books ${number}`,
 					authors: first.authors,
 					series: first.series,
 					number,
 					read: dates,
-					editions: [ed.clone()],
+					editions: [target],
 				});
-				if (exclusions.covers(set)) {
-					report.excluded.push(set);
-					continue;
-				}
-				books.push(set);
-				keep(set);
-				report.added.push(set);
-				report.boxSets.push({title: set.title, authors: set.authors, titles: holders.length, added: 0});
+				set.authorExternal = Book.copyCreditIds(first.authorExternal);
+				if (!add(set)) continue;
+				collections.push(set);
+				removeCopies(set, target, copies);
 			}
 		}
 		return report;

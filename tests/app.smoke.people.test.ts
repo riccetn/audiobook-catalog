@@ -798,32 +798,30 @@ test('Check on Tidy up lists problems as the page opens and again when asked', a
 	assert.match(els['tidy-check'].innerHTML, /<small>1 warning to look at<\/small>/);
 	assert.match(els.ioStatus.textContent, /^Checked again\./);
 });
-test('Box sets on Tidy up adds a set beside the titles sharing its edition, shown full screen first and added once confirmed', async () => {
+test('Box sets on Tidy up previews moving an edition from its titles to a new collection', async () => {
 	const set = {ext: {'audible.com': 'B0SET00001'}};
 	const mine = JSON.stringify([
 		{t: 'Gull Isle', a: ['Ann Vale'], s: 'Gull Isle', sn: '1', e: [set]},
 		{t: 'Second Tide', a: ['Ann Vale'], s: 'Gull Isle', sn: '2', e: [set]},
 	]);
 	const {els, get} = await boot({page: 'tidy.html', files: {'books.json': mine}});
-	// the summary counts what it would add, and so does its section
 	assert.match(
 		els['tidy-boxsets'].innerHTML,
-		/<span class="tidyCount plain">1<\/span><span class="tidyText"><b>Box sets to keep as their titles<\/b><small>Adds Gull Isle, Books 1-2<\/small><\/span><button type="button" class="btn small">Preview<\/button>/,
+		/<span class="tidyCount plain">3<\/span><span class="tidyText"><b>Box set repairs<\/b>/,
 	);
-	assert.equal(
-		els.boxSetsState.textContent,
-		'Keeping them as their titles adds 1 book: Gull Isle, Books 1-2 — Ann Vale  [Gull Isle #1-2].',
-	);
-	assert.equal(els.subtitle.textContent, '1 thing to look at among 2 audiobooks');
+	assert.equal(els.boxSetsState.textContent, 'Adds 1 book. Removes 2 collection editions from individual books.');
+	assert.equal(els.subtitle.textContent, '3 things to look at among 2 audiobooks');
 	assert.equal(sheet(els).open, false);
 	els['tidy-boxsets'].querySelector('button')!.dispatch('click');
 	await idle();
 	assert.deepEqual(sheet(els), {open: true, catalog: null, step: 'review'}, 'full screen, at Review');
 	assert.equal(els.importPreviewTitle.textContent, 'Box sets');
-	assert.match(els.importPreviewBody.innerHTML, /Gull Isle, Books 1-2 — Ann Vale: 2 titles already here/);
-	assert.match(els.importPreviewBody.innerHTML, /New: 1/);
+	assert.match(els.importPreviewBody.innerHTML, /New books: 1/);
+	assert.match(els.importPreviewBody.innerHTML, /Collection editions to remove from individual books: 2/);
+	assert.match(els.importPreviewBody.innerHTML, /Second Tide .* stays on Gull Isle, Books 1-2/);
 	assert.equal(get('CATALOG.books.length'), 2, 'nothing changes before it is confirmed');
-	assert.equal(els.importConfirm.textContent, 'Add 1 book');
+	assert.deepEqual(get('CATALOG.books.map(b => b.editions.length)'), [1, 1]);
+	assert.equal(els.importConfirm.textContent, 'Apply changes');
 	els.importConfirm.listeners.click[0]();
 	await idle();
 	assert.equal(sheet(els).open, false);
@@ -834,19 +832,52 @@ test('Box sets on Tidy up adds a set beside the titles sharing its edition, show
 		sn: '1-2',
 		e: [set],
 	});
-	assert.match(els.ioStatus.textContent, /Added 1 book for box sets/);
-	assert.match(els['tidy-boxsets'].innerHTML, /<b>Box sets kept as their titles<\/b>/);
+	assert.deepEqual(get('CATALOG.books.map(b => b.editions.length)'), [0, 0, 1]);
+	assert.match(els.ioStatus.textContent, /Added 1 book. Removed 2 collection editions from individual books./);
 	assert.equal(
 		els.subtitle.textContent,
 		'Nothing to look at among 3 audiobooks: Gaps, below, shows what could still be filled in',
 	);
 	els.boxSetsBtn.listeners.click[0]();
 	await idle();
-	assert.match(els.importPreviewBody.innerHTML, /already kept both as its own book and as its titles/);
+	assert.match(els.importPreviewBody.innerHTML, /No box set repairs needed/);
 	assert.equal(els.importConfirm.style.display, 'none');
 	assert.equal(els.importCancel.textContent, 'Close');
 	els.importConfirm.listeners.click[0](); // nothing to add: a stray click adds nothing
 	assert.equal(get('CATALOG.books.length'), 3);
+});
+test('Box sets can apply removals alone and stores the collection edition on the collection only', async () => {
+	const edition = {ext: {'audible.com': 'B0SET00001'}};
+	const author = {a: ['Ann Vale'], s: 'Gull Isle'};
+	const {els, get, storage} = await boot({
+		page: 'tidy.html',
+		files: {
+			'books.json': JSON.stringify([
+				{...author, t: 'First Tide', sn: '1', e: [edition]},
+				{...author, t: 'Second Tide', sn: '2', e: [edition], r: ['2025']},
+				{...author, t: 'Gull Isle, Books 1-2', sn: '1-2', e: [edition]},
+			]),
+		},
+	});
+	els.boxSetsBtn.listeners.click[0]();
+	await idle();
+	assert.equal(els.importConfirm.textContent, 'Apply changes');
+	const id = get('CATALOG.books[2].editions[0].id');
+	els.importConfirm.listeners.click[0]();
+	await idle();
+	const reopened = await boot({page: 'tidy.html', storage});
+	assert.deepEqual(reopened.get('CATALOG.books.map(b => [b.title, b.editions.length, b.read])'), [
+		['First Tide', 0, []],
+		['Second Tide', 0, ['2025']],
+		['Gull Isle, Books 1-2', 1, []],
+	]);
+	assert.equal(reopened.get('CATALOG.books[2].editions[0].id'), id);
+	const collection = await boot({
+		page: 'book.html',
+		hash: '#book=' + reopened.get('CATALOG.books[2].id'),
+		storage,
+	});
+	assert.match(collection.els.results.innerHTML, /In this box set.*First Tide.*Second Tide/);
 });
 test('a browser that prefers British English sees "catalogue"; any other sees "catalog", and the data is never respelled', async () => {
 	const titled = JSON.stringify([{t: 'The Catalog of Stars', a: ['Ann Vale'], e: [{ext: {'audible.com': 'B1'}}]}]);
