@@ -1,24 +1,22 @@
 // Tidy up (tidy.html): everything that fixes the catalog, on one page. A summary first, a row each with its count and
-// what to do (possible duplicates, box sets to keep as their titles, what Check found, what imports skip), then the
+// what to do (possible duplicates, box set repairs, what Check found, what imports skip), then the
 // sections: Possible duplicates (tidy-duplicates.ts; tidy.html#merge=<id>,<id> opens a pair picked by hand there),
 // Box sets, Check and Excluded (tidy-checks.ts), and Gaps (tidy-gaps.ts). It holds the whole catalog, as finding
 // duplicates and every count go through all of it, and draws it all again after each change, here or in another tab.
 // An address naming a section (#duplicates, #boxsets, #check, #excluded, #gaps) scrolls to it.
-import {Comparison} from './modules/comparison.js';
 import {CATALOG, startPage} from './store.js';
-import {byId, spell, plural, firstThree, buildElement, fillElement} from './dom.js';
+import {byId, spell, plural, buildElement, fillElement} from './dom.js';
 import {startDuplicates, refreshDuplicates, DUP_FOUND, SPLIT} from './tidy-duplicates.js';
 import {
 	startChecks,
 	drawCheck,
-	boxSetsToAdd,
+	boxSetsIntoCopy,
 	previewBoxSets,
 	showExclusions,
 	exclusionsShown,
 	CHECKED,
 } from './tidy-checks.js';
 import {drawGaps} from './tidy-gaps.js';
-import type {Book} from './modules/book.js';
 
 /** The sections an address can name. */
 export const SECTIONS = ['duplicates', 'boxsets', 'check', 'excluded', 'gaps'];
@@ -59,7 +57,7 @@ const toSection = (section: string, label: string, primary = false, onclick?: ()
  * The summary: a row each for the duplicates, the box sets, Check and the exclusions, and the page's line under
  * its title.
  */
-function drawSummary(added: Book[]) {
+function drawSummary(boxSetChanges: number, boxSetState: string) {
 	const duplicates = DUP_FOUND + SPLIT.length;
 	const {errors, warnings} = CHECKED;
 	const excluded = CATALOG.exclusions.entries.length;
@@ -84,13 +82,11 @@ function drawSummary(added: Book[]) {
 		),
 		summaryRow(
 			'boxsets',
-			added.length || null,
-			added.length ? 'plain' : 'ok',
-			spell(added.length ? 'Box sets to keep as their titles' : 'Box sets kept as their titles'),
-			added.length
-				? spell('Adds {books}', {books: firstThree(added.map(b => b.title))})
-				: spell('Each box set is its own book and its titles'),
-			added.length
+			boxSetChanges || null,
+			boxSetChanges ? 'plain' : 'ok',
+			spell(boxSetChanges ? 'Box set repairs' : 'Box sets'),
+			boxSetState,
+			boxSetChanges
 				? buildElement(
 						'button',
 						{type: 'button', class: 'btn small', onclick: previewBoxSets},
@@ -117,7 +113,7 @@ function drawSummary(added: Book[]) {
 			toSection('excluded', 'Show', false, () => showExclusions()),
 		),
 	);
-	const todo = duplicates + added.length + errors;
+	const todo = duplicates + boxSetChanges + errors;
 	byId('subtitle').textContent = spell(
 		!CATALOG.books.length
 			? 'Your catalog is empty: nothing to tidy yet'
@@ -132,16 +128,21 @@ function drawSummary(added: Book[]) {
 export function render() {
 	refreshDuplicates();
 	drawCheck();
-	const added = boxSetsToAdd();
-	byId('boxSetsState').textContent = added.length
-		? spell('Keeping them as their titles adds {books}: {titles}.', {
-				books: plural(added.length, 'book'),
-				titles: firstThree(added.map(Comparison.bookLine), '; '),
-			})
-		: spell('Every box set is already kept both as its own book and as its titles.');
+	const {report, errors} = boxSetsIntoCopy();
+	const changes = report.added.length + report.removed.length;
+	const lines = [];
+	if (report.added.length) lines.push(spell('Adds {books}.', {books: plural(report.added.length, 'book')}));
+	if (report.removed.length)
+		lines.push(
+			spell('Removes {editions} from individual books.', {
+				editions: plural(report.removed.length, 'collection edition'),
+			}),
+		);
+	const boxSetState = changes ? lines.join(' ') : spell('No box set repairs needed.');
+	byId('boxSetsState').textContent = boxSetState;
 	if (exclusionsShown()) showExclusions();
 	drawGaps();
-	drawSummary(added);
+	drawSummary(changes, errors.length ? spell('Review validation errors in the preview.') : boxSetState);
 }
 
 /**

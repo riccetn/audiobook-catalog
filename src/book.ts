@@ -61,16 +61,16 @@ export function refreshView(): Promise<void> {
 }
 
 /**
- * Read what the page shows from the stored catalog: the book (and the other books sharing an edition with
- * it, a box set's).
+ * Read the book and its series titles if it is a collection. Include any legacy shared editions.
  */
 async function loadView(): Promise<void> {
 	await resolveAddress();
 	if (BOOK_FILTER === null) return;
 	await loadRecords({books: [BOOK_FILTER]});
 	const b = CATALOG.book(BOOK_FILTER);
+	const series = b?.isCollection() && CATALOG.idFor('series', b.series!);
 	const keys = b ? [...new Set(b.editions.flatMap(ed => ed.idAndIsbnKeys()))] : [];
-	if (keys.length) await loadRecords({editionKeys: keys});
+	if (keys.length || series) await loadRecords({editionKeys: keys, seriesBooks: series ? [series] : []});
 }
 
 /**
@@ -533,13 +533,14 @@ function elsewhere(b: Book): HTMLElement | false {
 }
 
 /**
- * A box set's books (those its edition is also on), as cards in series order; false for a book that is no box set.
+ * A box set's titles, as cards in series order.
  */
 function boxSetBooks(b: Book): HTMLElement | false {
 	if (!b.isCollection()) return false;
-	const books = [...new Set(b.editions.flatMap(ed => SHARED.get(ed) || []))]
-		.filter(other => !other.isCollection())
-		.sort(seriesOrder);
+	const legacyTitles = b.editions.flatMap(ed => SHARED.get(ed) || []).filter(other => !other.isCollection());
+	const books = [...new Set([...CATALOG.books.filter(other => b.containsTitle(other)), ...legacyTitles])].sort(
+		seriesOrder,
+	);
 	return (
 		books.length > 0 &&
 		section(

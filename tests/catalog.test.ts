@@ -1593,7 +1593,7 @@ test('merge: an edition fills in its match, a lone edition, or is added as anoth
 	);
 });
 
-test('merge: a box set edition on several titles matches them, and is filled in on every copy', () => {
+test('merge: legacy copies still match their titles when importing a collection', () => {
 	const box = () => ({ext: {'audible.com': 'BBOX'}});
 	const existing = [
 		book('Two', 'Author', {s: 'S', sn: '2', ...ed(box())}),
@@ -1606,14 +1606,14 @@ test('merge: a box set edition on several titles matches them, and is filled in 
 	const filled = {ext: {'audible.com': 'BBOX'}, p: ['Gull Audio'], desc: 'S: Books 2-3'};
 	assert.deepEqual(
 		existing.map(b => b.e),
-		[[filled], [filled], [filled]],
+		[[box()], [box()], [filled]],
 	);
 	assert.notEqual(existing[0].e[0], existing[1].e[0], 'copies, not one shared object');
 
 	// a book whose only edition is the box set gets its own edition rather than filling in the box set
 	merge(existing, [book('Three', 'Author', ed({ext: {goodreads: '33'}}))]);
-	assert.deepEqual(existing[1].e, [filled, {ext: {goodreads: '33'}}]);
-	assert.deepEqual(existing[0].e, [filled]);
+	assert.deepEqual(existing[1].e, [box(), {ext: {goodreads: '33'}}]);
+	assert.deepEqual(existing[0].e, [box()]);
 });
 
 test("merge: a book found by a box set's edition is the set's own book, unless it is one of its titles", () => {
@@ -1639,7 +1639,7 @@ test("merge: a book found by a box set's edition is the set's own book, unless i
 	assert.deepEqual(found(book('Book One', 'Author', {ext: {goodreads: '11'}, ...box()})), ['One']);
 });
 
-test('merge: a box set is kept as its own book and becomes its titles, each with the same edition', () => {
+test('merge: a box set is the sole owner of its edition and its titles keep their listening dates', () => {
 	const existing = [
 		book('Spark', 'Ann Vale', {s: 'Ember', sn: '1', ...ed({ext: {'audible.com': 'B1'}, n: ['Tobias Frane']})}),
 		book('Flame', 'Ann Vale', {s: 'Ember', sn: '2', r: ['2023']}),
@@ -1657,10 +1657,10 @@ test('merge: a box set is kept as its own book and becomes its titles, each with
 	assert.deepEqual(
 		existing.map(b => [b.t, b.sn, b.e, b.r]),
 		[
-			['Spark', '1', [{ext: {'audible.com': 'B1'}, n: ['Tobias Frane']}, set], ['2024-05-01']],
-			['Flame', '2', [set], ['2023']],
+			['Spark', '1', [{ext: {'audible.com': 'B1'}, n: ['Tobias Frane']}], ['2024-05-01']],
+			['Flame', '2', undefined, ['2023']],
 			['Other', '3', undefined, undefined],
-			['Ember, Book 3', '3', [set], ['2024-05-01']],
+			['Ember, Book 3', '3', undefined, ['2024-05-01']],
 			['Ember: Books 1-3', '1-3', [set], ['2024-05-01']],
 		],
 	);
@@ -1671,7 +1671,6 @@ test('merge: a box set is kept as its own book and becomes its titles, each with
 		sn: '3',
 		g: ['Fantasy'],
 		r: ['2024-05-01'],
-		e: [set],
 	});
 	assert.deepEqual(existing[4], {
 		t: 'Ember: Books 1-3',
@@ -1689,23 +1688,20 @@ test('merge: a box set is kept as its own book and becomes its titles, each with
 			report.datesFilled.map((b: any) => b.t),
 			report.matched,
 		],
-		[['Ember, Book 3', 'Ember: Books 1-3'], ['Spark', 'Flame'], ['Spark'], 1],
+		[['Ember, Book 3', 'Ember: Books 1-3'], [], ['Spark'], 1],
 	);
 	assert.deepEqual(report.boxSets, [{title: 'Ember: Books 1-3', authors: ['Ann Vale'], titles: 2, added: 1}]);
 	assert.deepEqual(Check.validate(existing, {}), {errors: [], warnings: []});
 
-	// the same set again changes nothing; Goodreads' copy of it fills in the edition on every title
+	// the same set again changes nothing; Goodreads' copy fills in the collection edition
 	assert.deepEqual(merge(existing, [structuredClone(box)]).added, []);
 	const gr = merge(existing, [
 		book('The Ember Trilogy', 'Ann Vale', {s: 'Ember', sn: '1-3', ...ed({ext: {goodreads: '99'}})}),
 	]);
 	assert.deepEqual(gr.added, []);
-	assert.deepEqual(
-		[0, 1, 3, 4].map(i => existing[i].e.at(-1)),
-		Array(4).fill({...set, ext: {...set.ext, goodreads: '99'}}),
-	);
+	assert.deepEqual(existing[4].e, [{...set, ext: {...set.ext, goodreads: '99'}}]);
 	assert.equal(existing.length, 5, 'the set found by its edition, though Goodreads names it otherwise');
-	assert.equal(existing[0].e.length, 2, "the title's own edition is left alone");
+	assert.equal(existing[0].e.length, 1, "the title's own edition is left alone");
 
 	// a single title imported later finds the title the set added
 	assert.equal(
@@ -1713,7 +1709,14 @@ test('merge: a box set is kept as its own book and becomes its titles, each with
 			.added.length,
 		0,
 	);
-	assert.deepEqual(existing[3].e, [{...set, ext: {...set.ext, goodreads: '99'}}, {ext: {'audible.com': 'B3'}}]);
+	assert.deepEqual(existing.at(3)?.e, [{ext: {'audible.com': 'B3'}}]);
+
+	// A source can pick the collection's release for an individual title.
+	merge(existing, [
+		book('Ember Falls', 'Ann Vale', {s: 'Ember', sn: '3', ...ed({ext: {'audible.com': 'BBOX'}, m: 10})}),
+	]);
+	assert.deepEqual(existing.at(3)?.e, [{ext: {'audible.com': 'B3'}}]);
+	assert.deepEqual(existing[4].e, [{...set, ext: {...set.ext, goodreads: '99'}}]);
 });
 
 test('merge: a box set already in the catalog as one book gains its titles; without ids or excluded it stays as is', () => {
@@ -1730,7 +1733,7 @@ test('merge: a box set already in the catalog as one book gains its titles; with
 	const set = {ext: {'audible.com': 'BBOX'}, p: ['Gull Audio'], desc: 'Ember: Books 1-3'};
 	assert.deepEqual(whole, [
 		book('Ember: Books 1-3', 'Ann Vale', {s: 'Ember', sn: '1-3', e: [set]}),
-		...[1, 2, 3].map(n => book(`Ember, Book ${n}`, 'Ann Vale', {s: 'Ember', sn: String(n), e: [set]})),
+		...[1, 2, 3].map(n => book(`Ember, Book ${n}`, 'Ann Vale', {s: 'Ember', sn: String(n)})),
 	]);
 
 	const none: any[] = [];
@@ -1850,29 +1853,43 @@ test("merge: another Hardcover book found by a box set's edition on titles in a 
 	);
 });
 
-test('Merger.boxSets keeps each box set in the catalog as its own book and as its titles', () => {
+test('Merger.boxSets moves shared editions onto existing or inferred collections and keeps the individual titles', () => {
 	const tide = {ext: {'audible.com': 'BTIDE'}},
 		ember = {ext: {'audible.com': 'BEMBER'}, desc: 'Ember: Books 1-2'};
 	const books = Bs([
 		book('Tide: Books 1-3', 'Bo Lin', {s: 'Tide', sn: '1-3', r: ['2024'], ...ed({...tide})}),
-		book('Tide Two', 'Bo Lin', {s: 'Tide', sn: '2'}),
+		book('Tide Two', 'Bo Lin', {
+			s: 'Tide',
+			sn: '2',
+			r: ['2023'],
+			e: [{...tide, p: ['Gull Audio']}, {ext: {'audible.com': 'BTWO'}}],
+		}),
 		book('Spark', 'Ann Vale', {s: 'Ember', sn: '1', r: ['2023', '2024'], ...ed({...ember})}),
 		book('Flame', 'Ann Vale', {s: 'Ember', sn: '2', r: ['2024'], ...ed({...ember})}),
 		book('Gap One', 'Cy Hale', {s: 'Gap', sn: '1', ...ed({ext: {'audible.com': 'BGAP'}})}), // not in a row: no set
 		book('Gap Three', 'Cy Hale', {s: 'Gap', sn: '3', ...ed({ext: {'audible.com': 'BGAP'}})}),
 	]);
-	const report = json(Merger.boxSets(books, Exclusions.parse('Tide, Book 3 | Bo Lin\n')));
-	const tideSet = {...tide, desc: 'Tide: Books 1-3'};
+	const exclusions = Exclusions.parse('Tide, Book 3 | Bo Lin\n');
+	const report = Merger.boxSets(books, exclusions);
 	assert.deepEqual(json(books.slice(6)), [
-		book('Tide, Book 1', 'Bo Lin', {s: 'Tide', sn: '1', r: ['2024'], e: [tideSet]}),
+		book('Tide, Book 1', 'Bo Lin', {s: 'Tide', sn: '1', r: ['2024']}),
 		book('Ember: Books 1-2', 'Ann Vale', {s: 'Ember', sn: '1-2', r: ['2024'], e: [ember]}),
 	]);
-	assert.deepEqual(json(books[1].editions), [tideSet], "a title there already gains the set's edition");
-	assert.deepEqual([report.added.length, report.excluded.map((b: any) => b.t)], [2, ['Tide, Book 3']]);
+	assert.deepEqual(json(books[0].editions), [{...tide, p: ['Gull Audio']}]);
+	assert.deepEqual(json(books[1].editions), [{ext: {'audible.com': 'BTWO'}}]);
+	assert.deepEqual(books[1].read, ['2023']);
+	assert.deepEqual(
+		books.slice(2, 6).map(b => b.editions.length),
+		[0, 0, 1, 1],
+	);
+	assert.deepEqual(
+		report.removed.map(({book}) => book.title),
+		['Tide Two', 'Spark', 'Flame'],
+	);
+	assert.deepEqual([report.added.length, report.excluded.map(b => b.title)], [2, ['Tide, Book 3']]);
 	assert.deepEqual(Check.validate(json(books), {}).errors, []);
-	// done once, there is nothing more to do
-	const again = Merger.boxSets(books, Exclusions.parse('Tide, Book 3 | Bo Lin\n'));
-	assert.deepEqual([again.added, again.boxSets], [[], []]);
+	const again = Merger.boxSets(books, exclusions);
+	assert.deepEqual([again.added, again.removed], [[], []]);
 	// with no description the set is named after its series
 	const plain = Bs([
 		book('A', 'X', {s: 'Saga', sn: '1', ...ed({ext: {goodreads: '5'}})}),
@@ -2476,8 +2493,12 @@ test('authors and narrators are lists', () => {
 		},
 	]);
 	assert.deepEqual(
-		existing.map(b => [b.a, b.e[0].n]),
-		Array(3).fill([['Ann Vale', 'Bo Reed'], ['Cy Hale']]),
+		existing.map(b => [b.a, b.e?.[0].n]),
+		[
+			[['Ann Vale', 'Bo Reed'], undefined],
+			[['Ann Vale', 'Bo Reed'], undefined],
+			[['Ann Vale', 'Bo Reed'], ['Cy Hale']],
+		],
 	);
 	const titles = Bs(existing);
 	new Merger(titles).merge([]);

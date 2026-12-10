@@ -1,15 +1,13 @@
 // Tidy up's Check, Box sets and Excluded (tidy.ts). Check lists the catalog's errors and what needs a look
-// (Validator.check), run when the page opens and again with its button. Box sets keeps each box set both as its own
-// book and as its titles (Merger.boxSets), shown full screen first (compare-sheet.ts) and applied only when confirmed.
+// (Validator.check), run when the page opens and again with its button. Box sets moves shared editions to their
+// collection (Merger.boxSets), with a preview before any changes are made.
 // Excluded lists what imports never add again, each with Remove, which lets imports add it again.
-import {Text} from './modules/text.js';
 import {Merger} from './modules/merger.js';
 import {Validator} from './modules/validator.js';
 import {Comparison} from './modules/comparison.js';
 import {CATALOG, persist} from './store.js';
 import {showIoStatus, byId, spell, plural, buildElement, fillElement} from './dom.js';
 import {openSheet, closeSheet, whenSheetCloses} from './compare-sheet.js';
-import type {Book} from './modules/book.js';
 import type {Child} from './dom.js';
 
 /** What the page does once the catalog changed here: draw everything it shows again. */
@@ -107,7 +105,7 @@ export function drawCheck() {
 /** Whether the preview of box sets is open, so its Apply applies it. */
 let PENDING_BOX_SETS = false;
 
-/** Keep each box set as its own book and as its titles, in a copy of the catalog (Merger.boxSets). */
+/** Repair box sets in a copy of the catalog. */
 export function boxSetsIntoCopy() {
 	const copy = CATALOG.clone();
 	const report = Merger.boxSets(copy.books, copy.exclusions);
@@ -115,32 +113,30 @@ export function boxSetsIntoCopy() {
 	return {copy, report, errors};
 }
 
-/** Show full screen what keeping the box sets as their titles would add; Apply adds it. */
+/** Show what the repair will add and remove before applying it. */
 export function previewBoxSets() {
 	const {report, errors} = boxSetsIntoCopy();
-	const out: Child[] = [
-		para(spell('Box sets: {count}', {count: report.boxSets.length})),
-		messageList(
-			report.boxSets.map(b =>
-				spell('{title} — {authors}: {titles} already here', {
-					title: b.title,
-					authors: Text.namesText(b.authors),
-					titles: plural(b.titles, 'title'),
-				}),
-			),
-		),
-	];
+	const out: Child[] = [];
 	if (report.excluded.length)
 		out.push(para(spell('Skipped (excluded from imports): {count}', {count: report.excluded.length})));
-	out.push(
-		para(spell('New: {count}', {count: report.added.length})),
-		messageList(report.added.map(Comparison.bookLine)),
-	);
-	if (report.boxSets.some(b => b.added)) {
+	if (report.added.length)
 		out.push(
-			para(spell('A title not in the catalog yet is named “Series, Book N” until you rename it on its card.')),
+			para(spell('New books: {count}', {count: report.added.length})),
+			messageList(report.added.map(Comparison.bookLine)),
 		);
-	}
+	if (report.removed.length)
+		out.push(
+			para(spell('Collection editions to remove from individual books: {count}', {count: report.removed.length})),
+			messageList(
+				report.removed.map(({book, edition, collection}) =>
+					spell('{book} · {edition} stays on {collection}', {
+						book: Comparison.bookLine(book),
+						edition: edition.title || edition.idAndIsbnKeys().join(', ') || collection.title,
+						collection: collection.title,
+					}),
+				),
+			),
+		);
 	if (errors.length) {
 		out.push(
 			para(spell('Validation failed, nothing will be changed:'), 'warn'),
@@ -149,18 +145,14 @@ export function previewBoxSets() {
 				10,
 			),
 		);
-	} else if (!report.added.length) {
-		out.push(para(spell('Every box set is already kept both as its own book and as its titles.')));
+	} else if (!report.added.length && !report.removed.length) {
+		out.push(para(spell('No box set repairs needed.')));
 	}
-	PENDING_BOX_SETS = !errors.length && report.added.length > 0;
-	openSheet(
-		spell('Box sets'),
-		out,
-		PENDING_BOX_SETS ? spell('Add {books}', {books: plural(report.added.length, 'book')}) : '',
-	);
+	PENDING_BOX_SETS = !errors.length && !!(report.added.length || report.removed.length);
+	openSheet(spell('Box sets'), out, PENDING_BOX_SETS ? spell('Apply changes') : '');
 }
 
-/** Add what the preview of box sets showed, worked out again from the catalog as it is now. */
+/** Apply the box set repair against the current catalog. */
 function applyBoxSets() {
 	if (!PENDING_BOX_SETS) return;
 	PENDING_BOX_SETS = false;
@@ -171,18 +163,19 @@ function applyBoxSets() {
 		showIoStatus(spell('The catalog changed and the box sets no longer validate; nothing was changed.'), true);
 		return;
 	}
+	if (!report.added.length && !report.removed.length) return;
 	CATALOG.books = copy.books;
 	persist();
 	CHANGED();
-	showIoStatus(spell('Added {books} for box sets.', {books: plural(report.added.length, 'book')}));
-}
-
-/**
- * The books keeping the box sets as their titles would add, for the summary's line: how many, and their titles.
- */
-export function boxSetsToAdd(): Book[] {
-	const {report, errors} = boxSetsIntoCopy();
-	return errors.length ? [] : report.added;
+	const changes = [];
+	if (report.added.length) changes.push(spell('Added {books}.', {books: plural(report.added.length, 'book')}));
+	if (report.removed.length)
+		changes.push(
+			spell('Removed {editions} from individual books.', {
+				editions: plural(report.removed.length, 'collection edition'),
+			}),
+		);
+	showIoStatus(changes.join(' '));
 }
 
 // ------------------------------------------------------------------ Excluded
