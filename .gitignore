@@ -27,12 +27,12 @@ api-docs/out/
 
 # Cloudflare build output and local credentials
 /.cloudflare/
-/.wrangler/
 /.dev.vars*
 /.env
 /.env.*
 
 # local files from before the cf migration
+/.wrangler/
 server/wrangler.deploy.toml
 server/.wrangler/
 

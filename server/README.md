@@ -17,7 +17,7 @@ The rest:
 - `serve.mjs`: `make serve`, the app's pages from `public/` and the server beside them on this computer, with the
   key in `.dev.vars` and the synced copy in `.local/sync.sqlite` (both git-ignored). Node 22.18 or later.
 - `../cloudflare.config.ts` sets the Worker's name, `ALLOWED_ORIGINS`, and the D1 binding by database name.
-  `../wrangler.config.ts` tells the bundler where to find the static assets.
+  `../vite.config.ts` enables Cloudflare's Vite plugin, which packages the Worker and the generated pages from `public/`.
 
 Run these commands from the repository root. See [docs/server.md](../docs/server.md) for the full setup.
 
