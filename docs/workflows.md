@@ -6,7 +6,7 @@
 (since when, its title, series and number, who wrote and narrates it, where you are on a bar, and the _Place in the
 book_ field with **Save place**, **Finished today** and **Stop listening**, as on the book's page); when you are
 listening to none, it says so and points to the _Library_. Under it, _Up next in your series_: for each series you
-are listening to (_Your listening_ set to _Listening now_ on its page), the book after the last one you listened to or
+are listening to (_Series status_ set to one of the _Listening now_ options), the book after the last one you listened to or
 are listening to, with **+ Start listening**; _Missing from your series_: the numbers missing from the series you are
 listening to or waiting on, with the series' note, and those with no total yet (_How many books? No total yet_), each
 with **Ask the catalogs**, which opens the series' _Edit_ page to ask them; and _Recently finished_: the last books you
@@ -32,12 +32,12 @@ how to add one.
 top), with one search box. The series (the first view) are cards: each its first three covers fanned out on the
 series' colors, its name and authors, a strip with a mark per number up to its released total (solid for the ones you
 have, dotted for the ones you lack), how much of it you have (_4 of 5, book 5 missing_; _3 books and 1 box set, total
-unknown_), and pills for where you are with it and whether more are coming; a card for the books in no series
-(_Standalone_) comes last. The filters are chips: **Missing books** (only the series that lack some) and _Your
-listening_; a page of 24 cards shows at a time, with **Show more**. A series' name opens its page (`series.html`). At its
+unknown_), and one pill for the combined series status. A card for the books in no series (_Standalone_) comes last.
+Filter by **Missing books** or **Series status**. A page of 24 cards shows at a time, with **Show more**.
+A series' name opens its page (`series.html`). At its
 top, a band in the series' colors fans out its first covers beside its name, its authors, how many of its books you
-have of how many released and whether more are coming (_4 of 5 books, ongoing_), where you are with it (_Your
-listening_), **Edit** and `+ Add a book`, and its pages in other catalogs. Below, its books are a tracklist: a row each
+have of how many released (_4 of 5 books_), its **Series status**, **Edit** and `+ Add a book`, and its pages in other
+catalogs. Below, its books are a tracklist with a row each
 in order, with its number, cover, title, length and when you listened to it (or how far you are into the one you are
 listening to now, _Listening now, 57%_), and a check once you have listened to it. Each number you don't have is a
 dashed row in its place (_Book 5, not in your catalog_), the first with the series' note; box sets come after the
@@ -230,8 +230,7 @@ book's **Edit** for that book. See [Editing books and series](editing-series.md)
 splitting and removing editions there.
 Nothing is saved until you press **Review & save**, which lists every change, and then **Save**.
 
-The series' own fields are how many books are released, whether it is ongoing or complete (or unknown), your listening status
-(where you are with it: listening now, waiting for the next book, ...), the note and
+The series' own fields include how many books are released, the combined **Series status**, the note and
 the series' ids on Audible, Goodreads, Hardcover, AudiobookDB, ISFDB, BookBrainz and Wikidata (the id, or the address of the series'
 page there, `https://www.audible.com/series/…/B0…`, `https://www.goodreads.com/series/90001`,
 `https://hardcover.app/series/the-lantern-coast`, which Hardcover is asked to turn into the series' number; the series links to each).
@@ -252,25 +251,22 @@ novella such as `"2.5"` doesn't count for book 2. The **Missing books** chip in 
 series, and _Home_ lists the numbers missing from the series you are listening to or waiting on. Series whose total
 is `"many"`, or that have no release info, are left out (Home lists those you listen to as having no total yet).
 
-**Keep track of where you are with a series**: a series' _Status_ says whether its author means to write more
-(ongoing or complete); **Your listening**, the pill beside **Edit** on the series' page, says where you are with it:
+**Keep track of where you are with a series.** Use **Series status** beside **Edit** on the series page.
+Choose _Waiting for the next book_ if you're caught up with an ongoing series, or _Finished listening_ if you've
+listened to a complete series. _Listening now_, _Paused_, _Planned_, and _Dropped_ are available for ongoing
+and complete series and for series whose release status is unknown. Use _Ongoing_ or _Complete_ to record
+release status alone.
 
-| Your listening            | for a series you are                         |
-| ------------------------- | -------------------------------------------- |
-| Listening now             | listening to now                             |
-| Waiting for the next book | caught up with, waiting for its next release |
-| Paused, to come back to   | stopped for now, meaning to get back to      |
-| Meaning to start it       | yet to start                                 |
-| Finished it               | done with                                    |
-| Dropped it                | not going on with                            |
-
-Picking one saves it at once (with **Undo** in the status line), and the pill takes its color; _No listening
-status_ takes it off. It is also a field of the
-series on its _Edit series_ page. The _Library_ shows it as a pill on the series' card (_Listening_, _Waiting_,
-_Paused_, _Planned_, _Finished_, _Dropped_), and its _Your listening_ chip (beside **Missing books**) shows the series
-with one of them, or with none (**No listening status**). _Home_ shows the next book of the series you are listening
-to, and the books missing from those you listen to or wait on. **Check** warns about a series you are
-waiting for more of that is complete. It is yours alone: imports, comparisons and the other catalogs never set or send it.
+Choosing a status on the series page saves it immediately and offers **Undo**. The same field is in **Edit series**.
+When **Finished today** or **Listened today** records the first completed listen that covers the last unheard title
+in the recorded release total, the app sets the status to _Waiting for the next book_ for an ongoing series
+or _Finished listening_ for a complete series. A listened-to box set counts for the titles it contains.
+When you press **Start listening** on an unheard book in a series marked _Waiting for the next book_,
+the series moves to _Listening now (ongoing)_.
+**Undo** also restores the previous series status unless you've since set a new one. You can change the status by hand at any time.
+The **Series status** filter in the _Library_ can find any ongoing or complete series, a particular listening
+state, or series with no listening status. _Home_ shows the next book of the series you are listening to
+and the books missing from series you are listening to or waiting on.
 
 The status line says what an action did for a few seconds; an error (one starting _Not saved_, say) stays
 until the next message or until you press **Dismiss** beside it. Screen readers read it out.

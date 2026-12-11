@@ -318,7 +318,7 @@ export class Validator {
 				continue;
 			}
 			// a series may have neither yet (one kept only by its id on another catalog): Stats lists what it lacks
-			if (entry.status !== undefined && !Series.STATUSES.includes(entry.status))
+			if (entry.status !== undefined && !Series.isStatus(entry.status))
 				errors.push(
 					about(label, 'status must be one of {statuses}', {statuses: repr(Series.STATUSES.slice().sort())}),
 				);
@@ -326,9 +326,6 @@ export class Validator {
 				errors.push(
 					about(label, 'reading must be one of {readings}', {readings: repr(Series.READINGS.slice().sort())}),
 				);
-			// the next book of a series its author has finished won't come
-			else if (entry.reading === 'waiting' && entry.status === 'complete')
-				warnings.push(about(label, 'you are waiting for the next book of a series that is complete'));
 			const total = entry.total;
 			if (total !== undefined && !(Number.isInteger(total) && total > 0) && total !== 'many') {
 				errors.push(about(label, 'total must be a positive integer (or "many")'));
@@ -347,7 +344,7 @@ export class Validator {
 			if ('ext' in entry) idProblems(ExternalCatalog.problems(entry.ext, 'series'), label, errors, warnings);
 			if ('links' in entry) Validator.checkLinks(entry.links, 'series', label, errors, warnings);
 			const unknown = Object.keys(entry)
-				.filter(k => !Series.KEYS.includes(k))
+				.filter(k => k !== 'reading' && !Series.KEYS.includes(k))
 				.sort();
 			if (unknown.length) errors.push(about(label, 'unknown keys {keys}', {keys: repr(unknown)}));
 		}

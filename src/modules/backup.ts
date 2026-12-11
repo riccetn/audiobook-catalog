@@ -3,6 +3,7 @@ import {Text, PhraseError} from './text.js';
 import {Edition} from './edition.js';
 import {Book} from './book.js';
 import {Series} from './series.js';
+import type {SeriesStatus} from './series.js';
 import {Contributor} from './contributor.js';
 import {isPortrait} from './portrait.js';
 import {Place} from './place.js';
@@ -105,18 +106,9 @@ const SHAPES: Record<string, [(v: unknown) => boolean, string]> = {
 	covers: [v => Text.isObject(v) && Cover.storedUrl(v) !== undefined, 'a cover map'],
 	minutes: [v => typeof v === 'number', 'a number'],
 	total: [v => typeof v === 'number' || v === 'many', 'a number or "many"'],
-	status: [v => Series.STATUSES.includes(v as any), Series.STATUSES.join(' or ')],
+	status: [Series.isStatus, 'a series status (such as ongoing, waiting or finished)'],
 };
-// A field whose name a store shares with another's but holds something else there: a series' `reading` is where
-// you are with it, a book's the place you are at in it.
-const STORE_SHAPES: Partial<Record<BackupStore, Record<string, [(v: unknown) => boolean, string]>>> = {
-	series: {
-		reading: [
-			Series.isReading,
-			`${Series.READINGS.slice(0, -1).join(', ')} or ${Series.READINGS[Series.READINGS.length - 1]}`,
-		],
-	},
-};
+const LEGACY_SERIES_READING = [Series.isReading, Series.READINGS.join(' or ')] as const;
 // The kinds a store's records may have.
 const KINDS: Partial<Record<BackupStore, string[]>> = {
 	contributors: ['author', 'narrator', 'publisher'],
@@ -146,7 +138,8 @@ export class NewerBackup extends PhraseError {
 
 /** A backup of the catalog. */
 export class Backup {
-	static VERSION = 10;
+	static VERSION = 11;
+	static OLDEST_VERSION = 10;
 	// What a backup keeps of each store's records, in this order, beside the uid the record is
 	// under. The rest of a record is derived (CatalogRecords.DERIVED) and is worked out again when it is
 	// saved; a book's position is its place in the backup. The exclusions are a list of their entries, sorted.
@@ -178,7 +171,7 @@ export class Backup {
 			'links',
 			'coverUrl',
 		],
-		series: ['name', 'total', 'status', 'reading', 'note', 'external', 'links'],
+		series: ['name', 'total', 'status', 'note', 'external', 'links'],
 		contributors: ['kind', 'name', 'bio', 'url', 'photo', 'portrait', 'external', 'links'],
 		places: ['name', 'parentIds', 'creatorIds', 'owner', 'note', 'external', 'links'],
 		marks: ['kind', 'bookIds', 'editionIds', 'key'],
@@ -252,12 +245,13 @@ export class Backup {
 		if (typeof version !== 'number' || !Number.isInteger(version) || version < 1)
 			throw new UnreadableBackup('version is not a version number');
 		if (version > Backup.VERSION) throw new NewerBackup(version);
-		if (version < Backup.VERSION)
+		if (version < Backup.OLDEST_VERSION)
 			throw new UnreadableBackup(
-				'backup version {version} is no longer supported. This app reads version {reads}',
+				'backup version {version} is no longer supported. This app reads versions {oldest} through {latest}',
 				{
 					version,
-					reads: Backup.VERSION,
+					oldest: Backup.OLDEST_VERSION,
+					latest: Backup.VERSION,
 				},
 			);
 	}
@@ -281,19 +275,21 @@ export class Backup {
 			const part = data[store] === undefined ? {} : data[store];
 			if (!Text.isObject(part)) throw new PhraseError('{store} is not an object', {store});
 			const fields = Backup.FIELDS[store];
+			const legacySeries = data.version === Backup.OLDEST_VERSION && store === 'series';
 			records[store] = Object.entries(part).map(([id, value], position) => {
 				if (!Text.isObject(value))
 					throw new PhraseError('{store} {id} is not an object', {store, id: Text.repr(id)});
 				const rec: Record<string, unknown> = {id};
 				for (const list of LISTS[store] || []) rec[list] = [];
 				for (const [field, v] of Object.entries(value)) {
-					if (!fields.includes(field) && !(store === 'editions' && field === 'covers'))
+					const legacyReading = legacySeries && field === 'reading';
+					if (!fields.includes(field) && !legacyReading && !(store === 'editions' && field === 'covers'))
 						throw new PhraseError('{store} {id} has a field no backup has: {field}', {
 							store,
 							id: Text.repr(id),
 							field: Text.repr(field),
 						});
-					const shape = STORE_SHAPES[store]?.[field] ?? SHAPES[field];
+					const shape = legacyReading ? LEGACY_SERIES_READING : SHAPES[field];
 					if (shape && !shape[0](v))
 						throw new PhraseError('{store} {id}: {field} is not {shape}', {
 							store,
@@ -303,6 +299,8 @@ export class Backup {
 						});
 					rec[field] = v;
 				}
+				if (store === 'series' && 'reading' in rec)
+					return CatalogRecords.withSeriesStatus(rec as {status?: SeriesStatus; reading?: unknown});
 				if (store === 'editions' && 'covers' in rec) {
 					rec.coverUrl ??= Cover.storedUrl(rec.covers);
 					delete rec.covers;

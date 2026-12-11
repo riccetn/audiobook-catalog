@@ -30,8 +30,7 @@ import {
 	BookList,
 	bookGroups,
 	readOrdered,
-	readingOptions,
-	readingPill,
+	SERIES_LISTENING_LABELS,
 	statusPill,
 	coverImage,
 	watchCoversBox,
@@ -339,21 +338,6 @@ export function showMore(): Promise<void> {
 type SeriesRow = {rec: SeriesRecord; info: Series | undefined; authors: {id: string; name: string}[]};
 
 /**
- * A series' info, from its record; undefined when it has none.
- */
-const seriesInfoOf = (rec: SeriesRecord): Series | undefined =>
-	CatalogRecords.hasInfo('series', rec)
-		? new Series(rec.name, {
-				total: rec.total,
-				status: rec.status,
-				reading: rec.reading,
-				note: rec.note,
-				external: rec.external,
-				links: rec.links,
-			})
-		: undefined;
-
-/**
  * The series the search and filters find, by name, and whether the Standalone card is shown too (not when a
  * filter is on, as those books are no series).
  */
@@ -362,7 +346,7 @@ function seriesRows(): {rows: SeriesRow[]; standalone: boolean; filtered: boolea
 	let rows: SeriesRow[] = OVERVIEW.series
 		.map(rec => ({
 			rec,
-			info: seriesInfoOf(rec),
+			info: CatalogRecords.seriesOf(rec),
 			authors: [...new Set(rec.authorIds)]
 				.filter(id => OVERVIEW.authors.has(id))
 				.map(id => ({id, name: OVERVIEW.authors.get(id) as string}))
@@ -375,9 +359,14 @@ function seriesRows(): {rows: SeriesRow[]; standalone: boolean; filtered: boolea
 		);
 	const onlyMissing = missingOn();
 	if (onlyMissing) rows = rows.filter(({rec}) => (rec.missing || []).length);
-	const reading = fieldById('readingFilter').value;
-	if (reading) rows = rows.filter(({rec}) => (rec.reading ?? NO_READING) === reading);
-	const filtered = onlyMissing || !!reading;
+	const status = fieldById('readingFilter').value;
+	if (status)
+		rows = rows.filter(({info}) =>
+			Series.isRelease(status)
+				? Series.releaseOf(info?.status) === status
+				: (Series.listeningOf(info?.status) ?? NO_READING) === status,
+		);
+	const filtered = onlyMissing || !!status;
 	return {rows, standalone: !filtered && OVERVIEW.standalone > 0 && (!q || 'standalone'.includes(q)), filtered};
 }
 
@@ -445,8 +434,7 @@ function seriesCard(row: SeriesRow): HTMLElement {
 				),
 			strip(rec),
 			buildElement('p', {class: 'cardAmount'}, seriesAmount(row, fan ? fan.sets : 0)),
-			(info?.reading || info?.status) &&
-				buildElement('p', {class: 'cardPills'}, readingPill(info?.reading), statusPill(info?.status)),
+			info?.status && buildElement('p', {class: 'cardPills'}, statusPill(info.status)),
 		),
 	);
 }
@@ -561,7 +549,7 @@ export function render() {
 				['author', VIEW === 'books' ? fieldById('authorFilter').value : ''],
 			]),
 	);
-	if (!TOTAL_BOOKS && !CATALOG.books.length) {
+	if (!TOTAL_BOOKS && !CATALOG.books.length && (VIEW === 'books' || !OVERVIEW.series.length)) {
 		showEmptyCatalog();
 		return;
 	}
@@ -611,8 +599,9 @@ function showFilterCount() {
 //   #view=books&q=gull&author=...&genre=...&read=2024 (or read=undated, or read=reading)&sort=read   the books
 // The series and the books were pages of their own (index.html and books.html), whose addresses come here.
 
-/** @returns the reading filter's value an address's `reading` names: '' for one it doesn't have */
-const readingFilterValue = (value: string): string => (Series.isReading(value) || value === NO_READING ? value : '');
+/** The series filter values use the existing `reading` address parameter. */
+const readingFilterValue = (value: string): string =>
+	Series.isReading(value) || Series.isRelease(value) || value === NO_READING ? value : '';
 
 /** @returns the address of what is shown now */
 function addressNow(): string {
@@ -683,7 +672,11 @@ byId('missingFilter').addEventListener('click', () => {
 });
 fillElement(
 	byId('readingFilter'),
-	readingOptions(spell('Any listening'), [[NO_READING, spell('No listening status')]]),
+	buildElement('option', {value: ''}, spell('Any series status')),
+	buildElement('option', {value: 'ongoing'}, spell('Any ongoing')),
+	buildElement('option', {value: 'complete'}, spell('Any complete')),
+	Series.READINGS.map(reading => buildElement('option', {value: reading}, spell(SERIES_LISTENING_LABELS[reading]))),
+	buildElement('option', {value: NO_READING}, spell('No listening status')),
 );
 byId('viewSeries').addEventListener('click', () => void setView('series'));
 byId('viewBooks').addEventListener('click', () => void setView('books'));

@@ -2084,6 +2084,7 @@ test("the Edit page's Ask the catalogs fills in the series panel too, and Review
 	assert.equal(els.sf_fill.innerHTML, '', 'nothing is asked until Ask the catalogs is pressed');
 	assert.equal(els.seriesFillBtn, undefined, 'one button asks about both the series and its books');
 	els.sf_total.value = 'many';
+	els.sf_status.value = 'paused';
 	els.askBtn.listeners.click[0]();
 	await ctx.ASKING;
 	await idle();
@@ -2105,11 +2106,11 @@ test("the Edit page's Ask the catalogs fills in the series panel too, and Review
 			['Its id on Goodreads: 6611', false],
 		],
 	);
-	assert.equal(els.sf_status.value, '');
+	assert.equal(els.sf_status.value, 'paused');
 	ticks[3].checked = true;
 	els.sf_fillAdd.listeners.click[0]();
 	assert.equal(els.sf_total.value, 'many');
-	assert.equal(els.sf_status.value, 'complete');
+	assert.equal(els.sf_status.value, 'paused-complete');
 	assert.equal(els.sf_ext_hardcover.value, '3102');
 	assert.equal(els.sf_ext_goodreads.value, '6611');
 	assert.equal(els.sf_ext_wikidata.value, '');
@@ -2118,7 +2119,7 @@ test("the Edit page's Ask the catalogs fills in the series panel too, and Review
 	assert.ok(await saveEdit(page));
 	assert.deepEqual((await kept(storage)).seriesInfo['Gull Isle'], {
 		total: 'many',
-		status: 'complete',
+		status: 'paused-complete',
 		ext: {goodreads: '6611', hardcover: '3102'},
 	});
 	assert.ok(

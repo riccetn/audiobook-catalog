@@ -727,7 +727,7 @@ test('validation: series-info must be well formed, and may be for a series no bo
 	const books = [{t: 't', a: ['a'], s: 'Real'}];
 	const errors = Check.validate(books, {
 		Ghost: {total: 2, status: 'ongoing', note: 'n'},
-		Real: {total: 0, status: 'paused', note: '', url: 'https://example.com/', extra: 1},
+		Real: {total: 0, status: 'finished-ongoing', note: '', url: 'https://example.com/', extra: 1},
 	}).errors.join('\n');
 	assert.ok(!errors.includes('Ghost'), 'a series of its own, with no books');
 	for (const needle of ['status must be', 'total must be', 'unknown keys']) {
@@ -2386,7 +2386,7 @@ test("the errors that stop an import are the books', not the series info's", () 
 			{t: 'Gull Song', a: ['Ann Vale'], s: 'Gull Isle', e: [{d: '2020-01-01'}]},
 			{t: 'Lone', a: ['Ann Vale'], sn: '2', e: [{d: '2020-01-01'}]},
 		],
-		seriesInfo: {'Gull Isle': {total: 0, status: 'paused'}},
+		seriesInfo: {'Gull Isle': {total: 0, status: 'finished-ongoing'}},
 	});
 	assert.equal(Check.check(catalog).errors.length, 3);
 	assert.deepEqual(Check.bookErrors(catalog), ["book #1 ('Lone'): has a series number but no series"]);
@@ -2638,7 +2638,7 @@ test('a backup reads back as the catalog it was written from, ids and marks too'
 
 test('backups in older formats are refused', () => {
 	const current = Backup.write(backupCatalog());
-	for (const version of Array.from({length: Backup.VERSION - 1}, (_, i) => i + 1)) {
+	for (const version of Array.from({length: Backup.OLDEST_VERSION - 1}, (_, i) => i + 1)) {
 		assert.throws(() => Backup.read({...current, version}), /no longer supported/);
 		assert.throws(() => Backup.records({...current, version}), /no longer supported/);
 	}
@@ -2716,8 +2716,8 @@ test('a malformed backup is refused, saying why', () => {
 	odd.books[id(odd)].number = 5;
 	assert.throws(() => Backup.read(odd), /: number is not a text/);
 	const status = backup();
-	Object.values<any>(status.series)[0].status = 'paused';
-	assert.throws(() => Backup.read(status), /: status is not ongoing or complete/);
+	Object.values<any>(status.series)[0].status = 'finished-ongoing';
+	assert.throws(() => Backup.read(status), /: status is not a series status/);
 });
 
 test('merging a backup: a series or person it has under our id but another name is ours, renamed on one side', () => {
@@ -6667,7 +6667,7 @@ test('sync: the copy is the backup compressed and encrypted with the passphrase,
 	await assert.rejects(CatalogSync.open(JSON.stringify({...envelope, version: 2}), 'x'), NewerBackup);
 	const newer = await CatalogSync.seal({...backup, version: Backup.VERSION + 1}, key, 'copy-1');
 	await assert.rejects(CatalogSync.open(newer, 'a long passphrase'), NewerBackup);
-	const older = await CatalogSync.seal({...backup, version: Backup.VERSION - 1}, key, 'copy-1');
+	const older = await CatalogSync.seal({...backup, version: Backup.OLDEST_VERSION - 1}, key, 'copy-1');
 	await assert.rejects(CatalogSync.open(older, 'a long passphrase'), /no longer supported/);
 });
 
@@ -8066,11 +8066,11 @@ test('listening now: stored on the book record, found by the read filter, backed
 	assert.throws(() => Backup.read(bad), /reading/);
 });
 
-test('a series keeps where you are with it apart from whether it is complete, through records and backups', () => {
+test('series status combines release and listening in records and backups, including legacy data', () => {
 	const info = {
-		'Gull Isles': {total: 4, status: 'ongoing', reading: 'waiting', note: 'Book 5 is announced.'},
+		'Gull Isles': {total: 4, status: 'ongoing', reading: 'finished', note: 'Book 5 is announced.'},
 		'Fern Saga': {reading: 'paused'},
-		'Tide Saga': {total: 3, status: 'complete'},
+		'Tide Saga': {total: 3, status: 'complete', reading: 'reading'},
 	};
 	const catalog = catalogFixture({
 		books: [
@@ -8080,54 +8080,84 @@ test('a series keeps where you are with it apart from whether it is complete, th
 		],
 		seriesInfo: info,
 	});
-	assert.deepEqual(json(catalog.infoByName('series').get('Gull Isles')), info['Gull Isles'], 'in the order of KEYS');
-	assert.equal(catalog.seriesInfo('Fern Saga')!.reading, 'paused');
+	assert.deepEqual(json(catalog.infoByName('series').get('Gull Isles')), {
+		total: 4,
+		status: 'waiting',
+		note: 'Book 5 is announced.',
+	});
 	const records = CatalogRecords.fromCatalog(catalog);
 	assert.deepEqual(
-		records.series.map(rec => [rec.name, rec.reading]),
+		records.series.map(rec => [rec.name, rec.status]),
 		[
 			['Gull Isles', 'waiting'],
 			['Fern Saga', 'paused'],
-			['Tide Saga', undefined],
+			['Tide Saga', 'reading-complete'],
 		],
 	);
+	assert.ok(records.series.every(rec => !('reading' in rec)));
 	assert.deepEqual(json(CatalogRecords.toCatalog(records).infoByName('series')), json(catalog.infoByName('series')));
 	const backup = Backup.write(catalog);
 	assert.equal(backup.version, Backup.VERSION);
-	assert.deepEqual(
-		Object.values(backup.series).map(s => [s.name, s.reading]),
-		[
-			['Gull Isles', 'waiting'],
-			['Fern Saga', 'paused'],
-			['Tide Saga', undefined],
-		],
-	);
+	assert.ok(Object.values(backup.series).every(rec => !('reading' in rec)));
 	assert.deepEqual(json(Backup.toCatalog(json(backup)).infoByName('series')), json(catalog.infoByName('series')));
+	const legacy = {
+		...backup,
+		version: 10,
+		series: Object.fromEntries(
+			records.series.map(({id, name}) => [id, {name, ...info[name as keyof typeof info]}]),
+		),
+	};
+	assert.deepEqual(Backup.write(Backup.toCatalog(legacy)), backup);
+	assert.deepEqual(CatalogSync.combine(legacy, backup, legacy).conflicts, []);
+
 	const bad = json(backup);
 	Object.values<any>(bad.series)[0].reading = {since: '2026-11-20'};
+	assert.throws(() => Backup.read(bad), /has a field no backup has: 'reading'/);
+	const badLegacy = json(legacy);
+	Object.values<any>(badLegacy.series)[0].reading = {since: '2026-11-20'};
 	assert.throws(
-		() => Backup.read(bad),
-		(e: any) =>
-			/reading is not reading, waiting, paused, planned, finished or dropped/.test(Text.filled(e.phrase, false)),
+		() => Backup.read(badLegacy),
+		/reading is not reading or waiting or paused or planned or finished or dropped/,
 	);
 	const onBook = json(backup);
 	Object.values<any>(onBook.books)[0].reading = 'waiting';
 	assert.throws(() => Backup.read(onBook), /reading/);
 });
 
-test("Check: a series' reading must be one it knows, and waiting for more of a complete series is a warning", () => {
+test('series completion needs a known release status and coverage of the released total', () => {
+	const catalog = catalogFixture({
+		books: [
+			book('One', 'Ann Vale', {s: 'Fern Saga', sn: '1', r: ['2025']}),
+			book('Three', 'Ann Vale', {s: 'Fern Saga', sn: '3', r: ['2026']}),
+		],
+		seriesInfo: {'Fern Saga': {total: 2, status: 'reading-complete'}},
+	});
+	const {
+		series: [series],
+		books,
+	} = CatalogRecords.fromCatalog(catalog);
+	const last = books[1].id;
+	assert.equal(CatalogRecords.statusAfterListening(series, books, last), undefined, 'Book Two is missing');
+
+	const unnumbered = books.map(record => ({...record, number: undefined}));
+	assert.equal(CatalogRecords.statusAfterListening(series, unnumbered, last), 'finished');
+	assert.equal(CatalogRecords.statusAfterListening({...series, total: undefined}, unnumbered, last), undefined);
+	assert.equal(CatalogRecords.statusAfterListening({...series, status: 'reading'}, unnumbered, last), undefined);
+});
+
+test('series info accepts valid combined states and resolves contradictory legacy states', () => {
 	assert.deepEqual(Check.validate([], {S: {reading: 'listening'}}).errors, [
 		`series-info['S']: reading must be one of ${Text.repr(Series.READINGS.slice().sort())}`,
 	]);
-	assert.deepEqual(Check.validate([], {S: {status: 'complete', reading: 'waiting'}}), {
-		errors: [],
-		warnings: ["series-info['S']: you are waiting for the next book of a series that is complete"],
-	});
-	for (const reading of Series.READINGS)
-		assert.deepEqual(Check.validate([], {S: {status: 'ongoing', reading}}), {errors: [], warnings: []}, reading);
+	assert.deepEqual(json(Series.fromJSON('S', {status: 'complete', reading: 'waiting'})), {status: 'finished'});
+	assert.deepEqual(json(Series.fromJSON('S', {status: 'ongoing', reading: 'finished'})), {status: 'waiting'});
+	for (const status of Series.STATUSES) {
+		assert.deepEqual(Check.validate([], {S: {status}}), {errors: [], warnings: []}, status);
+		assert.equal(Series.statusFor(Series.releaseOf(status), Series.listeningOf(status)), status);
+	}
 	// one it doesn't know is kept aside, as it was, for the Check
 	assert.deepEqual(json(Series.fromJSON('S', {reading: 'listening'})), {reading: 'listening'});
-	assert.deepEqual(Series.fromJSON('S', {reading: 'listening'}).reading, undefined);
+	assert.equal(Series.fromJSON('S', {reading: 'listening'}).status, undefined);
 });
 
 test("listening now: a book you are listening to for the first time isn't exported or sent as read; one listened to before is", () => {

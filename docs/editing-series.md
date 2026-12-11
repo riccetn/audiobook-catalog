@@ -27,14 +27,13 @@ among its fields and no list beside them, and `+ Add a book` (on _Home_, the _Li
 
 ## The series
 
-**Series details**, its name (a new name renames it on every book in it), how many books are released, whether it is
-ongoing or complete (or unknown), your listening status (where you are with it: listening now, waiting for the next book, paused to
-come back to, meaning to start it, finished or dropped; also set from **Your listening** on the series' page), a note,
+**Series details** includes the name (a new name renames it on every book in it), how many books are released,
+the **Series status** that combines your listening progress with whether more books are expected, a note,
 its ids in other catalogs (_In other catalogs_ shows a field for each catalog it has an id in, and **+ Add an id** the
 field of another), and links to other pages about it, one per line (a catalog's page among them goes to its id field
 when that is empty, which then shows). **Open its page** opens the series' page. **Remove series** takes it off its books and removes it; it
-asks you to save or discard your changes first. Any of these may be left empty: a series without a total or a
-status shows neither on its pages, rather than guessing. See [Everyday workflows](workflows.md).
+asks you to save or discard your changes first. Each detail is optional. You can also set **Series status** next to
+**Edit** on the series page. See [Everyday workflows](workflows.md).
 
 **Ask the catalogs** (in the bar on top, below) also asks the other catalogs what they have about the series: its
 id there, how many books it has, whether it is complete. A catalog the series has an id in is asked by that id;

@@ -4,7 +4,7 @@
 // after. #standalone is the same page for the books in no series. The list of every series is the Library's
 // (library.html, library.ts); the book cards and covers are book-list.ts's; loading and saving live in store.ts.
 import {Series} from './modules/series.js';
-import type {SeriesReading} from './modules/series.js';
+import type {SeriesStatus} from './modules/series.js';
 import {Cover} from './modules/cover.js';
 import type {Book} from './modules/book.js';
 import {
@@ -28,7 +28,8 @@ import {
 	BookList,
 	STANDALONE,
 	readOrdered,
-	readingOptions,
+	seriesStatusLabel,
+	seriesStatusOptions,
 	seriesLinks,
 	totalText,
 	watchCoversBox,
@@ -116,14 +117,14 @@ export function refreshView(): Promise<void> {
 export const showMore = () => LIST.showMore(render);
 
 export function render() {
-	if (!TOTAL_BOOKS && !CATALOG.books.length) {
+	const name = shownSeriesName();
+	if (!TOTAL_BOOKS && !CATALOG.books.length && name === null) {
 		showEmptyCatalog();
-		byId('seriesReadingBox').hidden = true;
+		byId('seriesStatusBox').hidden = true;
 		byId('seriesEdit').hidden = true;
 		return;
 	}
 	const standalone = SERIES_FILTER === STANDALONE;
-	const name = shownSeriesName();
 	const label = standalone ? spell('Standalone books') : name || spell('No such series');
 	byId('pageTitle').textContent = label;
 	document.title = spell('{page} — Audiobook Catalog', {page: label});
@@ -135,7 +136,7 @@ export function render() {
 /**
  * The series' band: tinted with its covers' palette, its covers fanned, its authors, how much of it you have,
  * where you are with it, Edit, + Add a book and its pages elsewhere. The Standalone books' has no tint, no
- * listening status and no Edit, as they are no series.
+ * series status and no Edit, as they are no series.
  */
 function renderBand(name: string | null, books: Book[]) {
 	const standalone = SERIES_FILTER === STANDALONE;
@@ -160,11 +161,12 @@ function renderBand(name: string | null, books: Book[]) {
 			? seriesText(name)
 			: '';
 
-	const reading = info?.reading ?? '';
-	const box = byId('seriesReadingBox');
+	const status = info?.status;
+	const listening = Series.listeningOf(status);
+	const box = byId('seriesStatusBox');
 	box.hidden = name === null;
-	box.className = reading ? `seriesReading pill ${reading}` : 'seriesReading pill';
-	fieldById('seriesReading').value = reading;
+	box.className = listening ? `seriesStatus pill ${listening}` : 'seriesStatus pill';
+	fieldById('seriesStatus').value = status ?? '';
 	const edit = byId('seriesEdit');
 	edit.hidden = name === null;
 	if (name !== null && SERIES_FILTER !== null) edit.setAttribute('href', editPageHref(SERIES_FILTER));
@@ -187,8 +189,7 @@ function renderBand(name: string | null, books: Book[]) {
 }
 
 /**
- * What a series' band says of it under its name: how many of its titles you have, of how many released, and
- * whether its author means to write more: "4 of 5 books, ongoing". A box set is no title more.
+ * How many of a series' titles you have, of how many released. A box set is no title more.
  * @param name the series'
  */
 function seriesText(name: string): string {
@@ -196,22 +197,10 @@ function seriesText(name: string): string {
 	const info = CATALOG.seriesInfo(name);
 	const owned = Series.owned(books);
 	const total = totalText(info);
-	const status = info?.status;
 	if (!books.length) return total ? spell('No books yet, {total} released', {total}) : spell('No books yet');
 	// a total kept as typed, not a number, is said as it is
 	const values = {owned, books: /^\d+$/.test(total) ? plural(Number(total), 'book') : total};
-	if (total)
-		return status === 'complete'
-			? spell('{owned} of {books}, complete', values)
-			: status === 'ongoing'
-				? spell('{owned} of {books}, ongoing', values)
-				: spell('{owned} of {books}', values);
-	const counted = {books: plural(owned, 'book')};
-	return status === 'complete'
-		? spell('{books}, complete', counted)
-		: status === 'ongoing'
-			? spell('{books}, ongoing', counted)
-			: spell('{books}', counted);
+	return total ? spell('{owned} of {books}', values) : plural(owned, 'book');
 }
 
 /**
@@ -386,41 +375,34 @@ function showAddress() {
 addEventListener('popstate', showAddress);
 addEventListener('hashchange', showAddress);
 
-fillElement(byId('seriesReading'), readingOptions(spell('No listening status')));
-byId('seriesReading').addEventListener('change', () => setReading(fieldById('seriesReading').value));
-
-/** What the series' page says when you say where you are with it. */
-const READING_SAVED: Record<SeriesReading, string> = {
-	reading: 'Listening to {series} now.',
-	waiting: 'Waiting for the next book of {series}.',
-	paused: 'Paused {series}, to come back to it.',
-	planned: 'Meaning to start {series}.',
-	finished: 'Finished {series}.',
-	dropped: 'Dropped {series}.',
-};
+fillElement(byId('seriesStatus'), seriesStatusOptions());
+byId('seriesStatus').addEventListener('change', () => setStatus(fieldById('seriesStatus').value));
 
 /**
- * Where you are with the series shown, as its picker in the band says ('' for not set): saved at once, with Undo.
+ * Save the selected series status at once, with Undo.
  */
-export function setReading(value: string) {
+export function setStatus(value: string) {
 	const id = SERIES_FILTER;
 	const name = shownSeriesName();
 	if (id === null || name === null) return;
-	const reading = Series.isReading(value) ? value : undefined;
-	const before = CATALOG.series.get(id)?.reading;
-	if (reading === before) return;
-	const put = (to: SeriesReading | undefined) => {
+	const status = Series.isStatus(value) ? value : undefined;
+	if (value && !status) return;
+	const before = CATALOG.series.get(id)?.status;
+	if (status === before) return;
+	const put = (to: SeriesStatus | undefined) => {
 		const info = CATALOG.series.get(id) || new Series(name);
-		info.reading = to;
+		info.status = to;
 		// a series left with no info keeps none, as the Edit page leaves it
 		if (Object.keys(info.toJSON()).length) CATALOG.series.set(id, info);
 		else CATALOG.series.delete(id);
 		persist();
 		refreshView();
 	};
-	put(reading);
+	put(status);
 	showIoStatus(
-		spell(reading ? READING_SAVED[reading] : 'No listening status for {series}.', {series: name}),
+		status
+			? spell('Set {series} to {status}.', {series: name, status: seriesStatusLabel(status)})
+			: spell('Cleared the series status for {series}.', {series: name}),
 		false,
 		() => put(before),
 	);

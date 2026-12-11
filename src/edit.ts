@@ -67,7 +67,7 @@ import {
 	idMenu,
 } from './id-fields.js';
 import {lookupIdFields, lookupBookId, keyedClients, savedServer, fetchViaProxy} from './connections.js';
-import {coverImage, editionText, totalText, readingOptions, READING_CHOICES} from './book-list.js';
+import {coverImage, editionText, totalText, seriesStatusOptions, seriesStatusLabel} from './book-list.js';
 import {comboField, newNames, refreshNewNotes} from './combo-box.js';
 import type {NewNote} from './combo-box.js';
 import type {Child, FormField} from './dom.js';
@@ -2171,7 +2171,13 @@ async function askAboutBooks(part: {kind: 'series' | 'author'; name: string}): P
 	if (id !== null) {
 		const name = catalog.nameOf('series', id);
 		if (name !== undefined && name !== part.name) catalog.renameEntry('series', name, part.name);
-		catalog.series.set(catalog.idFor('series', part.name), new Series(part.name, seriesLookupInfo(id)));
+		catalog.series.set(
+			catalog.idFor('series', part.name),
+			new Series(part.name, {
+				...seriesLookupInfo(id),
+				status: seriesFormStatus(),
+			}),
+		);
 	}
 	// one book's page asks about that book only, not the rest of its series or author's
 	RUN = await catalogs.runCatalogs(
@@ -2762,17 +2768,8 @@ function seriesChanges(name: string): string[] {
 		wasTotal = info ? totalText(info) : '';
 	if (total !== wasTotal) out.push(fieldChange('Books released', total || spell('(empty)')));
 	const status = fieldById('sf_status').value,
-		wasStatus = info ? String(info.toJSON().status ?? '') : '';
-	if (status !== wasStatus) out.push(fieldChange('Status', spell(status || 'unknown')));
-	const reading = fieldById('sf_reading').value,
-		wasReading = info ? String(info.toJSON().reading ?? '') : '';
-	if (reading !== wasReading)
-		out.push(
-			fieldChange(
-				'Your listening',
-				Series.isReading(reading) ? spell(READING_CHOICES[reading]) : spell('not set'),
-			),
-		);
+		wasStatus = info?.status ?? '';
+	if (status !== wasStatus) out.push(fieldChange('Series status', seriesStatusLabel(seriesFormStatus())));
 	const note = Text.tidy(fieldById('sf_note').value);
 	if (note !== (info ? info.note || '' : '')) out.push(fieldChange('Note', note || spell('(empty)')));
 	const ext = readExternalFields('sf_ext_', 'series', info ? info.external : {});
@@ -2814,15 +2811,13 @@ async function readSeriesPanel(): Promise<{newName: string; entry: Series | null
 		return showError(spell('Not an id or address there: {bad}.', {bad: external.bad.join('; ')}));
 	const links = Text.parseLinks(fieldById('sf_links').value);
 	const status = fieldById('sf_status').value;
-	const reading = fieldById('sf_reading').value;
 	// a series needs none of these; with all of them empty, it keeps none
-	if (!(totalTyped || status || reading || note || Object.keys(external.ids).length || links.length))
+	if (!(totalTyped || status || note || Object.keys(external.ids).length || links.length))
 		return {newName, entry: null, note: looked.note};
 	// unchecked as typed: the Check below says what is wrong with the total or status; what is left empty is unknown
 	const typed: Record<string, unknown> = {
 		...(totalTyped ? {total: /^\d+$/.test(totalTyped) ? parseInt(totalTyped, 10) : totalTyped.toLowerCase()} : {}),
 		...(status ? {status} : {}),
-		...(reading ? {reading} : {}),
 		...(note ? {note} : {}),
 	};
 	if (Object.keys(external.ids).length) typed.ext = ExternalCatalog.order(external.ids);
@@ -3177,13 +3172,18 @@ async function removeBook() {
 }
 
 // ------------------------------------------------------------------ Fill in the series from other catalogs
+function seriesFormStatus() {
+	const status = fieldById('sf_status').value;
+	return Series.isStatus(status) ? status : undefined;
+}
+
 /** What the series panel currently has for catalog lookups. */
 function seriesLookupInfo(id: string): EntryInfo {
 	const total = fieldById('sf_total').value.trim().toLowerCase();
-	const status = fieldById('sf_status').value;
+	const status = Series.releaseOf(seriesFormStatus());
 	return {
 		...(total === 'many' ? {total} : /^\d+$/.test(total) ? {total: Number(total)} : {}),
-		...(status === 'ongoing' || status === 'complete' ? {status} : {}),
+		...(status ? {status} : {}),
 		external: readExternalFields('sf_ext_', 'series', CATALOG.series.get(id)?.external).ids,
 		links: Text.parseLinks(fieldById('sf_links').value),
 	};
@@ -3210,7 +3210,7 @@ export async function fillSeries(): Promise<void> {
 		still: () => seriesId() === id,
 		onAdd: (info, added) => {
 			fieldById('sf_total').value = info.total === undefined ? '' : String(info.total);
-			fieldById('sf_status').value = info.status || '';
+			fieldById('sf_status').value = Series.statusFor(info.status, Series.listeningOf(seriesFormStatus())) ?? '';
 			fillExternalFields('sf_ext_', 'series', info.external);
 			fieldById('sf_links').value = info.links.join('\n');
 			showChangeCount();
@@ -3380,8 +3380,7 @@ export async function loadSeries() {
 	byId('seriesPageLink').setAttribute('href', seriesPageHref(id));
 	fieldById('sf_name').value = name;
 	fieldById('sf_total').value = info ? totalText(info) : '';
-	fieldById('sf_status').value = info ? String(info.toJSON().status ?? '') : '';
-	fieldById('sf_reading').value = info ? String(info.toJSON().reading ?? '') : '';
+	fieldById('sf_status').value = info?.status ?? '';
 	fieldById('sf_note').value = info ? info.note || '' : '';
 	fillExternalFields('sf_ext_', 'series', info ? info.external : {});
 	fieldById('sf_links').value = info ? info.links.join('\n') : '';
@@ -3464,8 +3463,8 @@ export async function loadNew() {
 	render();
 }
 
-fillElement(byId('sf_reading'), readingOptions(spell('not set')));
-for (const field of ['sf_name', 'sf_total', 'sf_status', 'sf_reading', 'sf_note'])
+fillElement(byId('sf_status'), seriesStatusOptions());
+for (const field of ['sf_name', 'sf_total', 'sf_status', 'sf_note'])
 	byId(field).addEventListener('change', showChangeCount);
 byId('sf_name').addEventListener('change', drawSeriesChips);
 fillElement(byId('sf_ext'), ...externalFields('sf_ext_', 'series', [], {marks: true}));
