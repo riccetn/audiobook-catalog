@@ -36,8 +36,7 @@ and prints it. In the app, open _Import & sync_, and under **Your server** paste
 key, then press **Save server**.
 
 - **The key and origins** are read from `server/.dev.vars` (`SERVER_KEY=...`, and `ALLOWED_ORIGINS` if you want
-  other pages than `make serve`'s), or from environment variables of those names. It is the file `npx wrangler dev`
-  reads too, and git ignores it.
+  other pages than `make serve`'s), or from environment variables of those names. Git ignores this file.
 - **Synced copies** are kept in `server/.local/sync.sqlite`, which git ignores. It runs the same SQL as D1, so
   everything under [Syncing devices](#syncing-devices) works here too. Delete the file to start over.
 - **Another port or your network:** `make serve PORT=8080`, or `HOST=0.0.0.0` to listen on your network
@@ -46,32 +45,31 @@ key, then press **Save server**.
 
 ## On Cloudflare
 
-You need a free Cloudflare account and Node (which you already have for the tests). From the repository:
+You need a free Cloudflare account and a [supported Node version](../README.md). Run these commands from the repository root.
 
 1. Sign up at [dash.cloudflare.com](https://dash.cloudflare.com/sign-up). Under _Workers & Pages_, pick your
    `workers.dev` subdomain when it asks.
 2. Sign in and deploy:
 
    ```sh
-   npx wrangler login      # opens the browser to let wrangler use your account
-   make deploy-server      # .\make.ps1 deploy-server on Windows; or node server/deploy.mjs
+   npm install
+   npx cf auth login       # sign in once, including if you've signed in with Wrangler before
+   make deploy-server      # .\make.ps1 deploy-server on Windows
    ```
 
    It prints the address: `https://audiobook-catalog-proxy.<subdomain>.workers.dev` (the Worker keeps the name
    it had when it was only the proxy, so the address stays the same). It also finds the D1 database
-   `audiobook-catalog-sync` by its name, makes it the first time, and binds it as `SYNC_DB` for sync. The database's
-   id is never written into `wrangler.toml`: it goes into `server/wrangler.deploy.toml`, which git ignores, and
-   later deploys take it from there (delete that file to make the next deploy look the database up again). The server makes its one table on the first sync.
+   `audiobook-catalog-sync` by name and binds it as `SYNC_DB`, creating the database if needed. The server creates
+   its table on the first sync.
 
 3. Make a key and give it to the Worker. Any long random text works, for example
    `node -e "console.log(crypto.randomUUID())"`. Then:
 
    ```sh
-   cd server
-   npx wrangler secret put SERVER_KEY     # paste the key when it asks
+   npx cf workers secrets update SERVER_KEY --worker audiobook-catalog-proxy --type secret_text
    ```
 
-   A server set up before has its key as `PROXY_KEY`, which is still read: there's no need to set it again.
+   Paste the key when prompted. Existing deployments can keep using their saved `SERVER_KEY` or `PROXY_KEY`.
 
 4. In the app, open _Import & sync_. Under **Your server**, paste the address and the key and press
    **Save server**. The status line should say the server answers, and whether sync is set up on it, and the _Your
@@ -83,11 +81,12 @@ Do step 4 in each browser you use, for example your phone. Like the Hardcover to
 kept in that browser only and never put in a backup. Any other page on the same site can read them too, so
 the same advice applies as for the [Hardcover token](hardcover.md).
 
-Always deploy with `make deploy-server`: a plain `npx wrangler deploy` deploys the server without its database,
-and sync then says it isn't set up. Without installing anything, you can also make the Worker in Cloudflare's
-dashboard, though only without sync: _Workers & Pages → Create → Worker_, paste the files of `server/` into its
-editor and deploy, then under _Settings → Variables and Secrets_ add `SERVER_KEY` as a secret and
-`ALLOWED_ORIGINS` as text (the line from `wrangler.toml`).
+`make deploy-server` rebuilds the pages before calling `cf deploy`. To validate the deployment locally, run
+`make pages` (or `.\make.ps1 pages`) and then `npm run deploy:server -- --dry-run`.
+
+For a proxy-only Worker set up in the Cloudflare dashboard, use _Workers & Pages → Create → Worker_, paste the files
+of `server/` into its editor and deploy. Under _Settings → Variables and Secrets_ add `SERVER_KEY` as a secret and
+`ALLOWED_ORIGINS` as text, using the value in `cloudflare.config.ts`.
 
 ### The app on it
 
@@ -125,7 +124,7 @@ curl -H "X-Server-Key: <your key>" https://audiobook-catalog-proxy.<subdomain>.w
 ## What it will and won't do
 
 - **Only your pages.** It answers only the app it serves itself and the origins in `ALLOWED_ORIGINS` (in
-  `server/wrangler.toml`): the app on GitHub Pages and `make serve`.
+  `cloudflare.config.ts`): the app on GitHub Pages and `make serve`.
 - **Only with the key.** Every request needs the server's key (the `SERVER_KEY` secret on Cloudflare), so a
   copy of the address alone is no use to anyone. The key is never in the repository.
 - **The proxy reaches only these catalogs.** A request names a catalog and a path in its API
@@ -179,11 +178,11 @@ synced one (Export a backup first). To keep what only this device has, Export it
 that syncs, **Merge** that backup ([Merge a backup from another device](backups.md)) and sync there.
 
 To start over (another passphrase, say), delete the copy and sync from the device whose catalog you want. On
-Cloudflare:
+Cloudflare, find the UUID of `audiobook-catalog-sync` and use it in the query.
 
 ```sh
-cd server
-npx wrangler d1 execute audiobook-catalog-sync --config wrangler.deploy.toml --remote --command "DELETE FROM sync"
+npx cf d1 list --name audiobook-catalog-sync
+npx cf d1 query <database-id> --sql "DELETE FROM sync"
 ```
 
 With `make serve`, stop it and delete `server/.local/sync.sqlite`.
@@ -193,16 +192,16 @@ thousands of books; past that, the sync says the catalog is too big.
 
 ## Changing it
 
-- **A new key:** run `npx wrangler secret put SERVER_KEY` again in `server/` (or edit `server/.dev.vars`), then
-  save the new key in the app.
+- **A new key:** repeat the `cf workers secrets update` command above (or edit `server/.dev.vars` for `make serve`),
+  then save the new key in the app.
 - **The app served from somewhere else:** add its origin (`https://name.example`, no path) to
-  `ALLOWED_ORIGINS` in `wrangler.toml` and deploy again with `make deploy-server`.
+  `ALLOWED_ORIGINS` in `cloudflare.config.ts` and deploy again with `make deploy-server`.
 - **After `git pull`:** if anything in `server/` or the app changed, deploy it again with `make deploy-server` (the
   workflow does this on every push to `main` once it has its secrets). A server
   deployed before the proxy moved under `/proxy/` makes **Check** say it's _from before this version_, and the
   catalogs that need the proxy fail, until you do. One deployed before AudiobookDB's shelves were added refuses
   the key (_your server refused it (400)_).
-- **To take it down:** run `npx wrangler delete` in `server/` and press **Remove server** in the app.
+- **To take it down:** run `npx cf workers delete audiobook-catalog-proxy` and press **Remove server** in the app.
 
 ## When something is wrong
 

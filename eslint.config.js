@@ -9,7 +9,7 @@ const UNUSED = ['error', {argsIgnorePattern: '^_'}];
 
 export default [
 	// What make pages compiles from src/ and make docs writes, and the library make pages copies from node_modules.
-	{ignores: ['public/', 'api-docs/out/']},
+	{ignores: ['public/', 'api-docs/out/', '.cloudflare/', '.wrangler/']},
 	js.configs.recommended,
 	{rules: {'no-unused-vars': UNUSED}},
 	...tseslint.configs.recommended.map(config => ({...config, files: ['**/*.ts', '**/*.mts']})),

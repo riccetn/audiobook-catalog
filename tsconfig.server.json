@@ -1,5 +1,5 @@
 {
-	"//": "The server (server/): not compiled, as Wrangler and Node (22.18 on) run TypeScript as it is by stripping its types, so it imports its own files by their .ts names and uses only TypeScript that stripping can remove (make typecheck).",
+	"//": "Check the Worker source (server/). Node runs it by stripping its types for local development and tests, and cf bundles it for Cloudflare.",
 	"compilerOptions": {
 		"strict": true,
 		"target": "es2022",

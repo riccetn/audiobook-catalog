@@ -39,7 +39,7 @@ switch ($Command) {
 		'docs          - write the API documentation from the code''s doc comments into api-docs/out/ with TypeDoc (run `npm install` once first; -Out for another folder)'
 		'clean         - delete what pages and docs write: the pages, the compiled scripts, the stylesheet, public/vendor/, public/fonts/ and the API docs (api-docs/out/, and public/api/ from the Pages workflow)'
 		'serve         - open the app at http://localhost:8000/ with its server: the catalog proxy and sync, kept in SQLite (-Port, -Bind 0.0.0.0 for your network)'
-		'deploy-server - deploy the app''s server to Cloudflare with its sync database, serving the pages too (npx wrangler login once first)'
+		'deploy-server - deploy the app''s server to Cloudflare with its sync database, serving the pages too (npx cf auth login once first)'
 	}
 	'check' {
 		# Each step runs this script again, and the first that fails stops the rest, as make does.
@@ -113,6 +113,6 @@ switch ($Command) {
 	'deploy-server' {
 		& $PSCommandPath pages
 		if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-		Invoke-Native 'node' @('server/deploy.mjs')
+		Invoke-Native 'npm' @('run', 'deploy:server')
 	}
 }

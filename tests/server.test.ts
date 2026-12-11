@@ -7,7 +7,6 @@ import {handle, allowedOrigins, KEY_HEADER, OLD_KEY_HEADER} from '../server/work
 import {upstreamUrl, CATALOG_KEY_HEADER} from '../server/proxy.ts';
 import {MAX_SYNC} from '../server/sync.ts';
 import {sqliteD1} from '../server/sqlite-d1.ts';
-import {deployConfig, keptId, shellArg, DATABASE, BINDING, DEPLOY_CONFIG} from '../server/deploy.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -322,20 +321,6 @@ test('sync: keeps one synced copy, replaced only over the revision it was read a
 	assert.equal((await (await handle(ask('/ping'), ENV, deps)).json()).sync, false);
 });
 
-test('server: the deploy binds the sync database by the id it found, in a config git ignores', () => {
-	const id = '0f0e0d0c-0b0a-4009-8807-060504030201';
-	const config = deployConfig('name = "audiobook-catalog-proxy"\nmain = "worker.js"\n\n', id);
-	assert.match(config, /^# Written by deploy\.mjs/);
-	assert.match(config, /main = "worker.js"\n\n\[\[d1_databases\]\]\n/);
-	assert.match(config, new RegExp(`binding = "${BINDING}"\ndatabase_name = "${DATABASE}"\ndatabase_id = "${id}"\n$`));
-	assert.throws(() => deployConfig('', 'not an id"\nmain = "evil.js'), /not a D1 database id/);
-	// the next deploy takes the id from the config the last one wrote, without asking Cloudflare
-	assert.equal(keptId(config), id);
-	assert.equal(keptId('name = "audiobook-catalog-proxy"\n'), null);
-	assert.ok(fs.readFileSync('.gitignore', 'utf8').split('\n').includes(`server/${DEPLOY_CONFIG}`));
-	assert.doesNotMatch(fs.readFileSync('server/wrangler.toml', 'utf8'), /database_id/, 'no id in git');
-});
-
 test('server: pages and servers from before still work: catalogs at the root, the old key header and secret', async () => {
 	const {asked, deps} = behind();
 	const old = await handle(
@@ -421,12 +406,4 @@ test('make serve: the pages from public/, everything else the server, with sync 
 	assert.equal(await (await cache.match(request))?.text(), 'kept');
 	await cache.put(request, new Response('not kept', {headers: {'Cache-Control': 'no-store'}}));
 	assert.equal(await (await cache.match(request))?.text(), 'kept');
-});
-
-test("deploy: Windows' shell gets one command line, quoted only where an argument needs it", () => {
-	assert.equal(shellArg('wrangler.deploy.toml'), 'wrangler.deploy.toml');
-	assert.equal(shellArg('--json'), '--json');
-	assert.equal(shellArg('C:\\My Projects\\x'), '"C:\\My Projects\\x"');
-	assert.equal(shellArg('a&b'), '"a&b"');
-	assert.equal(shellArg('say "hi"'), '"say ""hi"""');
 });

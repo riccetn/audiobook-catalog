@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: 24
       - if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
-        run: npm ci # Liquid, which writes the pages, and TypeDoc, which writes the docs
+        run: npm ci # Installs cf, the Worker bundler, Liquid, and TypeDoc.
       - if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: make pages
       - if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''

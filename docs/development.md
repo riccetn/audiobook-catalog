@@ -69,9 +69,10 @@ package.json          "type": "module" (every .js and .mjs file is an ES module)
 tsconfig.json, tsconfig.sw.json, tsconfig.server.json, tsconfig.tests.json    how TypeScript compiles the pages'
                         modules, the service worker on its own, and checks the server and the tests
 api-docs/             TypeDoc's settings (typedoc.json); make docs writes the API documentation into api-docs/out/
+cloudflare.config.ts  the Worker configuration for cf deploy (wrangler.config.ts holds the build settings)
 server/               the optional server, never served from public/: worker.ts lets a request in and routes it to the
-                        catalog proxy (proxy.ts, /proxy/...) or sync (sync.ts, /sync); a Cloudflare Worker (wrangler.toml,
-                        deploy.mjs), or make serve on this computer (serve.mjs, with sync in SQLite: sqlite-d1.ts)
+                        catalog proxy (proxy.ts, /proxy/...) or sync (sync.ts, /sync); a Cloudflare Worker or a local server
+                        started with make serve (serve.mjs, with sync in SQLite: sqlite-d1.ts)
 sample/               fictional demo data, used by the tests: the only data committed to git
 tests/                node:test suites (*.test.ts), including the browser smoke test
 ```
@@ -276,9 +277,9 @@ make typecheck    # check src/, server/ and tests/ without writing anything (tsc
   console names its line in `src/`. The compiled `.js` shifts lines (a line that held only a type is gone), so a
   line number from the compiled file alone, without its map, doesn't match `src/`. The service worker doesn't cache
   the maps: DevTools fetches them only while it is open.
-- **The server** (`server/*.ts`) isn't compiled: Wrangler and Node (22.18 on) run TypeScript as it is, by stripping
-  its types. So its files import each other by their `.ts` names (`allowImportingTsExtensions`) and use only
-  TypeScript stripping can remove (`erasableSyntaxOnly`: no `enum`, `namespace` or parameter properties).
+- **The server** (`server/*.ts`) runs directly in Node for local development and tests. Its files import each other
+  by their `.ts` names (`allowImportingTsExtensions`) and use syntax Node can remove by stripping types
+  (`erasableSyntaxOnly`). `cf deploy` bundles the TypeScript for Cloudflare.
 - **Imports.** The app's modules import each other by the names they are served under (`import {Book} from
 './book.js'`), which TypeScript finds as `book.ts`. A type alone comes in with `import type`
   (`verbatimModuleSyntax`), which the compiled file leaves out, so the browser loads nothing more for it.

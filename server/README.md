@@ -1,7 +1,7 @@
 # The app's server
 
 Optional, and not part of the app: nothing in `src/` imports it, and GitHub Pages never serves it. It is TypeScript
-that Wrangler and Node run as it is (`tsconfig.server.json` checks it). It does two unrelated things, each in a module of its own:
+that Node runs directly and `cf` bundles for Cloudflare (`tsconfig.server.json` checks it). It does two unrelated things, each in a module of its own:
 
 - `proxy.ts`: the catalog proxy (`/proxy/<catalog>/...`), which lets the app's pages ask catalogs whose APIs don't
   answer web pages (AudiobookDB, Audible, BookBrainz, ISFDB). It only reaches those APIs, and your AudiobookDB API
@@ -16,15 +16,14 @@ The rest:
   (`tests/server.test.ts`) and what `serve.mjs` runs.
 - `serve.mjs`: `make serve`, the app's pages from `public/` and the server beside them on this computer, with the
   key in `.dev.vars` and the synced copy in `.local/sync.sqlite` (both git-ignored). Node 22.18 or later.
-- `wrangler.toml`: the Worker's name and `ALLOWED_ORIGINS`. The key is a secret, never written here.
-- `deploy.mjs`: `make deploy-server`, which finds or makes the D1 database by name (or takes its id from the last
-  deploy's) and deploys the git-ignored `wrangler.deploy.toml` (`wrangler.toml` with the binding and the database's
-  id), so the id is never in git.
+- `../cloudflare.config.ts` sets the Worker's name, `ALLOWED_ORIGINS`, and the D1 binding by database name.
+  `../wrangler.config.ts` tells the bundler where to find the static assets.
 
-Setting it up, and saving it in the app: [docs/server.md](../docs/server.md). In short:
+Run these commands from the repository root. See [docs/server.md](../docs/server.md) for the full setup.
 
 ```sh
-npx wrangler login
+npm install
+npx cf auth login
 make deploy-server
-cd server && npx wrangler secret put SERVER_KEY
+npx cf workers secrets update SERVER_KEY --worker audiobook-catalog-proxy --type secret_text
 ```
