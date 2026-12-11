@@ -69,7 +69,7 @@ package.json          "type": "module" (every .js and .mjs file is an ES module)
 tsconfig.json, tsconfig.sw.json, tsconfig.server.json, tsconfig.tests.json    how TypeScript compiles the pages'
                         modules, the service worker on its own, and checks the server and the tests
 api-docs/             TypeDoc's settings (typedoc.json); make docs writes the API documentation into api-docs/out/
-cloudflare.config.ts  the Worker configuration for cf deploy (wrangler.config.ts holds the build settings)
+cloudflare.config.ts  the Worker configuration for cf deploy (vite.config.ts enables Cloudflare's Vite plugin)
 server/               the optional server, never served from public/: worker.ts lets a request in and routes it to the
                         catalog proxy (proxy.ts, /proxy/...) or sync (sync.ts, /sync); a Cloudflare Worker or a local server
                         started with make serve (serve.mjs, with sync in SQLite: sqlite-d1.ts)
@@ -279,7 +279,8 @@ make typecheck    # check src/, server/ and tests/ without writing anything (tsc
   the maps: DevTools fetches them only while it is open.
 - **The server** (`server/*.ts`) runs directly in Node for local development and tests. Its files import each other
   by their `.ts` names (`allowImportingTsExtensions`) and use syntax Node can remove by stripping types
-  (`erasableSyntaxOnly`). `cf deploy` bundles the TypeScript for Cloudflare.
+  (`erasableSyntaxOnly`). `cf deploy` uses Cloudflare's Vite plugin to bundle the Worker and include the pages
+  already built in `public/`.
 - **Imports.** The app's modules import each other by the names they are served under (`import {Book} from
 './book.js'`), which TypeScript finds as `book.ts`. A type alone comes in with `import type`
   (`verbatimModuleSyntax`), which the compiled file leaves out, so the browser loads nothing more for it.

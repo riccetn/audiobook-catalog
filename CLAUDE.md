@@ -381,7 +381,7 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   service worker without redirects. `handle` answers `/` with `ASSETS`' `index.html` and allows its own origin alongside
   `ALLOWED_ORIGINS`. It accepts a fetch and cache so the tests can run it in Node. The `.ts` files use erasable TypeScript
   and import each other by their `.ts` names. `make typecheck` checks them via
-  `tsconfig.server.json`, and `cf deploy` uses Wrangler to bundle them with the settings in `wrangler.config.ts`.
+  `tsconfig.server.json`, and `cf deploy` uses Cloudflare's Vite plugin to bundle them via `vite.config.ts`.
 - `tests/`: `node:test` suites (`*.test.ts`, ESM, TypeScript run as it is). They read the pages and run the modules as written and compiled in `public/`, so they run after `make pages` (`--enable-source-maps` makes a stack trace name the line in `src/`).
   - `catalog.test.ts`: unit tests of the classes in `modules/` (`Book.fromJSON` in, `JSON.stringify` out, so they compare stored shapes).
   - `service-worker.test.ts`: `sw.js` in a `vm` context with a fake network and `caches` (cache-first, versions, localhost), and `sw-app.js`'s files and hash.
