@@ -5,7 +5,7 @@
 // the Undo is gone, including Hardcover progress.
 import {Text} from './modules/text.js';
 import {Book} from './modules/book.js';
-import {CATALOG, persist} from './store.js';
+import {CATALOG, afterSaving, persist, persistSeriesListening} from './store.js';
 import {showIoStatus, spell, buildElement, dateText, STATUS_TIME} from './dom.js';
 import type {Child} from './dom.js';
 import type {ListeningChange} from './modules/shelf-sync.js';
@@ -221,13 +221,31 @@ export function changeReading(
 	page: Redraw,
 	shelf?: ListeningChange | null,
 ) {
+	const finishing = shelf?.kind === 'finished' ? CATALOG.book(id) : undefined;
+	// Each finish needs its own save so an Undo belongs to the book that completed the series.
+	if (finishing?.series && !finishing.read.length)
+		void afterSaving(() => applyReadingChange(id, change, page, shelf));
+	else applyReadingChange(id, change, page, shelf);
+}
+
+function applyReadingChange(
+	id: string,
+	change: (b: Book) => string | null,
+	page: Redraw,
+	shelf?: ListeningChange | null,
+) {
 	const b = CATALOG.book(id);
 	if (!b) return;
 	const before = {read: [...b.read], reading: b.reading && Book.readingCopy(b.reading)};
 	const message = change(b);
 	if (message === null) return;
 	page.render();
-	const saved = persist();
+	const kind = shelf?.kind;
+	const seriesSave =
+		b.series && !before.read.length && (kind === 'started' || kind === 'finished')
+			? persistSeriesListening({bookId: id, kind})
+			: undefined;
+	const saved = seriesSave?.saved ?? persist();
 	page.refresh();
 	if (shelf?.kind === 'finished' && before.reading && !b.reading)
 		shelf = {
@@ -243,7 +261,8 @@ export function changeReading(
 		now.read = before.read;
 		now.reading = before.reading;
 		page.render();
-		persist();
+		if (seriesSave) seriesSave.undo();
+		else persist();
 		page.refresh();
 	});
 }

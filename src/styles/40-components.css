@@ -110,7 +110,7 @@
 	}
 
 	/* ---------------------------------------------------------------- pills, tags and chips */
-	/* A pill: a small rounded label. Plain (a genre, a series' Ongoing or Complete) on the chip ground; a state in
+	/* A pill: a small rounded label. Plain (a genre, a release status) on the chip ground; a state in
 	   its hue, its text that hue mixed with ink so it reads on the hue's tint. */
 	.pill,
 	.status,
@@ -631,7 +631,7 @@
 		min-width: 0;
 	}
 	.coversToggle,
-	.seriesReading {
+	.seriesStatus {
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
@@ -642,11 +642,6 @@
 	.coversToggle {
 		cursor: pointer;
 		padding-inline: 4px;
-	}
-	.rowbtns .seriesReading select {
-		flex: none;
-		min-height: 34px;
-		font-weight: 500;
 	}
 	/* Phones: the filters fold away behind the Filters button (series.js, books.js), two to a row when open. */
 	@media (max-width: 600px) {

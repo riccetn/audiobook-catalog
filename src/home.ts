@@ -80,21 +80,22 @@ export function nextInSeries(
  * What Home shows (see HomeView), from the indexes' keys and the series' records, without reading any book.
  */
 async function readHome(r: CatalogReader): Promise<HomeView> {
-	const series = await r.all('series', 'byName');
+	const series = (await r.all('series', 'byName')).map(record => CatalogRecords.withSeriesStatus(record));
 	const listening = (await r.allKeys('books', 'readYears', CatalogRecords.READING)).map(String);
 	const dated = (await r.indexKeys('books', 'byLastRead')).map(([, id]) => String(id));
 	const heard = new Set([...dated, ...listening]);
 	const now = new Set(listening);
 	const upNext: HomeView['upNext'] = [];
-	for (const s of series.filter(x => x.reading === 'reading')) {
+	for (const s of series.filter(x => Series.listeningOf(x.status) === 'reading')) {
 		const keys = await r.indexKeys('books', 'bySeries', r.keyRange.bound([s.id], [s.id, []]));
 		const book = nextInSeries(keys, heard, now);
 		if (book !== null) upNext.push({series: s, book});
 	}
 	const missing = series
-		.filter(
-			s => (s.reading === 'reading' || s.reading === 'waiting') && (s.missing?.length || s.total === undefined),
-		)
+		.filter(s => {
+			const listening = Series.listeningOf(s.status);
+			return (listening === 'reading' || listening === 'waiting') && (s.missing?.length || s.total === undefined);
+		})
 		.map(s => ({series: s, numbers: s.missing || []}));
 	return {
 		books: await r.count('books'),

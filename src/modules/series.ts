@@ -6,12 +6,12 @@ import {ExternalCatalog} from './external-catalog.js';
 import type {Book} from './book.js';
 import type {Unchecked} from './text.js';
 
-export type SeriesStatus = 'ongoing' | 'complete';
-/**
- * Where you are with a series (its `status` is whether its author means to write more): listening now, waiting
- * for its next book, paused (to come back to it), meaning to start it, finished with it, or dropped.
- */
-export type SeriesReading = 'reading' | 'waiting' | 'paused' | 'planned' | 'finished' | 'dropped';
+export type SeriesRelease = 'ongoing' | 'complete';
+const LISTENING = ['reading', 'paused', 'planned', 'dropped'] as const;
+type OpenListening = (typeof LISTENING)[number];
+export type SeriesReading = OpenListening | 'waiting' | 'finished';
+/** One state records both listening progress and whether more books are expected. */
+export type SeriesStatus = SeriesRelease | SeriesReading | `${OpenListening}-${SeriesRelease}`;
 
 // "Title: Series, Book 3" (also "Volume 3", "Vol. 3", "#3" or "Book Three"). The title takes the last
 // colon, so a subtitle stays with it; a series name with a colon in it loses its first part.
@@ -54,11 +54,15 @@ const rangeText: (text: string) => string = text => text.replace(/\s*[-–]\s*/,
 
 /** A series, by its name (as the books' `series` have it), with what you keep about it. */
 export class Series {
-	static STATUSES: SeriesStatus[] = ['ongoing', 'complete'];
-	// Where you may be with a series, in the order the pages offer them.
-	static READINGS: SeriesReading[] = ['reading', 'waiting', 'paused', 'planned', 'finished', 'dropped'];
+	static RELEASES: readonly SeriesRelease[] = ['ongoing', 'complete'];
+	static READINGS: readonly SeriesReading[] = ['reading', 'waiting', 'paused', 'planned', 'finished', 'dropped'];
+	static STATUSES: readonly SeriesStatus[] = [
+		...Series.RELEASES,
+		...Series.READINGS,
+		...Series.RELEASES.flatMap(release => LISTENING.map(listening => `${listening}-${release}` as const)),
+	];
 	// The keys of a series' entry in the stored series info, in order.
-	static KEYS = ['total', 'status', 'reading', 'note', 'ext', 'links'];
+	static KEYS = ['total', 'status', 'note', 'ext', 'links'];
 	// A series number: "3", "2.5", or a box set's range "4-6" (bounds() reads one).
 	static NUMBER = /^(\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?$/;
 	// A box set of more than BOX_MAX titles is taken for a typo.
@@ -70,8 +74,6 @@ export class Series {
 	/** the number of books released so far */
 	total: number | 'many' | undefined;
 	status: SeriesStatus | undefined;
-	/** where you are with it (not known: undefined) */
-	reading: SeriesReading | undefined;
 	note: string | undefined;
 	/** its ids by external catalog: {"goodreads": "123", "hardcover": "the-lantern-coast"} */
 	external: Record<string, string>;
@@ -85,14 +87,12 @@ export class Series {
 		{
 			total,
 			status,
-			reading,
 			note,
 			external = {},
 			links = [],
 		}: {
 			total?: number | 'many';
 			status?: SeriesStatus;
-			reading?: SeriesReading;
 			note?: string;
 			external?: Record<string, string>;
 			links?: string[];
@@ -101,7 +101,6 @@ export class Series {
 		this.name = name;
 		this.total = total;
 		this.status = status;
-		this.reading = reading;
 		this.note = note;
 		this.external = {...external};
 		this.links = [...links];
@@ -119,20 +118,57 @@ export class Series {
 		const series = new Series(name);
 		for (const [k, v] of Object.entries(json)) {
 			if (k === 'total' && (typeof v === 'number' || v === 'many')) series.total = v;
-			else if (k === 'status' && Series.STATUSES.includes(v)) series.status = v;
-			else if (k === 'reading' && Series.isReading(v)) series.reading = v;
+			else if (k === 'status' && Series.isStatus(v)) series.status = v;
+			else if (
+				k === 'reading' &&
+				Series.isReading(v) &&
+				(json.status === undefined || Series.isStatus(json.status))
+			)
+				continue; // Older series-info files.
 			else if (k === 'note' && typeof v === 'string') series.note = v;
 			else if (k === 'ext' && ExternalCatalog.isIds(v)) series.external = {...v};
 			else if (k === 'links' && Array.isArray(v) && v.length && v.every(x => typeof x === 'string' && x.trim()))
 				series.links = [...v];
 			else series.extra[k] = v;
 		}
+		if (!('status' in series.extra)) series.status = Series.statusFromLegacy(series.status, json.reading);
 		return series;
 	}
 
-	/** @returns whether `value` is where you may be with a series (READINGS) */
+	static isStatus(value: unknown): value is SeriesStatus {
+		return (Series.STATUSES as readonly unknown[]).includes(value);
+	}
+
 	static isReading(value: unknown): value is SeriesReading {
-		return (Series.READINGS as unknown[]).includes(value);
+		return (Series.READINGS as readonly unknown[]).includes(value);
+	}
+
+	static isRelease(value: unknown): value is SeriesRelease {
+		return (Series.RELEASES as readonly unknown[]).includes(value);
+	}
+
+	/** Both old caught-up states described having listened to every available book. */
+	static statusFromLegacy(status: SeriesStatus | undefined, reading: unknown): SeriesStatus | undefined {
+		if (!Series.isReading(reading) || (status && !Series.isRelease(status))) return status;
+		return Series.statusFor(status, reading);
+	}
+
+	static statusFor(release: SeriesRelease | undefined, reading: SeriesReading | undefined): SeriesStatus | undefined {
+		if (!reading) return release;
+		if (reading === 'waiting' || reading === 'finished')
+			return release ? (release === 'ongoing' ? 'waiting' : 'finished') : reading;
+		return release ? `${reading}-${release}` : reading;
+	}
+
+	static releaseOf(status: SeriesStatus | undefined): SeriesRelease | undefined {
+		if (status === 'waiting') return 'ongoing';
+		if (status === 'finished') return 'complete';
+		return Series.RELEASES.find(release => status === release || status?.endsWith(`-${release}`));
+	}
+
+	static listeningOf(status: SeriesStatus | undefined): SeriesReading | undefined {
+		const listening = status?.split('-')[0];
+		return Series.isReading(listening) ? listening : undefined;
 	}
 
 	/** @returns the entry as the stored series info keeps it */
@@ -140,7 +176,6 @@ export class Series {
 		const fields: Record<string, unknown> = {
 			total: this.total,
 			status: this.status,
-			reading: this.reading,
 			note: this.note,
 			ext: ExternalCatalog.order(this.external) || undefined,
 			links: this.links.length ? [...this.links] : undefined,
@@ -249,7 +284,7 @@ export class Series {
 	 * missing book 2. Returns null when `total` is not a count (e.g. "many" or no series info), or is over
 	 * TOTAL_MAX, which is taken for a typo (Check warns of it), so it never lists millions of numbers.
 	 */
-	static missingNumbers(books: Book[], total: unknown): number[] | null {
+	static missingNumbers(books: readonly {number?: string}[], total: unknown): number[] | null {
 		if (typeof total !== 'number' || !(Number.isInteger(total) && total > 0)) return null;
 		if (total > Series.TOTAL_MAX) return null;
 		const owned = new Set();

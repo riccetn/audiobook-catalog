@@ -8,6 +8,8 @@ import {Catalog} from './catalog.js';
 import {Contributor} from './contributor.js';
 import {ExternalCatalog} from './external-catalog.js';
 import {Book} from './book.js';
+import {Series} from './series.js';
+import type {SeriesStatus} from './series.js';
 import {CatalogRecords} from './catalog-records.js';
 import type {CatalogReader} from './catalog-database.js';
 import type {Edition} from './edition.js';
@@ -115,7 +117,7 @@ export class CatalogStats {
 	 */
 	named(
 		kind: NamedKind,
-	): Counted<{total?: unknown; status?: unknown; bio?: string; external: Record<string, string>} | undefined>[] {
+	): Counted<{total?: unknown; status?: SeriesStatus; bio?: string; external: Record<string, string>} | undefined>[] {
 		const byName = new Map([...this.catalog.infoMap(kind).values()].map(info => [info.name, info]));
 		return [...this.catalog.namesOf(kind)]
 			.sort((x, y) => x.localeCompare(y))
@@ -182,7 +184,7 @@ export class CatalogStats {
 			section('series', this.named('series'), [
 				external,
 				['total', 'With a number of books', x => x.value?.total !== undefined],
-				['status', 'With a status (ongoing or complete)', x => x.value?.status !== undefined],
+				['status', 'With a known release status', x => Series.releaseOf(x.value?.status) !== undefined],
 			]),
 			...Contributor.KINDS.map(kind =>
 				section(kind, this.named(kind), [external, ['bio', 'With a bio', x => Boolean(x.value?.bio)]]),

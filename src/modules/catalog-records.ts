@@ -23,7 +23,7 @@ import type {ContributorKind} from './contributor.js';
 import type {Portrait} from './portrait.js';
 import type {Reading} from './book.js';
 import type {NamedKind} from './catalog.js';
-import type {SeriesStatus, SeriesReading} from './series.js';
+import type {SeriesStatus} from './series.js';
 import type {Mark} from './duplicates.js';
 
 /**
@@ -114,8 +114,6 @@ export interface SeriesRecord {
 	name: string;
 	total?: number | 'many';
 	status?: SeriesStatus;
-	/** where you are with it: listening now, waiting for its next book, ... (Series.READINGS) */
-	reading?: SeriesReading;
 	note?: string;
 	/** its ids by external catalog */
 	external?: Record<string, string>;
@@ -217,6 +215,10 @@ export type IndexSpec = [string, string | string[], IDBIndexParameters?];
 export type StoreSpec = {keyPath: string | string[]; indexes: IndexSpec[]};
 /** what was saved: each record as text, by its key as text */
 export type Snapshot = Map<StoreName, Map<string, string>>;
+/** The series status written alongside a book's listening change. */
+export type SeriesStatusChange = {id: string; before: SeriesStatus; after: SeriesStatus};
+export type SeriesListeningAction = {bookId: string; kind: 'started' | 'finished'};
+export type SeriesStatusAction = SeriesListeningAction | {undo: SeriesStatusChange};
 /**
  * What a save writes: the records to put and the keys to delete, by store (credits are worked out by the
  * save). `snapshot` is the records after it, for the save after that.
@@ -226,6 +228,7 @@ export type Changes = {
 	delete: Partial<Record<StoreName, IDBValidKey[]>>;
 	count: number;
 	snapshot: Snapshot;
+	seriesStatus?: SeriesStatusAction;
 };
 /** the id a series or person is stored under, by name */
 export type IdOf = (kind: NamedKind, name: string) => string;
@@ -367,7 +370,7 @@ export class CatalogRecords {
 	static READING = 'reading';
 	// The info a series' or person's record holds, beside its name.
 	static INFO: Record<'series' | 'contributors' | 'places', string[]> = {
-		series: ['total', 'status', 'reading', 'note', 'external', 'links'],
+		series: ['total', 'status', 'note', 'external', 'links'],
 		contributors: ['bio', 'url', 'photo', 'portrait', 'external', 'links'],
 		places: ['parentIds', 'creatorIds', 'owner', 'note', 'external', 'links'],
 	};
@@ -621,7 +624,6 @@ export class CatalogRecords {
 		if (info) {
 			if (info.total !== undefined) rec.total = info.total;
 			if (info.status !== undefined) rec.status = info.status;
-			if (info.reading !== undefined) rec.reading = info.reading;
 			if (info.note !== undefined) rec.note = info.note;
 			if (Object.keys(info.external).length)
 				rec.external = ExternalCatalog.order(info.external) as Record<string, string>;
@@ -638,20 +640,55 @@ export class CatalogRecords {
 	 * A series' record as it is stored (`rec`, its own fields), with what is derived worked out again from its books.
 	 */
 	static rederiveSeries(rec: SeriesRecord, books: BookRecord[]): SeriesRecord {
-		const info = new Series(rec.name, {
-			total: rec.total,
-			status: rec.status,
-			reading: rec.reading,
-			note: rec.note,
-			external: rec.external,
-			links: rec.links,
-		});
-		return CatalogRecords.seriesRecord(
-			rec.id,
-			rec.name,
-			CatalogRecords.hasInfo('series', rec) ? info : undefined,
-			books,
-		);
+		const info = CatalogRecords.seriesOf(rec);
+		return CatalogRecords.seriesRecord(rec.id, rec.name, info, books);
+	}
+
+	/** Normalize a record written before release and listening shared one state. */
+	static withSeriesStatus<T extends {status?: SeriesStatus; reading?: unknown}>(record: T): Omit<T, 'reading'> {
+		if (!('reading' in record)) return record;
+		const {reading, ...current} = record;
+		const status = Series.statusFromLegacy(current.status, reading);
+		return status === undefined ? current : {...current, status};
+	}
+
+	static seriesOf(record: SeriesRecord): Series | undefined {
+		const rec = CatalogRecords.withSeriesStatus(record);
+		return CatalogRecords.hasInfo('series', rec) ? new Series(rec.name, rec) : undefined;
+	}
+
+	/** The status reached when this book supplies the last unheard title of the released total. */
+	static statusAfterListening(
+		series: SeriesRecord,
+		books: BookRecord[],
+		finishedBookId: string,
+	): SeriesStatus | undefined {
+		const {status, total} = series;
+		const release = Series.releaseOf(status);
+		if (!release || typeof total !== 'number' || !Number.isInteger(total) || total < 1 || total > Series.TOTAL_MAX)
+			return undefined;
+		const heard = books.filter(book => book.read.length > 0);
+		if (books.every(book => !book.number)) {
+			// A fully unnumbered series can still be counted when it has one distinct title per release.
+			if (
+				heard.length !== total ||
+				books.length !== total ||
+				new Set(books.map(book => book.titleKey)).size !== total
+			)
+				return undefined;
+		} else {
+			const coversReleased = (list: BookRecord[]) =>
+				Series.missingNumbers(
+					list.filter(book => {
+						const range = Series.range(book.number);
+						return !range || range[1] - range[0] < Series.BOX_MAX;
+					}),
+					total,
+				)?.length === 0;
+			if (!coversReleased(heard) || coversReleased(heard.filter(book => book.id !== finishedBookId)))
+				return undefined;
+		}
+		return release === 'ongoing' ? 'waiting' : 'finished';
 	}
 
 	/**
@@ -856,18 +893,8 @@ export class CatalogRecords {
 		for (const s of byName(records.series)) {
 			names.set(s.id, s.name);
 			catalog.nameIds.series.set(s.name, s.id);
-			if (CatalogRecords.hasInfo('series', s))
-				catalog.series.set(
-					s.id,
-					new Series(s.name, {
-						total: s.total,
-						status: s.status,
-						reading: s.reading,
-						note: s.note,
-						external: s.external,
-						links: s.links,
-					}),
-				);
+			const info = CatalogRecords.seriesOf(s);
+			if (info) catalog.series.set(s.id, info);
 		}
 		for (const c of byName(records.contributors)) {
 			const kind = CONTRIBUTOR_KIND[c.kind];
@@ -1011,10 +1038,15 @@ export class CatalogRecords {
 		for (const store of CatalogRecords.STORE_NAMES) {
 			const derived = CatalogRecords.DERIVED[store];
 			if (!derived) continue;
-			/** A record's own values, as text. Treat conversion of an older cover as the same value. */
+			/** A record's own values, as text, with older fields converted before comparison. */
 			const own = (rec: Record<string, any> | undefined): string | undefined => {
 				if (!rec) return undefined;
-				const current = store === 'editions' ? CatalogRecords.withCoverUrl(rec) : rec;
+				const current =
+					store === 'editions'
+						? CatalogRecords.withCoverUrl(rec)
+						: store === 'series'
+							? CatalogRecords.withSeriesStatus(rec)
+							: rec;
 				return JSON.stringify(
 					Object.entries(current)
 						.filter(([k]) => !derived.includes(k))

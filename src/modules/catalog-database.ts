@@ -7,7 +7,7 @@ import {Contributor} from './contributor.js';
 import type {BackupJSON} from './backup.js';
 /** the synced copy this browser last read or sent (`copy` names it, see CatalogSync.seal) */
 export type SyncBase = {revision: number; copy: string; backup: BackupJSON; at: string; server?: string};
-import type {RecordSet, RecordOf, StoreName, Changes} from './catalog-records.js';
+import type {RecordSet, RecordOf, StoreName, Changes, SeriesStatusChange} from './catalog-records.js';
 
 /** What a save finds when another tab saved since this page last read or wrote the catalog. */
 export class CatalogConflict extends Error {
@@ -390,7 +390,7 @@ class SaveTransaction {
 	/**
 	 * @param positions the positions given to the books added, by id
 	 */
-	async write(changes: Changes, positions: Map<string, number>) {
+	async write(changes: Changes, positions: Map<string, number>): Promise<SeriesStatusChange | undefined> {
 		const put = changes.put,
 			del = changes.delete;
 		const puts = <S extends StoreName>(store: S): RecordOf<S>[] => put[store] || [];
@@ -412,6 +412,13 @@ class SaveTransaction {
 			for (const key of await this.keysIn('credits', 'bookId', id))
 				affectedPeople.add((key as IDBValidKey[])[0] as string);
 		}
+		const action = changes.seriesStatus;
+		const listening = action && 'bookId' in action ? action : undefined;
+		const listenedBook = listening && puts('books').find(book => book.id === listening.bookId);
+		const beforeListen = listenedBook && oldBooks.get(listenedBook.id);
+		const undo = action && 'undo' in action ? action.undo : undefined;
+		if (undo) affectedSeries.add(undo.id);
+		let statusChange: SeriesStatusChange | undefined;
 		/** series, people and places whose name changes, so their books' search text does */
 		const renamed: Map<string, 'series' | 'contributors' | 'places'> = new Map();
 		for (const [store, list] of [
@@ -551,8 +558,26 @@ class SaveTransaction {
 				this.os('series').delete(id);
 				continue;
 			}
-			const fresh = CatalogRecords.rederiveSeries(CatalogRecords.ownFields('series', rec) as SeriesRecord, books);
-			this.os('series').put({...fresh, ...CatalogRecords.ownFields('series', rec)});
+			const own = CatalogRecords.withSeriesStatus(CatalogRecords.ownFields('series', rec) as SeriesRecord);
+			let status = undo?.id === id && own.status === undo.after ? undo.before : undefined;
+			if (listenedBook?.seriesId === id && beforeListen?.read.length === 0) {
+				if (listening?.kind === 'finished' && listenedBook.read.length)
+					status = CatalogRecords.statusAfterListening(own, books, listenedBook.id);
+				else if (
+					listening?.kind === 'started' &&
+					!beforeListen.reading &&
+					listenedBook.reading &&
+					!listenedBook.read.length &&
+					own.status === 'waiting'
+				)
+					status = 'reading-ongoing';
+			}
+			if (status && own.status && own.status !== status) {
+				statusChange = {id, before: own.status, after: status};
+				own.status = status;
+			}
+			const fresh = CatalogRecords.rederiveSeries(own, books);
+			this.os('series').put({...fresh, ...own});
 		}
 		for (const id of affectedPeople) {
 			const rec = await this.get('contributors', id);
@@ -590,6 +615,7 @@ class SaveTransaction {
 			const fresh = CatalogRecords.rederivePlace(own, bookCount);
 			this.os('places').put({...fresh, ...own});
 		}
+		return statusChange;
 	}
 }
 
@@ -752,7 +778,7 @@ export class CatalogDatabase {
 		expected: number | null,
 		replace = false,
 		syncBase?: SyncBase,
-	): Promise<{revision: number; positions: Map<string, number>}> {
+	): Promise<{revision: number; positions: Map<string, number>; seriesStatus?: SeriesStatusChange}> {
 		const tx = this.db.transaction(CatalogDatabase.ALL_STORES, 'readwrite');
 		const done = committed(tx);
 		const positions: Map<string, number> = new Map();
@@ -763,15 +789,15 @@ export class CatalogDatabase {
 			if (revision !== expected) throw new CatalogConflict();
 			// A full replacement can reuse names under other ids. Clear and rebuild in the same transaction.
 			if (replace) for (const store of CatalogRecords.STORE_NAMES) tx.objectStore(store).clear();
-			await new SaveTransaction(tx, this.keyRange).write(changes, positions);
+			const seriesStatus = await new SaveTransaction(tx, this.keyRange).write(changes, positions);
 			const next = (revision || 0) + 1;
 			meta.put({key: 'revision', value: next, savedAt: new Date().toISOString()});
 			if (syncBase) meta.put({key: 'sync', value: syncBase});
-			return next;
+			return {revision: next, seriesStatus};
 		};
 		try {
-			const [revision] = await Promise.all([write(), done]);
-			return {revision, positions};
+			const [result] = await Promise.all([write(), done]);
+			return {...result, positions};
 		} catch (e) {
 			try {
 				tx.abort();

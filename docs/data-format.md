@@ -6,13 +6,13 @@ fields that only exist for its indexes. Everything in it is known by its id, nev
 
 ## Backups
 
-**Export** writes version 10: a field per store, each the store's records by their id, and the exclusions
+**Export** writes version 11 with a field per store, each store's records by their id, and the exclusions
 as a sorted list of their entries. Records point at each other by id, as in the browser. (Invented data,
 ids shortened.)
 
 ```json
 {
-  "version": 10,
+  "version": 11,
   "books": {
     "b-71c2": {
       "title": "The Glass Orchard",
@@ -42,8 +42,7 @@ ids shortened.)
     "s-5e31": {
       "name": "Orchard Cycle",
       "total": 3,
-      "status": "ongoing",
-      "reading": "waiting",
+      "status": "waiting",
       "external": {"goodreads": "123"},
       "links": ["https://mira-holloway.example/orchard-cycle"]
     }
@@ -63,7 +62,7 @@ ids shortened.)
 | `version`      | `10`                                                                                                                                                                                                                      |
 | `books`        | `title`, `authorIds`, `seriesId`, `number`, `genres`, `placeIds`, `read`, `reading`, `external`, `links`, `editionIds`, in the catalog's order (what _recently added_ sorts by)                                           |
 | `editions`     | `title`, `external`, `isbn`, `narratorIds`, `publisherIds`, `released`, `minutes`, `description`, `links`, `coverUrl`; the books that list the edition reference its id                                                   |
-| `series`       | `name`, `total`, `status`, `reading`, `note`, `external`, `links`                                                                                                                                                         |
+| `series`       | `name`, `total`, `status`, `note`, `external`, `links`                                                                                                                                                                    |
 | `contributors` | `kind` (`author`, `narrator` or `publisher`), `name`, `bio`, `url`, `photo`, `portrait`, `external`, `links`                                                                                                              |
 | `places`       | `name`, `parentIds` (the places it is part of), `creatorIds` (the authors who created it), `owner` (who holds its rights), `note`, `external`, `links`                                                                    |
 | `marks`        | the marks of Tidy up's Possible duplicates: "Not duplicates" (`kind` `notDuplicates`, `bookIds`), "Keep separate" (`keepSeparate`, `bookIds`, `editionIds`, `key`), or a text mark for an unmatched entry (`text`, `key`) |
@@ -71,7 +70,7 @@ ids shortened.)
 
 Backup fields use the [database record format](#how-the-browser-keeps-it).
 The app recreates the derived fields and credits on save and keeps its own metadata.
-A part left out counts as empty. Restore, Merge and Sync use backup version 10.
+A part left out counts as empty. Restore, Merge and Sync read versions 10 and 11. Version 10 series entries are converted to a single status.
 Restore and Merge explain validation errors, including missing references, duplicate names and invalid field values.
 
 ## Catalog JSON used by Check
@@ -145,10 +144,16 @@ Use **Box sets** on _Tidy up_ to move shared editions from older catalogs to the
 See [Box sets](imports.md#box-sets) for how imports handle collections.
 
 The series info (`seriesInfo`) maps a series name (as `s` has it; a series no book is in has one too) to
-`{"total": 12, "status": "ongoing" | "complete", "reading": "waiting", "note": "...", "ext": {...}, "links": [...]}`.
-`status` is whether the series' author means to write more; `reading` is your listening status, where you are with it: `reading` (_Listening now_),
-`waiting` (for its next book), `paused` (to come back to), `planned` (meaning to start it), `finished` or
-`dropped`; left out when you haven't said (Check warns of `waiting` for a series that is `complete`).
+`{"total": 12, "status": "waiting", "note": "...", "ext": {...}, "links": [...]}`.
+
+- `ongoing` or `complete` records the release status alone.
+- `reading`, `paused`, `planned`, and `dropped` record listening progress when the release status is unknown.
+  Add `-ongoing` or `-complete` to record both, for example `reading-ongoing`.
+- `waiting` means you're caught up with an ongoing series. `finished` means you've finished listening to a complete series.
+
+When older data has both `status` and `reading`, the release status determines which caught-up state applies.
+An ongoing series marked finished becomes `waiting`, and a complete series marked waiting becomes `finished`.
+
 Each part may be left out (a series kept only by the id another catalog found for it has no `total` or
 `status` yet; _Gaps_ on _Tidy up_ lists those), but one that is there must be right.
 `total` is the number of books released so far (a total over 1000 is taken for a typo: no missing books are listed
@@ -287,7 +292,7 @@ and an edition's `bookIds`.
 | -------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `books`        | `id`                    | `title`, `authorIds`, `seriesId`, `number`, `genres`, `placeIds` (left out when it has none), `read`, `reading` (`{since, at}`, as a book's `cr`; left out when you aren't listening to it), `external` (its ids by catalog), `links`, `editionIds` (in order), `position` (the catalog's order; a book added by a page that doesn't hold them all gets the next one when saved); derived: `sortTitle`, `titleKey`, `firstAuthorKey`, `seriesKey`, `isCollection`, `numberKey`, `numberEnd`, `lastRead`, `readYears` (`"2024"`, or `"undated"` when it has no date listened and you aren't listening to it; `"reading"` too when you are), `search` (the text the search looks in), `standalone` (1 when it has no series), `words`, `externalKeys` (`"hardcover 77"`) | `byTitle` [sortTitle, id], `bySeries` [seriesId, isCollection, numberKey, numberEnd, sortTitle, id], `standalone` [standalone, sortTitle, id], `byPosition` [position, id], `byLastRead` [lastRead, id], `byAuthorTitle` and `byAuthorSeries` (import matching), `search`, `genres`, `placeIds`, `readYears`, `words`, `editionIds` and `externalKeys` (multiEntry) |
 | `editions`     | `id`                    | `bookIds` (the books that list the edition), `title` (the title it was released under, when not the book's), `external` (its ids by catalog), `isbn`, `narratorIds`, `publisherIds`, `released`, `minutes`, `description`, `links`, `coverUrl` (`img`); derived: `idKeys` (`"asin B0…"` for an ASIN on any site, `"goodreads 4242"`, `"hardcover 501"`, `"isbn 978…"`)                                                                                                                                                                                                                                                                                                                                                                                                 | `bookIds`, `idKeys`, `narratorIds`, `publisherIds` (multiEntry)                                                                                                                                                                                                                                                                                                     |
-| `series`       | `id`                    | `name`, `total`, `status`, `reading` (where you are with it, as series info's), `note`, `external`, `links`; derived: `sortName`, `bookCount`, `owned`, `missing`, `lastRead`, `authorIds` (its books' authors), `externalKeys`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `name` (unique), `byName` [sortName, id], `byStatus` [status, sortName, id], `externalKeys` (multiEntry)                                                                                                                                                                                                                                                            |
+| `series`       | `id`                    | `name`, `total`, `status` (as in series info), `note`, `external`, `links`; derived: `sortName`, `bookCount`, `owned`, `missing`, `lastRead`, `authorIds` (its books' authors), `externalKeys`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `name` (unique), `byName` [sortName, id], `byStatus` [status, sortName, id], `externalKeys` (multiEntry)                                                                                                                                                                                                                                                            |
 | `places`       | `id`                    | `name`, `parentIds`, `creatorIds` (authors' ids), `owner`, `note`, `external`, `links`; derived: `sortName`, `bookCount` (the books set there, not in the places within it), `externalKeys`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `name` (unique), `byName` [sortName, id], `parentIds` and `externalKeys` (multiEntry)                                                                                                                                                                                                                                                                               |
 | `contributors` | `id`                    | `kind` (`author`, `narrator`, `publisher`), `name`, `bio`, `url`, `photo`, `portrait`, `external`, `links`; derived: `sortName`, `bookCount` (box sets kept beside their titles left out), `boxSetCount`, `seriesCount`, `topAuthorIds` and `authorCount` (a narrator's or publisher's: the authors of most of their books, for the list), `externalKeys`                                                                                                                                                                                                                                                                                                                                                                                                              | `kindName` [kind, name] (unique), `byName` [kind, sortName, id], `externalKeys` (multiEntry)                                                                                                                                                                                                                                                                        |
 | `credits`      | [contributorId, bookId] | derived: who is credited on which book, as what, with the book's `sortTitle`, `seriesId` and `numberKey`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `byTitle` [contributorId, sortTitle, bookId], `bySeries` [contributorId, seriesId, numberKey, bookId], `bookId`                                                                                                                                                                                                                                                     |

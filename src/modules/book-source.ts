@@ -12,6 +12,7 @@ import type {Unchecked, Phrase} from './text.js';
 import {Book} from './book.js';
 import {ExternalCatalog} from './external-catalog.js';
 import type {Portrait} from './portrait.js';
+import type {SeriesRelease} from './series.js';
 
 /** a fetch of an address */
 export type Get = (url: string) => Promise<{ok: boolean; status: number; json: () => Promise<unknown>}>;
@@ -55,7 +56,7 @@ export interface EntryInfo {
 	portrait?: Portrait;
 	/** a count, or 'many' for a series kept as too long to count (no catalog answers that) */
 	total?: number | 'many';
-	status?: 'ongoing' | 'complete';
+	status?: SeriesRelease;
 	external: Record<string, string>;
 	links: string[];
 }

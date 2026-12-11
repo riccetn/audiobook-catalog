@@ -14,6 +14,9 @@ import type {
 	Snapshot,
 	StoreName,
 	SeriesRecord,
+	SeriesListeningAction,
+	SeriesStatusAction,
+	SeriesStatusChange,
 	ContributorRecord,
 	PlaceRecord,
 	CreditKind,
@@ -675,13 +678,41 @@ function storedPlace(rec: PlaceRecord): Place | undefined {
  * With `replace`, restore a whole catalog atomically when its names use different IDs.
  */
 export function persist(replace = false): Promise<boolean> {
+	return queueSave(replace);
+}
+
+/** Save a first listen and let its Undo restore any automatic series change. */
+export function persistSeriesListening(action: SeriesListeningAction) {
+	let statusChange: SeriesStatusChange | undefined;
+	const saved = queueSave(
+		false,
+		() => action,
+		change => {
+			statusChange = change;
+		},
+	);
+	return {
+		saved,
+		undo: () => queueSave(false, () => (statusChange ? {undo: statusChange} : undefined)),
+	};
+}
+
+function queueSave(
+	replace: boolean,
+	seriesStatus?: () => SeriesStatusAction | undefined,
+	onSeriesStatus?: (change: SeriesStatusChange) => void,
+): Promise<boolean> {
 	CATALOG.assignIds(); // a book or name just added has its id before the page draws it again
-	SAVING = SAVING.then(() => saveNow(replace));
+	SAVING = SAVING.then(() => saveNow(replace, seriesStatus?.(), onSeriesStatus));
 	updateNav();
 	return SAVING;
 }
 
-async function saveNow(replace: boolean): Promise<boolean> {
+async function saveNow(
+	replace: boolean,
+	seriesStatus?: SeriesStatusAction,
+	onSeriesStatus?: (change: SeriesStatusChange) => void,
+): Promise<boolean> {
 	if (!DATABASE) {
 		showIoStatus(SAVE_REFUSED, true);
 		return false;
@@ -711,10 +742,23 @@ async function saveNow(replace: boolean): Promise<boolean> {
 		const records = recordsNow();
 		const changes = CatalogRecords.changes(replace ? new Map() : SAVED, records);
 		if (!replace && !changes.count && SEEN_REVISION !== null) return true;
+		changes.seriesStatus = seriesStatus;
 		try {
 			const saved = await DATABASE.save(changes, SEEN_REVISION, replace);
 			SEEN_REVISION = saved.revision;
 			SAVED = changes.snapshot;
+			if (saved.seriesStatus) {
+				const {id, before, after} = saved.seriesStatus;
+				const info = CATALOG.series.get(id);
+				if (info?.status === before) info.status = after;
+				const rec = records.series.find(series => series.id === id);
+				if (rec)
+					SAVED.get('series')!.set(
+						JSON.stringify(id),
+						CatalogRecords.ownText('series', {...rec, status: after}),
+					);
+				onSeriesStatus?.(saved.seriesStatus);
+			}
 			// the books added have their place among all of them now
 			for (const rec of records.books) {
 				const position = saved.positions.get(rec.id);

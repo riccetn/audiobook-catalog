@@ -412,7 +412,7 @@ test('the Library opens on the series, a card each: its covers fanned on its col
 	assert.equal(standalone.querySelector('.cardAmount')!.textContent, '3 books');
 	assert.equal(standalone.querySelectorAll('.cover').length, 3);
 });
-test("a series' card has pills for where you are with it and whether its author writes more, and the list lays it out as a row", async () => {
+test("a series' card displays one combined status, and the list lays it out as a row", async () => {
 	const info = JSON.parse(DEMO_INFO);
 	info['The Lantern Coast'].reading = 'reading';
 	const files = {...DEMO, 'series-info.json': JSON.stringify(info)};
@@ -422,7 +422,7 @@ test("a series' card has pills for where you are with it and whether its author 
 	const pills = () => els.results.querySelector(`article[data-id="${lantern}"]`)!.querySelector('.cardPills')!;
 	assert.equal(
 		pills().innerHTML,
-		'<span class="pill reading" title="Listening now"><span class="dot" aria-hidden="true"></span>Listening</span><span class="pill">Ongoing</span>',
+		'<span class="pill reading"><span class="dot" aria-hidden="true"></span>Listening now (ongoing)</span>',
 	);
 	// the view menu: a list of rows, without covers, kept in this browser
 	assert.equal(els.layoutGrid.getAttribute('aria-pressed'), 'true');
@@ -435,7 +435,7 @@ test("a series' card has pills for where you are with it and whether its author 
 	assert.equal(els.layoutIcon.className, 'icon i-list');
 	assert.match(els.results.innerHTML, /^<div class="seriesCards rows">/);
 	assert.equal(els.results.querySelectorAll('.cover').length, 0, 'no covers in a list');
-	assert.equal(pills().textContent, 'ListeningOngoing');
+	assert.equal(pills().textContent, 'Listening now (ongoing)');
 	const again = await boot({files, storage});
 	assert.match(again.els.results.innerHTML, /^<div class="seriesCards rows">/);
 	assert.equal(again.run('LAYOUT'), 'list');
@@ -464,8 +464,10 @@ test("a series' page says how much of that series you own, and the Standalone pa
 		await idle();
 		return els.subtitle.textContent;
 	};
-	assert.equal(await shown(`#series=${seriesIdOf(get, 'The Lantern Coast')}`), '4 of 5 books, ongoing');
-	assert.equal(await shown(`#series=${seriesIdOf(get, 'Halloway & Finch')}`), '2 of 2 books, complete');
+	assert.equal(await shown(`#series=${seriesIdOf(get, 'The Lantern Coast')}`), '4 of 5 books');
+	assert.equal(els.seriesStatus.value, 'ongoing');
+	assert.equal(await shown(`#series=${seriesIdOf(get, 'Halloway & Finch')}`), '2 of 2 books');
+	assert.equal(els.seriesStatus.value, 'complete');
 	assert.equal(
 		await shown(`#series=${seriesIdOf(get, 'The Orchard Cycle')}`),
 		'3 books',
@@ -474,7 +476,7 @@ test("a series' page says how much of that series you own, and the Standalone pa
 	assert.equal(await shown('#standalone'), '3 standalone books');
 	assert.equal(els.pageTitle.textContent, 'Standalone books');
 	assert.equal(els.seriesAuthors.hidden, true, 'the Standalone books have authors of their own');
-	assert.equal(els.seriesReadingBox.hidden, true, 'no series to listen to');
+	assert.equal(els.seriesStatusBox.hidden, true, 'the standalone page has no series status');
 	assert.equal(els.seriesEdit.hidden, true);
 	assert.equal(els.toggleAdd.getAttribute('href'), 'edit.html#add');
 });
@@ -494,7 +496,7 @@ test("a series' page: a band in its covers' colors with them fanned, then its bo
 			new RegExp(`^<span class="cover drawn large fanned" style="--cover-bg: ${palette.bg};`),
 		);
 	assert.equal(readable(els.seriesAuthors.innerHTML), '<a href="author.html#a=Marisol+Quenby">Marisol Quenby</a>');
-	assert.equal(els.subtitle.textContent, '4 of 5 books, ongoing');
+	assert.equal(els.subtitle.textContent, '4 of 5 books');
 	assert.match(els.seriesLinks.innerHTML, />Goodreads ↗<\/a> <a [^>]*>Hardcover ↗<\/a>$/);
 	// a row a book: its number, small cover, title, length and dates listened, and a check once listened to
 	const html = readable(els.results.innerHTML);
@@ -541,27 +543,31 @@ test("a series' page: a band in its covers' colors with them fanned, then its bo
 	);
 	assert.match(readable(els.results.innerHTML), /<span class="trackMeta">Listened 2022<\/span>/);
 });
-test("a series' page says where you are with it, saved at once with Undo; the list shows it and filters by it", async () => {
+test("a series' page saves the combined status with Undo, and the Library filters by it", async () => {
 	const storage = new Map<string, string>();
-	assert.equal((await boot({storage})).els.seriesReadingBox, undefined, 'not on the list of every series');
+	assert.equal((await boot({storage})).els.seriesStatusBox, undefined, 'the Library has its own status filter');
 	const {els, get, follow} = await bootSeries('The Lantern Coast', {storage});
-	assert.equal(els.seriesReadingBox.hidden, false);
-	assert.equal(els.seriesReading.value, '', 'not set');
-	assert.equal(els.seriesReadingBox.className, 'seriesReading pill', 'a plain pill');
-	assert.match(els.seriesReading.innerHTML, /^<option value="">No listening status<\/option>/);
-	assert.match(els.seriesReading.innerHTML, /<option value="waiting">Waiting for the next book<\/option>/);
-	els.seriesReading.value = 'waiting';
-	els.seriesReading.listeners.change[0]();
+	assert.equal(els.seriesStatusBox.hidden, false);
+	assert.equal(els.seriesStatus.value, 'ongoing');
+	assert.equal(els.seriesStatusBox.className, 'seriesStatus pill', 'a plain pill');
+	assert.match(els.seriesStatus.innerHTML, /^<option value="">No series status<\/option>/);
+	const groups = els.seriesStatus.querySelectorAll('optgroup');
+	const ongoing = groups.find(group => group.getAttribute('label') === 'Ongoing series')!;
+	const complete = groups.find(group => group.getAttribute('label') === 'Complete series')!;
+	assert.ok(ongoing.querySelector('option[value="waiting"]'));
+	assert.equal(ongoing.querySelector('option[value="finished"]'), null);
+	assert.ok(complete.querySelector('option[value="finished"]'));
+	assert.equal(complete.querySelector('option[value="waiting"]'), null);
+	els.seriesStatus.value = 'waiting';
+	els.seriesStatus.listeners.change[0]();
 	await idle();
-	assert.equal(els.ioStatus.textContent, 'Waiting for the next book of The Lantern Coast. Undo');
+	assert.equal(els.ioStatus.textContent, 'Set The Lantern Coast to Waiting for the next book (ongoing). Undo');
 	// the pill takes its hue
-	assert.equal(els.seriesReadingBox.className, 'seriesReading pill waiting');
-	assert.equal(els.seriesReading.value, 'waiting');
-	// kept beside what it had: the series' own status is another thing
+	assert.equal(els.seriesStatusBox.className, 'seriesStatus pill waiting');
+	assert.equal(els.seriesStatus.value, 'waiting');
 	assert.deepEqual((await kept(storage)).seriesInfo['The Lantern Coast'], {
 		total: 5,
-		status: 'ongoing',
-		reading: 'waiting',
+		status: 'waiting',
 		note: 'book 5 is announced (fictional demo data)',
 		ext: {goodreads: '90001', hardcover: 'the-lantern-coast-sample'},
 	});
@@ -569,36 +575,36 @@ test("a series' page says where you are with it, saved at once with Undo; the li
 	const orchard = seriesIdOf(get, 'The Orchard Cycle');
 	follow(`#series=${orchard}`);
 	await idle();
-	els.seriesReading.value = 'paused';
-	els.seriesReading.listeners.change[0]();
+	els.seriesStatus.value = 'paused';
+	els.seriesStatus.listeners.change[0]();
 	await idle();
-	assert.deepEqual((await kept(storage)).seriesInfo['The Orchard Cycle'], {reading: 'paused'});
+	assert.deepEqual((await kept(storage)).seriesInfo['The Orchard Cycle'], {status: 'paused'});
 	els.ioStatus.querySelector('.undo')!.dispatch('click');
 	await idle();
 	assert.equal((await kept(storage)).seriesInfo['The Orchard Cycle'], undefined, 'nothing kept about it again');
-	assert.equal(els.seriesReading.value, '');
+	assert.equal(els.seriesStatus.value, '');
 	// listening to it now, then not set again
-	assert.match(els.seriesReading.innerHTML, /<option value="reading">Listening now<\/option>/);
-	els.seriesReading.value = 'reading';
-	els.seriesReading.listeners.change[0]();
+	assert.match(els.seriesStatus.innerHTML, /<option value="reading">Listening now<\/option>/);
+	els.seriesStatus.value = 'reading';
+	els.seriesStatus.listeners.change[0]();
 	await idle();
-	assert.equal(els.ioStatus.textContent, 'Listening to The Orchard Cycle now. Undo');
-	assert.equal(els.seriesReadingBox.className, 'seriesReading pill reading');
-	els.seriesReading.value = '';
-	els.seriesReading.listeners.change[0]();
+	assert.equal(els.ioStatus.textContent, 'Set The Orchard Cycle to Listening now. Undo');
+	assert.equal(els.seriesStatusBox.className, 'seriesStatus pill reading');
+	els.seriesStatus.value = '';
+	els.seriesStatus.listeners.change[0]();
 	await idle();
-	assert.equal(els.ioStatus.textContent, 'No listening status for The Orchard Cycle. Undo');
+	assert.equal(els.ioStatus.textContent, 'Cleared the series status for The Orchard Cycle. Undo');
 	assert.equal((await kept(storage)).seriesInfo['The Orchard Cycle'], undefined, 'nothing kept about it again');
 
 	// the Library's series show it as a pill, and its filter (kept in the address) finds the series
 	const list = await boot({storage});
 	assert.match(
 		list.els.results.innerHTML,
-		/<p class="cardPills"><span class="pill waiting" title="Waiting for the next book"><span class="dot" aria-hidden="true"><\/span>Waiting<\/span><span class="pill">Ongoing<\/span><\/p>/,
+		/<p class="cardPills"><span class="pill waiting"><span class="dot" aria-hidden="true"><\/span>Waiting for the next book \(ongoing\)<\/span><\/p>/,
 	);
 	assert.match(
 		list.els.readingFilter.innerHTML,
-		/^<option value="">Any listening<\/option>.*<option value="none">No listening status<\/option>$/,
+		/^<option value="">Any series status<\/option>.*<option value="none">No listening status<\/option>$/,
 	);
 	assert.equal(list.els.readingFilter.closest('.chip')!.classList.contains('on'), false);
 	list.els.readingFilter.value = 'waiting';
@@ -608,6 +614,10 @@ test("a series' page says where you are with it, saved at once with Undo; the li
 	assert.equal(list.els.filtersBtn.textContent, 'Filters · 1');
 	assert.equal(list.ctx.location.hash, '#reading=waiting');
 	assert.equal(list.els.readingFilter.closest('.chip')!.classList.contains('on'), true, 'the chip looks on');
+	list.els.readingFilter.value = 'ongoing';
+	list.els.readingFilter.listeners.change[0]();
+	await idle();
+	assert.deepEqual(seriesNames(list.els.results.innerHTML), ['The Lantern Coast']);
 	list.els.readingFilter.value = 'none';
 	list.els.readingFilter.listeners.change[0]();
 	await idle();

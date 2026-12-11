@@ -5,7 +5,7 @@ import {Text} from './modules/text.js';
 import {Book} from './modules/book.js';
 import type {Edition} from './modules/edition.js';
 import {Series} from './modules/series.js';
-import type {SeriesReading} from './modules/series.js';
+import type {SeriesReading, SeriesStatus} from './modules/series.js';
 import {CatalogRecords} from './modules/catalog-records.js';
 import {Cover} from './modules/cover.js';
 import type {CoverSize, DrawnCover} from './modules/cover.js';
@@ -57,84 +57,68 @@ export const authorLinks: (names: string[]) => Child[] = names => nameLinks(name
  */
 export const narratorLinks: (names: string[]) => Child[] = names => nameLinks(names, narratorPageHref);
 /**
- * A series' status, as a tag after a space; nothing when the status is unknown.
+ * A series' status as a tag after a space.
  */
-export const statusTag = (status: string | undefined): Child[] =>
-	status
-		? [
-				' ',
-				buildElement(
-					'span',
-					{class: `status ${status}`},
-					spell(status === 'complete' ? 'complete' : 'ongoing'),
-				),
-			]
-		: [];
-/** Where you are with a series, as its field and the filters offer it. */
-export const READING_CHOICES: Record<SeriesReading, string> = {
+export function statusTag(status: SeriesStatus | undefined): Child[] {
+	if (!status) return [];
+	const listening = Series.listeningOf(status);
+	return [
+		' ',
+		buildElement(
+			'span',
+			{class: listening ? `status mine mine-${listening}` : `status ${status}`},
+			Series.isRelease(status) ? spell(status) : seriesStatusLabel(status),
+		),
+	];
+}
+
+export const SERIES_LISTENING_LABELS: Record<SeriesReading, string> = {
 	reading: 'Listening now',
 	waiting: 'Waiting for the next book',
-	paused: 'Paused, to come back to',
-	planned: 'Meaning to start it',
-	finished: 'Finished it',
-	dropped: 'Dropped it',
-};
-/** Where you are with a series, as its tag says it. */
-const READING_TAGS: Record<SeriesReading, string> = {
-	reading: 'listening now',
-	waiting: 'waiting for more',
-	paused: 'paused',
-	planned: 'to listen to',
-	finished: 'finished',
-	dropped: 'dropped',
-};
-/**
- * Where you are with a series, as a tag after a space; nothing when it isn't set.
- */
-export const readingTag = (reading: SeriesReading | undefined): Child[] =>
-	reading
-		? [
-				' ',
-				buildElement(
-					'span',
-					{class: `status mine mine-${reading}`, title: spell(READING_CHOICES[reading])},
-					spell(READING_TAGS[reading]),
-				),
-			]
-		: [];
-/** Where you are with a series, as its pill says it, in a word. */
-const READING_PILLS: Record<SeriesReading, string> = {
-	reading: 'Listening',
-	waiting: 'Waiting',
 	paused: 'Paused',
 	planned: 'Planned',
-	finished: 'Finished',
+	finished: 'Finished listening',
 	dropped: 'Dropped',
 };
-/**
- * Where you are with a series, as a pill in its hue with its dot ("Listening"); nothing when it isn't set.
- */
-export const readingPill = (reading: SeriesReading | undefined): HTMLElement | false =>
-	!!reading &&
-	buildElement(
+
+export function seriesStatusLabel(status: SeriesStatus | undefined): string {
+	if (!status) return spell('No series status');
+	if (Series.isRelease(status)) return spell(status === 'ongoing' ? 'Ongoing' : 'Complete');
+	const listening = spell(SERIES_LISTENING_LABELS[Series.listeningOf(status)!]);
+	const release = Series.releaseOf(status);
+	return release ? spell('{listening} ({release})', {listening, release: spell(release)}) : listening;
+}
+
+/** One pill for the full series status, using the listening state's color when set. */
+export function statusPill(status: SeriesStatus): HTMLElement {
+	const listening = Series.listeningOf(status);
+	return buildElement(
 		'span',
-		{class: `pill ${reading}`, title: spell(READING_CHOICES[reading])},
-		buildElement('span', {class: 'dot', 'aria-hidden': 'true'}),
-		spell(READING_PILLS[reading]),
+		{class: listening ? `pill ${listening}` : 'pill'},
+		!!listening && buildElement('span', {class: 'dot', 'aria-hidden': 'true'}),
+		seriesStatusLabel(status),
 	);
-/**
- * Whether a series' author means to write more, as a plain pill ("Ongoing", "Complete"); nothing when unknown.
- */
-export const statusPill = (status: string | undefined): HTMLElement | false =>
-	!!status && buildElement('span', {class: 'pill'}, spell(status === 'complete' ? 'Complete' : 'Ongoing'));
-/**
- * The options of a field of where you are with a series: `first` (its value '', as it says), each of
- * Series.READINGS, then the `last` ones given ([value, text]).
- */
-export const readingOptions = (first: string, last: [string, string][] = []): HTMLOptionElement[] =>
-	[['', first] as [string, string], ...Series.READINGS.map(r => [r, spell(READING_CHOICES[r])]), ...last].map(
-		([value, text]) => buildElement('option', {value}, text),
-	);
+}
+
+export function seriesStatusOptions(): Child[] {
+	const option = (status?: SeriesStatus) => buildElement('option', {value: status ?? ''}, seriesStatusLabel(status));
+	return [
+		option(),
+		...(
+			[
+				['ongoing', 'Ongoing series'],
+				['complete', 'Complete series'],
+				[undefined, 'Release status unknown'],
+			] as const
+		).map(([release, label]) =>
+			buildElement(
+				'optgroup',
+				{label: spell(label)},
+				Series.STATUSES.filter(status => Series.releaseOf(status) === release).map(option),
+			),
+		),
+	];
+}
 /** the series' pages in external catalogs, then its other links (by their sites' names) */
 export const seriesLinks: (info: Series) => Child[] = info =>
 	[...externalLinks(info.external, 'series'), ...webLinks(info.links)].map(a => [' ', a]);
@@ -665,7 +649,7 @@ export function bookGroups(
 							buildElement('a', {href: seriesPageHref(id)}, name),
 							' ',
 							buildElement('span', {class: 'n'}, ownedText(group)),
-							info && [statusTag(info.status), readingTag(info.reading), seriesLinks(info)],
+							info && [statusTag(info.status), seriesLinks(info)],
 						),
 						note.length > 0 && buildElement('p', {class: 'series-note'}, note.join(' — ')),
 						buildElement(

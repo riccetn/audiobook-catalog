@@ -716,7 +716,7 @@ test('Restore and Merge refuse old backups without changing the catalog', async 
 	const {els, storage} = await boot({page: 'import.html'});
 	const before = await kept(storage);
 	const current = Backup.write(catalogFixture({books: [{t: 'Old', a: ['Me']}]}));
-	for (const backup of [{...current, version: Backup.VERSION - 1}, [{t: 'Old', a: ['Me']}], {books: []}]) {
+	for (const backup of [{...current, version: Backup.OLDEST_VERSION - 1}, [{t: 'Old', a: ['Me']}], {books: []}]) {
 		const files = [{name: 'backup.json', text: JSON.stringify(backup)}];
 		await els.importFile.listeners.change[0]({target: {files, value: ''}});
 		await idle();
@@ -861,6 +861,127 @@ test("+ Start listening on a book's details keeps where you are in it, until you
 	assert.equal(els.ioStatus.textContent, 'Stopped listening to The Salt Road. Undo');
 	assert.match(els.results.innerHTML, /class="btn accent startReading">\+ Start listening</);
 });
+test('starting the next book resumes a waiting series and Undo respects manual status changes', async () => {
+	const files = {
+		'books.json': JSON.stringify([
+			{t: 'Book One', a: ['Ann Vale'], s: 'Fern Saga', sn: '1', r: ['2025']},
+			{t: 'Book Two', a: ['Ann Vale'], s: 'Fern Saga', sn: '2'},
+		]),
+		'series-info.json': JSON.stringify({'Fern Saga': {total: 1, status: 'waiting'}}),
+	};
+	const one = await bootBook('Book One', {files});
+	const {storage} = one;
+	const status = async () => (await kept(storage)).seriesInfo['Fern Saga'].status;
+	one.els.results.querySelector('.startReading')!.dispatch('click');
+	await idle();
+	assert.equal(await status(), 'waiting', 'a reread does not resume a waiting series');
+
+	const two = await bootBook('Book Two', {storage, files: null});
+	const start = () => two.els.results.querySelector('.startReading')!.dispatch('click');
+	const undo = () => two.els.ioStatus.querySelector('.undo')!.dispatch('click');
+	start();
+	await idle();
+	assert.equal(await status(), 'reading-ongoing', 'starting the new title works before updating the released total');
+	undo();
+	await idle();
+	assert.equal(await status(), 'waiting');
+
+	start();
+	await idle();
+	const {els} = await bootSeries('Fern Saga', {storage, files: null});
+	assert.equal(els.seriesStatus.value, 'reading-ongoing');
+	els.seriesStatus.value = 'paused-ongoing';
+	els.seriesStatus.dispatch('change');
+	await idle();
+	undo();
+	await idle();
+	assert.equal(await status(), 'paused-ongoing');
+	assert.equal((await kept(storage)).books.find((book: any) => book.t === 'Book Two').cr, undefined);
+	start();
+	await idle();
+	assert.equal(await status(), 'paused-ongoing', 'starting a book preserves a manually paused status');
+});
+
+test('finishing the last unheard releases on Home catches up an ongoing series, with Undo', async () => {
+	const files = {
+		'books.json': JSON.stringify([
+			{t: 'Book One', a: ['Ann Vale'], s: 'Fern Saga', sn: '1', r: ['2025']},
+			{t: 'Book Two', a: ['Ann Vale'], s: 'Fern Saga', sn: '2'},
+			{t: 'Books Two and Three', a: ['Ann Vale'], s: 'Fern Saga', sn: '2-3', cr: {since: '2026-02-01'}},
+		]),
+		'series-info.json': JSON.stringify({'Fern Saga': {total: 3, status: 'reading-ongoing'}}),
+	};
+	const {els, storage} = await boot({page: 'index.html', files});
+	els['readingDone-0'].dispatch('click');
+	await idle();
+	let saved = await kept(storage);
+	assert.equal(saved.seriesInfo['Fern Saga'].status, 'waiting');
+	assert.equal(saved.books.find((book: any) => book.t === 'Books Two and Three').r.length, 1);
+	els.ioStatus.querySelector('.undo')!.dispatch('click');
+	await idle();
+	saved = await kept(storage);
+	assert.equal(saved.seriesInfo['Fern Saga'].status, 'reading-ongoing');
+	assert.deepEqual(saved.books.find((book: any) => book.t === 'Books Two and Three').cr, {since: '2026-02-01'});
+});
+
+test('Listened today finishes a complete series only after its last unheard book and manual changes still work', async () => {
+	const files = {
+		'books.json': JSON.stringify([
+			{t: 'Book One', a: ['Ann Vale'], s: 'Fern Saga', sn: '1', r: ['2025']},
+			{t: 'Book Two', a: ['Ann Vale'], s: 'Fern Saga', sn: '2'},
+			{t: 'Book Three', a: ['Ann Vale'], s: 'Fern Saga', sn: '3'},
+		]),
+		'series-info.json': JSON.stringify({'Fern Saga': {total: 3, status: 'reading-complete'}}),
+	};
+	const three = await bootBook('Book Three', {files});
+	three.els.results.querySelector('.readToday')!.dispatch('click');
+	await idle();
+	const storage = three.storage;
+	assert.equal((await kept(storage)).seriesInfo['Fern Saga'].status, 'reading-complete');
+
+	const two = await bootBook('Book Two', {storage, files: null});
+	two.els.results.querySelector('.readToday')!.dispatch('click');
+	await idle();
+	assert.equal((await kept(storage)).seriesInfo['Fern Saga'].status, 'finished');
+
+	const {els} = await bootSeries('Fern Saga', {storage, files: null});
+	assert.equal(els.seriesStatus.value, 'finished');
+	els.seriesStatus.value = 'paused-complete';
+	els.seriesStatus.dispatch('change');
+	await idle();
+	assert.equal((await kept(storage)).seriesInfo['Fern Saga'].status, 'paused-complete');
+
+	// Undo the book action after a manual status change in another tab.
+	two.els.ioStatus.querySelector('.undo')!.dispatch('click');
+	await idle();
+	const saved = await kept(storage);
+	assert.equal(saved.seriesInfo['Fern Saga'].status, 'paused-complete');
+	assert.equal(saved.books.find((book: any) => book.t === 'Book Two').r, undefined);
+});
+
+test('finishing two books in quick succession ties the series update to the last finish', async () => {
+	const files = {
+		'books.json': JSON.stringify([
+			{t: 'Book One', a: ['Ann Vale'], s: 'Fern Saga', sn: '1', cr: {since: '2026-03-01'}},
+			{t: 'Book Two', a: ['Ann Vale'], s: 'Fern Saga', sn: '2', cr: {since: '2026-03-02'}},
+		]),
+		'series-info.json': JSON.stringify({'Fern Saga': {total: 2, status: 'reading-complete'}}),
+	};
+	const {els, storage} = await boot({page: 'index.html', files});
+	els['readingDone-0'].dispatch('click');
+	els['readingDone-1'].dispatch('click');
+	await kept(storage);
+	assert.equal((await kept(storage)).seriesInfo['Fern Saga'].status, 'finished');
+	assert.equal(els.ioStatus.textContent, 'Finished Book One today. Undo');
+
+	els.ioStatus.querySelector('.undo')!.dispatch('click');
+	await idle();
+	const saved = await kept(storage);
+	assert.equal(saved.seriesInfo['Fern Saga'].status, 'reading-complete');
+	assert.deepEqual(saved.books.find((book: any) => book.t === 'Book One').cr, {since: '2026-03-01'});
+	assert.equal(saved.books.find((book: any) => book.t === 'Book Two').r.length, 1);
+});
+
 // ------------------------------------------------------------------ Home
 /** The demo catalog with The Drowned Chart being listened to, and where you are with each series. */
 function listeningFiles() {
@@ -1302,11 +1423,8 @@ test('a series is edited on its Edit series page, and removed from its books', a
 	assert.equal(edit.els.sf_name.value, name);
 	assert.equal(edit.els.sf_total.value, String(info[name].total));
 	assert.equal(edit.els.sf_status.value, info[name].status);
-	assert.equal(edit.els.sf_reading.value, '', 'where you are with it not set');
-	assert.match(
-		edit.els.sf_reading.innerHTML,
-		/<option value="">not set<\/option><option value="reading">Listening now<\/option>/,
-	);
+	assert.equal(edit.els.sf_reading, undefined);
+	assert.match(edit.els.sf_status.innerHTML, /<option value="reading-ongoing">Listening now \(ongoing\)<\/option>/);
 	assert.equal(edit.els.sf_note.value, info[name].note);
 	assert.equal(edit.els.subtitle.textContent, `Editing ${name}`);
 	assert.equal(edit.els.seriesPanelTitle.textContent, name);
@@ -1315,8 +1433,7 @@ test('a series is edited on its Edit series page, and removed from its books', a
 	assert.equal(edit.get('DRAFTS.length'), count);
 	assert.equal(edit.els.changeCount.textContent, 'No changes yet');
 	Object.assign(edit.els.sf_total, {value: '7'});
-	Object.assign(edit.els.sf_status, {value: 'ongoing'});
-	Object.assign(edit.els.sf_reading, {value: 'reading'});
+	Object.assign(edit.els.sf_status, {value: 'reading-ongoing'});
 	Object.assign(edit.els.sf_note, {value: '  book 8   is announced '});
 	// Review & save lists what changes, and saves nothing until Save
 	await edit.els.reviewBtn.listeners.click[0]();
@@ -1324,14 +1441,13 @@ test('a series is edited on its Edit series page, and removed from its books', a
 	assert.ok(edit.els.reviewPanel.open);
 	assert.match(edit.els.reviewList.textContent, /Books released: 7/);
 	assert.match(edit.els.reviewList.textContent, /Note: book 8 is announced/);
-	assert.match(edit.els.reviewList.textContent, /Your listening: Listening now/);
+	assert.match(edit.els.reviewList.textContent, /Series status: Listening now \(ongoing\)/);
 	assert.equal(edit.get(`CATALOG.infoByName('series').get(${JSON.stringify(name)}).total`), info[name].total);
 	await edit.els.reviewSaveBtn.listeners.click[0]();
 	await idle();
 	assert.deepEqual(edit.get(`CATALOG.infoByName('series').get(${JSON.stringify(name)})`), {
 		total: 7,
-		status: 'ongoing',
-		reading: 'reading',
+		status: 'reading-ongoing',
 		note: 'book 8 is announced',
 	});
 	assert.equal(edit.els.ioStatus.textContent, `Saved ${name}.`);
@@ -1376,12 +1492,12 @@ test('a series is edited on its Edit series page, and removed from its books', a
 
 	// where you are with it alone is enough to keep, and opens in its field
 	for (const field of [edit.els.sf_total, edit.els.sf_note]) field.value = '';
-	Object.assign(edit.els.sf_reading, {value: 'planned'});
+	Object.assign(edit.els.sf_status, {value: 'planned'});
 	assert.ok(await saveEdit(edit));
-	assert.deepEqual(edit.get(`CATALOG.infoByName('series').get(${JSON.stringify(bare)})`), {reading: 'planned'});
+	assert.deepEqual(edit.get(`CATALOG.infoByName('series').get(${JSON.stringify(bare)})`), {status: 'planned'});
 	edit = await bootEdit(bare, {storage});
-	assert.equal(edit.els.sf_reading.value, 'planned');
-	Object.assign(edit.els.sf_reading, {value: ''});
+	assert.equal(edit.els.sf_status.value, 'planned');
+	Object.assign(edit.els.sf_status, {value: ''});
 
 	// emptying every field keeps nothing about it, and the series stays
 	for (const field of [edit.els.sf_total, edit.els.sf_note]) field.value = '';
@@ -1426,6 +1542,30 @@ test('a series is edited on its Edit series page, and removed from its books', a
 		false,
 	);
 });
+test('a series saved with two statuses opens with one combined status and saves it in place', async () => {
+	const {database, storage} = await boot();
+	const record = database.records('series').find(rec => rec.name === 'The Lantern Coast');
+	assert.equal(record.status, 'ongoing');
+	const db = await CatalogDatabase.open(database as unknown as IDBFactory);
+	const tx = db.db.transaction('series', 'readwrite');
+	tx.objectStore('series').put({...record, reading: 'finished'});
+	await new Promise<void>(resolve => {
+		tx.oncomplete = () => resolve();
+	});
+	db.db.close();
+
+	const edit = await bootEdit('The Lantern Coast', {storage});
+	assert.equal(edit.els.sf_status.value, 'waiting');
+	assert.equal(edit.els.changeCount.textContent, 'No changes yet');
+	edit.els.sf_status.value = 'reading-ongoing';
+	assert.ok(await saveEdit(edit));
+	const saved = database.records('series').find(rec => rec.id === record.id);
+	assert.equal(saved.status, 'reading-ongoing');
+	assert.equal('reading' in saved, false);
+	assert.equal(saved.total, record.total);
+	assert.equal(saved.note, record.note);
+});
+
 test('a series kept by an id alone shows no total or status', async () => {
 	const books = JSON.stringify([
 		{t: 'Fern 1', a: ['Bo Reed'], s: 'Fern Saga', sn: '1'},
@@ -1439,6 +1579,7 @@ test('a series kept by an id alone shows no total or status', async () => {
 	);
 	const series = await bootSeries('Fern Saga', {storage, files: null});
 	assert.equal(series.els.subtitle.textContent, '2 books');
+	assert.equal(series.els.seriesStatus.value, '');
 	assert.match(series.els.seriesLinks.innerHTML, /<a [^>]*goodreads[^>]*>Goodreads ↗<\/a>/);
 	assert.equal(series.els.results.querySelectorAll('.track.gap').length, 0, 'no number known missing');
 	const author = await boot({page: 'author.html', hash: '#a=Bo+Reed', storage, files: null});
@@ -1446,23 +1587,23 @@ test('a series kept by an id alone shows no total or status', async () => {
 		author.readable(author.els.creditBody.innerHTML),
 		/Fern Saga<\/a> <span class="n">2 owned<\/span><\/p>/,
 	);
-	for (const html of [series.els.main.innerHTML, author.els.creditBody.innerHTML, els.results.innerHTML])
+	for (const html of [series.els.results.innerHTML, author.els.creditBody.innerHTML, els.results.innerHTML])
 		assert.doesNotMatch(html, /undefined|released|owned of|ongoing|complete|class="status/);
 });
-test('a series no book is in any more stays, and can be removed', async () => {
-	const books = JSON.stringify([
-		{t: 'Fern 1', a: ['Bo Reed'], s: 'Fern Saga', sn: '1'},
-		{t: 'Lone', a: ['Bo Reed']},
-	]);
-	const {get, storage} = await boot({files: {'books.json': books}});
+test('a series and its status stay after the last book is removed, and the series can be removed', async () => {
+	const books = JSON.stringify([{t: 'Fern 1', a: ['Bo Reed'], s: 'Fern Saga', sn: '1'}]);
+	const info = JSON.stringify({'Fern Saga': {status: 'planned-ongoing'}});
+	const {get, storage} = await boot({files: {'books.json': books, 'series-info.json': info}});
 	const id = seriesIdOf(get, 'Fern Saga');
 	await removeBook('Fern 1', {storage, files: null});
 	const home = await boot({storage, files: null});
 	assert.match(home.els.results.innerHTML, /Fern Saga<\/a><\/h2><p class="cardAmount">No books yet<\/p>/);
+	assert.match(home.els.results.innerHTML, /Planned \(ongoing\)/);
 	const page = await boot({page: 'series.html', hash: `#series=${id}`, storage, files: null});
 	await idle();
 	assert.match(page.els.results.innerHTML, /No books in Fern Saga yet: \+ Add a book adds one\.<\/p>$/);
 	assert.equal(page.els.subtitle.textContent, 'No books yet');
+	assert.equal(page.els.seriesStatus.value, 'planned-ongoing');
 	assert.equal(page.els.seriesFan.className, 'fan fan-0', 'no covers to fan out');
 	assert.equal(page.els.seriesEdit.hidden, false, 'it can still be edited, or removed');
 	assert.equal(page.els.seriesEdit.getAttribute('href'), `edit.html#series=${id}`);
