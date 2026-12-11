@@ -2,7 +2,7 @@
 // routes the Cloudflare Worker answers (worker.js's `handle`): the catalog proxy under /proxy/ and sync at /sync,
 // with the synced copy in a SQLite file (server/.local/sync.sqlite) in place of D1. A request for a file in public/
 // gets the file, as Cloudflare answers its static assets first; anything else goes to `handle`.
-// The key and origins are read from server/.dev.vars (git-ignored; the file `wrangler dev` reads too) or the
+// The key and origins are read from the git-ignored server/.dev.vars or the
 // environment. Without a key it makes one, keeps it in .dev.vars and prints it, to paste into the app.
 // Node built-ins only; node:sqlite needs Node 22.13 or later, and running the server's TypeScript as it is 22.18.
 import http from 'node:http';

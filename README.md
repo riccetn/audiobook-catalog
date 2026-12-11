@@ -11,7 +11,7 @@ and joins the stylesheet from its partials in `src/styles/`.
 
 - TypeScript compiled with `tsc`, with source maps: no framework, no bundler, nothing the app loads from npm but the
   QR code library (Liquid only writes the pages)
-- Node 22.18+ for the tests and `make serve`
+- Supported Node releases are 22.23+, 24.22+, and 26.12+ within those major versions. CI uses Node 24.
 
 ```sh
 git clone <this repo> && cd audiobook-catalog

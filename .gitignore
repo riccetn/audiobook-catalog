@@ -25,10 +25,17 @@ public/fonts/
 # written by make docs
 api-docs/out/
 
-# written by make deploy-server (server/deploy.mjs) and wrangler
+# Cloudflare build output and local credentials
+/.cloudflare/
+/.wrangler/
+/.dev.vars*
+/.env
+/.env.*
+
+# local files from before the cf migration
 server/wrangler.deploy.toml
 server/.wrangler/
 
-# make serve's key (also wrangler dev's) and synced copies
+# make serve's key and synced copies
 server/.dev.vars
 server/.local/

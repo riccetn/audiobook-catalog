@@ -56,7 +56,7 @@ transitions (`@view-transition`, only under `prefers-reduced-motion: no-preferen
   or `Validator`; what only Import & sync uses stays there (the smoke test's `IMPORT_PAGE_ONLY` checks it), but for what
   Tidy up loads too (`Merger` and `Comparison`, for Box sets: `TIDY_TOO`; and `Validator`, for Check and merging), and what a page
   needs only for one action is loaded with `import()` when used (the Edit page's _Fill in_ and other catalogs, the Hardcover lookups). `modules/` imports stay static.
-- Node 22.18+ for the tests and `make serve` (`node:sqlite`, and the tests' and the server's TypeScript run as it is; CI uses 24).
+- Supported Node releases are 22.23+, 24.22+, and 26.12+ within those major versions. CI uses Node 24.
 
 ## Commands
 
@@ -70,7 +70,7 @@ make format-check  # prettier --check ., what make check runs
 make check      # test, typecheck, lint and format-check, what CI runs; run it before a PR
 make docs       # TypeDoc: the API documentation from the doc comments, into api-docs/out/ (git-ignored; API_DOCS=<folder> for another)
 make clean      # delete what make pages and make docs wrote (the git-ignored pages, scripts, styles.css, public/vendor/, public/fonts/, public/api/ and api-docs/out/)
-make deploy-server  # node server/deploy.mjs: deploy the server (proxy and sync) with its sync D1 database, found by name the first time; the id only in the git-ignored server/wrangler.deploy.toml, which later deploys read it from
+make deploy-server  # build the pages and run cf deploy with the sync D1 database bound by name
 make serve      # make pages, then node server/serve.mjs: public/ and the server on http://127.0.0.1:8000/ (PORT=, HOST=; key in server/.dev.vars, sync in server/.local/sync.sqlite)
 node --test tests/catalog.test.ts             # one suite (it runs the compiled public/, so make pages after editing src/ or a template) (the smoke test needs --experimental-vm-modules too)
 node --test --test-name-pattern='merge' tests/catalog.test.ts    # one test
@@ -364,7 +364,7 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   and from the indexes' keys alone the books listened to (every book but box sets, the `bySeries` keys' `isCollection`, and first listens, `readYears`' `reading` without a date), `tally`'d by narrator and author (the credits' keys, the people's `kindName` keys) and genre (the `genres` keys), most first (`Tally`, a person's `id` for their page).
   The page (`render`): `#subtitle`, `.figures` (`#figListens`, `#figHours`, `#figYear`, each `.figValue` and `.figAbout` lines), `yearBars` (`ol.yearBars#listensYears` and `#hoursYears` when an hour is known: a `li.yearBar` a year, newest first and shown at the row's right end (`row-reverse`), `.now` this year in the accent, `.visuallyHidden` its value in words, `.barValue`, `.barArea` with `.barFill` as tall as its share, `.barYear`), and `tops` (`.tops` of `#top-narrators`, `#top-authors`, `#top-genres`: the first `TOP` (8) as `ol.barList` of `li.barRow`, `a.barName` (the person's page, or the Library's books of the genre), `.barTrack`, `.barCount`). An empty catalog, and one without a date listened, say so with what to do. `hoursText` (`dom.js`) words its hours.
 - `server/`: the optional server (`docs/server.md`), two unrelated jobs in modules of their own, behind one gate. `worker.ts` (the Cloudflare Worker,
-  `wrangler.toml`): `handle(request, env, deps)` answers only `ALLOWED_ORIGINS`, only with the `SERVER_KEY` secret (`X-Server-Key`; `PROXY_KEY` and
+  `cloudflare.config.ts`): `handle(request, env, deps)` answers only `ALLOWED_ORIGINS`, only with the `SERVER_KEY` secret (`X-Server-Key`; `PROXY_KEY` and
   `X-Proxy-Key`, the names from when it was only the proxy, still read), `/ping` (`{ok, proxy, sync}`), and routes `/sync` to `sync.ts` and `/proxy/...`
   to `proxy.ts` (catalogs at the root too, for pages from before). `proxy.ts` (`handleProxy`), for the catalogs whose APIs send no CORS headers: routes
   name a catalog (`CATALOGS`: `audiobookdb`, `audible/<site>` (only `catalog/...`), `bookbrainz`, `isfdb`), never an address (`upstreamUrl(path, search)`);
@@ -375,11 +375,13 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   replaced only over the revision the page read, else 409; at most `MAX_SYNC`; 501 without one). `responses.ts`: `jsonResponse`, `corsHeaders`.
   `serve.mjs` (`make serve`, Node built-ins only): `public/`'s files first, as Cloudflare's static assets, then `handle` (`startServer`, `publicFile`,
   `memoryCache` for the proxy's cache), with `SYNC_DB` a SQLite file through `sqliteD1` (`sqlite-d1.ts`, node:sqlite seen as D1) and the key in
-  `.dev.vars` (`readDevVars`; made and printed when missing). `deploy.mjs` (`make deploy-server`; takes the D1 id from an earlier `wrangler.deploy.toml`, `keptId`, else looks it up by name; `.github/workflows/server.yml` runs it on pushes to
-  `main` when the repository has `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`). The Worker serves `public/` too (`[assets]` in `wrangler.toml`,
-  answered before `worker.ts` runs, as `serve.mjs` does; `html_handling = "none"`, as Chrome refuses the service worker a redirected page, so `handle` answers `/` with `ASSETS`' `index.html`,
-  and `sw.js` copies any redirected answer, `unredirected`), and lets in its own origin beside `ALLOWED_ORIGINS`. `handle` takes the fetch and cache so the tests run it
-  in Node. The `.ts` files aren't compiled: Wrangler and Node (22.18 on) strip their types and run them, so they import each other as `./proxy.ts` and use only erasable TypeScript (`tsconfig.server.json`: `allowImportingTsExtensions`, `erasableSyntaxOnly`, `noEmit`; `make typecheck` checks them); linted with service worker globals; deployed with `npx wrangler`, not a devDependency. `serve.mjs`, `deploy.mjs` and the tests import them by their `.ts` names.
+  `.dev.vars` (`readDevVars`, made and printed when missing). `make deploy-server` runs `cf deploy`, which binds D1 by name.
+  `.github/workflows/server.yml` runs it on pushes to `main` with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+  The Worker serves `public/` before invoking `worker.ts`. With `htmlHandling: 'none'`, asset URLs ending in `.html` work in the
+  service worker without redirects. `handle` answers `/` with `ASSETS`' `index.html` and allows its own origin alongside
+  `ALLOWED_ORIGINS`. It accepts a fetch and cache so the tests can run it in Node. The `.ts` files use erasable TypeScript
+  and import each other by their `.ts` names. `make typecheck` checks them via
+  `tsconfig.server.json`, and `cf deploy` uses Wrangler to bundle them with the settings in `wrangler.config.ts`.
 - `tests/`: `node:test` suites (`*.test.ts`, ESM, TypeScript run as it is). They read the pages and run the modules as written and compiled in `public/`, so they run after `make pages` (`--enable-source-maps` makes a stack trace name the line in `src/`).
   - `catalog.test.ts`: unit tests of the classes in `modules/` (`Book.fromJSON` in, `JSON.stringify` out, so they compare stored shapes).
   - `service-worker.test.ts`: `sw.js` in a `vm` context with a fake network and `caches` (cache-first, versions, localhost), and `sw-app.js`'s files and hash.

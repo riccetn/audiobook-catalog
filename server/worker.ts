@@ -9,7 +9,7 @@ import {handleSync} from './sync.ts';
 import {corsHeaders, jsonResponse} from './responses.ts';
 
 /**
- * What the Worker is given by Cloudflare (or serve.mjs): the variables in wrangler.toml, the secrets, and the
+ * What the Worker is given by Cloudflare (or serve.mjs): the variables in cloudflare.config.ts, the secrets, and the
  * sync database, and the app's files (ASSETS, when it serves the app too). PROXY_KEY is the key's name from when the
  * server was only the proxy, still read.
  */
@@ -60,7 +60,7 @@ function keyOf(request: Request): string | null {
  */
 export async function handle(request: Request, env: Env, deps: ProxyDeps): Promise<Response> {
 	const path = new URL(request.url).pathname;
-	// The app's own address opens the app. Cloudflare's assets serve each file only at its name (wrangler.toml), so
+	// The app's own address opens the app. Cloudflare's assets serve each file only at its name (cloudflare.config.ts), so
 	// / is answered here; a page from before /ping asks / with the key, and still gets the ping.
 	if (path === '/' && env.ASSETS && request.method === 'GET' && !keyOf(request))
 		return env.ASSETS.fetch(new Request(new URL('/index.html', request.url), {headers: request.headers}));
