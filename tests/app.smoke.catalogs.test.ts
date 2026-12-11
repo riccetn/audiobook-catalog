@@ -3,6 +3,7 @@
 // Run with:  make test
 import test from 'node:test';
 import {Backup} from '#app/modules/backup.js';
+import {CatalogSync} from '#app/modules/catalog-sync.js';
 import {catalogFixture} from './catalog-fixture.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -2672,5 +2673,70 @@ test('automatic catalog sync uploads, polls, and merges offline changes across o
 	await reopened.tick(15_000);
 	assert.equal(reopened.get(`CATALOG.nameIds.authors.get('Renamed author') ?? null`), oldAuthorId);
 	assert.equal(reopened.get(`CATALOG.books.find(b => b.title === 'New author credit')?.authors[0] ?? null`), author);
+	db.close();
+});
+
+test('automatic sync keeps a series status edit when the last shared copy uses the previous backup format', async () => {
+	const db = new DatabaseSync(':memory:');
+	const env = {SERVER_KEY: 'test-key', SYNC_DB: sqliteD1(db)};
+	const server = 'https://test.workers.dev';
+	const passphrase = 'the same long passphrase';
+	const proxy = (url: string, init?: RequestInit) =>
+		handleServer(new Request(url, init), env, {fetch: async () => new Response(null, {status: 500})});
+	const stored = Backup.write(
+		catalogFixture({
+			books: [{t: 'Book One', a: ['Ann Vale'], s: 'Fern Saga', sn: '1', r: ['2025']}],
+			seriesInfo: {'Fern Saga': {total: 1, status: 'waiting'}},
+		}),
+	);
+	const [seriesId] = Object.keys(stored.series);
+	stored.version = 10;
+	stored.series[seriesId] = {...stored.series[seriesId], status: 'ongoing', reading: 'waiting'};
+	const data = await CatalogSync.seal(stored, await CatalogSync.keyFor(passphrase), 'old-copy');
+	const seeded = await proxy(server + '/sync', {
+		method: 'POST',
+		headers: {'X-Server-Key': 'test-key', 'Content-Type': 'application/json'},
+		body: JSON.stringify({revision: 0, data}),
+	});
+	assert.equal(seeded.status, 200);
+
+	const timers = new Map<number, {run: () => unknown; delay: number}>();
+	let nextTimer = 0;
+	const {els, storage} = await boot({
+		page: 'series.html',
+		hash: '#series=' + seriesId,
+		files: null,
+		storage: new Map([
+			['audiobook-catalog-proxy', JSON.stringify({url: server, key: 'test-key'})],
+			['audiobook-catalog-sync-passphrase', passphrase],
+		]),
+		proxy,
+		setTimeout: (run, delay) => {
+			timers.set(++nextTimer, {run, delay});
+			return nextTimer;
+		},
+		clearTimeout: id => timers.delete(id as number),
+	});
+	const syncAfter = async (delay: number) => {
+		const timer = [...timers].find(([, timer]) => timer.delay === delay);
+		assert.ok(timer, `sync scheduled after ${delay} ms`);
+		timers.delete(timer[0]);
+		await timer[1].run();
+		await idle();
+	};
+	await idle();
+	await syncAfter(0);
+	assert.equal(els.seriesStatus.value, 'waiting');
+	els.seriesStatus.value = 'paused-ongoing';
+	els.seriesStatus.dispatch('change');
+	await idle();
+	assert.equal((await kept(storage)).seriesInfo['Fern Saga'].status, 'paused-ongoing');
+	await syncAfter(250);
+	assert.equal(els.seriesStatus.value, 'paused-ongoing');
+	assert.equal((await kept(storage)).seriesInfo['Fern Saga'].status, 'paused-ongoing');
+	const saved = db.prepare('SELECT revision, data FROM sync WHERE id = 1').get() as {revision: number; data: string};
+	assert.equal(saved.revision, 2);
+	const {backup} = await CatalogSync.open(saved.data, passphrase);
+	assert.equal(backup.series[seriesId].status, 'paused-ongoing');
 	db.close();
 });

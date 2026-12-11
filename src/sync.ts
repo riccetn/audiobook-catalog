@@ -139,8 +139,11 @@ async function syncStoredCatalog(settings: SyncSettings, prefer?: SyncPrefer): P
 		const opened = got.data ? await CatalogSync.open(got.data, settings.passphrase) : null;
 		if (prefer === 'replace' && !opened) throw new Error(spell('your server has no synced catalog to use here'));
 		const base = await db.syncBase();
+		// The merge reads and converts supported older backups, including the last shared copy from before an upgrade.
 		const known =
-			base?.backup.version === Backup.VERSION &&
+			base &&
+			base.backup.version >= Backup.OLDEST_VERSION &&
+			base.backup.version <= Backup.VERSION &&
 			(!base.server || base.server === settings.url) &&
 			opened &&
 			opened.copy === base.copy &&
