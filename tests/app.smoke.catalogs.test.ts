@@ -1775,6 +1775,44 @@ test("the Edit series page compares a series' or an author's books with Audioboo
 	assert.match(byHale.els['book-0'].innerHTML, /AudiobookDB ↗/);
 	assert.doesNotMatch(byHale.els.editBooks.innerHTML, /Tidewater|Brine Tide/);
 });
+test('the Edit series page offers AudiobookDB ids for existing books without ASINs', async () => {
+	const mine = [
+		{t: 'Rising Tide', a: ['Ann Vale'], s: 'Gull Isle', sn: '1'},
+		{t: 'The Gull Song', a: ['Ann Vale'], s: 'Gull Isle', e: [{t: 'GULL SONG'}]},
+	];
+	const state = audiobookdbState();
+	// The same book is listed in this series even though its details give another series first.
+	state.books.Tidewater001.series.unshift({ordinal: '2', series: {id: 'TideCycle001', title: 'Tide Cycle'}});
+	const {proxy, abdb} = audiobookdbBehindProxy(state);
+	const storage = new Map<string, string>([SERVER_SAVED, ['audiobook-catalog-edit-skip', '["audible"]']]);
+	const files = {
+		'books.json': JSON.stringify(mine),
+		'series-info.json': JSON.stringify({'Gull Isle': {ext: {audiobookdb: 'SrsGullIsle1'}}}),
+	};
+	const {els, get} = await bootAsked('#series=Gull+Isle', {files, proxy, storage, setTimeout: abdbTimeout});
+	assert.match(els['book-0'].textContent, /Ids: AudiobookDB Tidewater001/);
+	assert.match(els['book-1'].textContent, /Ids: AudiobookDB GullSong0001/);
+	assert.match(els['missing-0'].textContent, /^Not in your catalog Add 2\. Brine Tide/);
+	assert.ok(!els['missing-1']);
+	assert.ok(!abdb.sent.some(s => s.path.startsWith('books/BrineTide001')), 'unmatched books are read on demand');
+	assert.ok(!abdb.sent.some(s => s.path.startsWith('users/')), 'matching listings needs no key');
+	assert.equal(get("DRAFTS[0].book.idOn('audiobookdb')"), null);
+
+	storage.set('audiobook-catalog-audiobookdb-key', 'abdb-key-1');
+	storage.set('audiobook-catalog-audiobookdb-username', 'reader');
+	const signedIn = await bootAsked('#series=Gull+Isle', {files, proxy, storage, setTimeout: abdbTimeout});
+	assert.match(signedIn.els['book-0'].textContent, /Ids: AudiobookDB Tidewater001/);
+	assert.doesNotMatch(signedIn.els.editBooks.innerHTML, /Add Tidewater/);
+	await signedIn.els['book-0-take-0-0-do'].listeners.click[0]();
+	assert.ok(await saveEdit(signedIn));
+	assert.deepEqual(
+		(await kept(storage)).books.map((b: any) => [b.t, b.ext?.audiobookdb]),
+		[
+			['Rising Tide', 'Tidewater001'],
+			['The Gull Song', undefined],
+		],
+	);
+});
 test('the Edit series page offers to put right, with Take, an edition Hardcover has as a print book or an ebook', async () => {
 	const mine = [
 		{
