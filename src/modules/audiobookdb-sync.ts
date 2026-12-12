@@ -103,14 +103,11 @@ export class AudiobookdbSync extends ShelfSync {
 		}
 		const read = shelves ? AudiobookdbSync.readShelf(shelves) : null;
 		let wanted = read ? read.books : [];
-		const missing: MissingBook[] = [];
+		const listed = new Map<string, {title: string; number: string}>();
 		// for some books only (one book's Edit page), only they are looked for on your shelf
 		if (part && part.books) wanted = wanted.filter(sb => myIds.has(sb.id));
 		else if (part) {
 			const id = AudiobookdbSync.partId(part, mine, found);
-			let theirs: Unchecked[] = [];
-			// the series' books as it lists them, each with its number in it
-			let listed: Unchecked[] = [];
 			if (id) {
 				step(
 					Text.phrase(
@@ -121,38 +118,21 @@ export class AudiobookdbSync extends ShelfSync {
 					),
 				);
 				const answer = part.kind === 'series' ? await client.series(id) : await client.person(id);
-				if (answer && part.kind === 'series') listed = list(answer.books).filter(x => Text.isObject(x.book));
-				theirs = answer
-					? list(part.kind === 'series' ? answer.books : AudiobookdbClient.withRole(answer.roles, 'Author'))
-							.map(x => x.book)
-							.filter(Text.isObject)
-					: [];
+				for (const row of list(
+					part.kind === 'series' ? answer?.books : AudiobookdbClient.withRole(answer?.roles, 'Author'),
+				)) {
+					if (Text.isObject(row.book) && typeof row.book.id === 'string' && !listed.has(row.book.id))
+						listed.set(row.book.id, {title: tidyText(row.book.title), number: tidyText(row.ordinal)});
+				}
 			}
-			const inPart = new Set(theirs.map(b => b.id));
 			const author = Text.norm(part.name);
 			wanted = wanted.filter(
 				sb =>
 					myIds.has(sb.id) ||
-					inPart.has(sb.id) ||
+					listed.has(sb.id) ||
 					(part.kind === 'author' &&
 						AudiobookdbClient.namesIn(sb.people, 'Author').some(n => Text.norm(n) === author)),
 			);
-			if (part.kind === 'series') {
-				const shelved = new Set(wanted.map(sb => sb.id));
-				for (const x of listed)
-					if (
-						typeof x.book.id === 'string' &&
-						!myIds.has(x.book.id) &&
-						!shelved.has(x.book.id) &&
-						tidyText(x.book.title)
-					)
-						missing.push({
-							title: tidyText(x.book.title),
-							...(tidyText(x.ordinal) ? {number: tidyText(x.ordinal)} : {}),
-							url: ExternalCatalog.url('audiobookdb', 'book', x.book.id),
-							id: x.book.id,
-						});
-			}
 		}
 		// the shelf's books with an id, which the warnings below name by place
 		const asked = wanted.filter(sb => typeof sb.id === 'string');
@@ -181,11 +161,63 @@ export class AudiobookdbSync extends ShelfSync {
 							}),
 				);
 		});
+		const shelved = new Set(wanted.map(sb => sb.id));
+		if (listed.size) {
+			// A listing has no credits. Read likely matches to check their authors and leave other books to Add.
+			const shared = Book.sharedEditionTest(catalog.books);
+			const titles = new Set(mine.flatMap(b => [b.title, ...b.alternativeTitles(shared)].map(Text.norm)));
+			const numbers = new Set(mine.map(b => b.number).filter(Boolean));
+			const candidates = [...listed].filter(
+				([id, {title, number}]) =>
+					!myIds.has(id) &&
+					!shelved.has(id) &&
+					(numbers.has(number) || Book.titleForms(title).some(t => titles.has(t))),
+			);
+			await AudiobookdbClient.each(
+				candidates,
+				Text.phrase('Checking AudiobookDB listings against your books'),
+				step,
+				async ([id]) => {
+					const detail = found.books.get(id) || (await client.book(id));
+					if (!detail) return;
+					found.books.set(id, detail);
+					// The listing identifies the work; release choices are made separately.
+					const book = AudiobookdbSource.book(detail, null);
+					if (book.title && book.authors.length) incoming.push(book);
+				},
+			);
+		}
+		if (part?.kind === 'series') {
+			for (const book of incoming) {
+				const number = listed.get(book.idOn('audiobookdb') || '')?.number;
+				if (number && /^\d+(?:\.\d+)?$/.test(number) && Number(number) > 0) {
+					book.series = part.name;
+					book.number = number;
+				}
+			}
+		}
 		const inScope = part
-			? incoming.filter(b => (!part.books && scope(b)) || myIds.has(b.idOn('audiobookdb') as string))
+			? incoming.filter(b => {
+					const id = b.idOn('audiobookdb') || '';
+					return myIds.has(id) || (!part.books && (listed.has(id) || scope(b)));
+				})
 			: incoming;
 		const opts: MergeOptions = {addable: book => book.editions.length > 0};
 		const comparison = Comparison.compare(catalog, inScope, opts);
+		const missing: MissingBook[] = [];
+		if (part?.kind === 'series') {
+			const matched = new Set(
+				comparison.books.filter(b => b.books.length).map(b => b.theirs.idOn('audiobookdb')),
+			);
+			for (const [id, {title, number}] of listed)
+				if (title && !myIds.has(id) && !shelved.has(id) && !matched.has(id))
+					missing.push({
+						title,
+						...(number ? {number} : {}),
+						url: ExternalCatalog.url('audiobookdb', 'book', id),
+						id,
+					});
+		}
 		const books = comparison.merged.books.filter(yours);
 		const idsFound = AudiobookdbSync.addIds(books, found);
 		const infoIds = AudiobookdbSync.infoIds(catalog, books, found, comparison.report.added);
