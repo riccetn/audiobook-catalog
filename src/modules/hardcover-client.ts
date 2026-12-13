@@ -240,25 +240,30 @@ authors(where: {id: {_in: $ids}}) { id canonical_id name bio books_count image {
 	 */
 	async named(kind: 'series' | 'author', names: string[]): Promise<Unchecked[]> {
 		if (!names.length) return [];
-		const data = await this.ask(
-			kind === 'series' ? HardcoverClient.QUERIES.seriesByName : HardcoverClient.QUERIES.authorsByName,
-			{names},
-		);
-		const rows = kind === 'series' ? data.series : data.authors;
-		return Array.isArray(rows) ? rows.filter(Text.isObject) : [];
+		return this.readOnce(`named:${kind}:${JSON.stringify(names)}`, async () => {
+			const data = await this.ask(
+				kind === 'series' ? HardcoverClient.QUERIES.seriesByName : HardcoverClient.QUERIES.authorsByName,
+				{names},
+			);
+			const rows = kind === 'series' ? data.series : data.authors;
+			return Array.isArray(rows) ? rows.filter(Text.isObject) : [];
+		});
 	}
 
 	/**
 	 * The series and authors of these Hardcover books, as {id, book_series, contributions} rows.
 	 */
 	async bookParts(ids: number[], step: Step): Promise<Unchecked[]> {
-		const rows: Unchecked[] = [];
-		for (let i = 0; i < ids.length; i += BATCH) {
-			step(Text.phrase('Finding the series or author on Hardcover'), i, ids.length);
-			const books = (await this.ask(HardcoverClient.QUERIES.bookParts, {ids: ids.slice(i, i + BATCH)})).books;
-			if (Array.isArray(books)) rows.push(...books.filter(Text.isObject));
-		}
-		return rows;
+		const rows = await this.readRows('bookParts', ids, async missing => {
+			const found = new Map<number, Unchecked>();
+			for (let i = 0; i < missing.length; i += BATCH) {
+				step(Text.phrase('Finding the series or author on Hardcover'), i, missing.length);
+				const {books} = await this.ask(HardcoverClient.QUERIES.bookParts, {ids: missing.slice(i, i + BATCH)});
+				for (const book of Array.isArray(books) ? books.filter(Text.isObject) : []) found.set(book.id, book);
+			}
+			return found;
+		});
+		return [...rows.values()];
 	}
 
 	/**
@@ -538,7 +543,7 @@ authors(where: {id: {_in: $ids}}) { id canonical_id name bio books_count image {
 				: kind === 'publisher'
 					? [HardcoverClient.QUERIES.publisherBySlug, 'publishers']
 					: [HardcoverClient.QUERIES.authorBySlug, 'authors'];
-		const [row] = (await client.ask(query, {slug}))[table] || [];
+		const [row] = (await client.readOnce(`slug:${table}:${slug}`, () => client.ask(query, {slug})))[table] || [];
 		// a publisher's id is a bigint, which Hardcover may send as text
 		const number = (x: unknown) =>
 			Number.isInteger(x) || (typeof x === 'string' && HARDCOVER_ID.test(x)) ? String(x) : null;

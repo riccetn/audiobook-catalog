@@ -82,6 +82,8 @@ export class CatalogClient {
 	pause: Pause;
 	gap: number;
 	asked: number;
+	/** Read results shared by the comparison and entry lookup during one Edit page request. */
+	readCache: Map<string, unknown> | null = null;
 
 	/**
 	 * A client that asks through `get`, with `key` (your key, '' for none), calling `pause(gap)` between requests.
@@ -109,6 +111,38 @@ export class CatalogClient {
 	/** Wait between one request and the next (not before the first). */
 	async waitTurn() {
 		if (this.asked++) await this.pause(this.gap);
+	}
+
+	protected async readOnce<T>(key: string, load: () => Promise<T>): Promise<T> {
+		const cache = this.readCache;
+		if (!cache) return load();
+		if (!cache.has(key)) cache.set(key, load());
+		return cache.get(key) as Promise<T>;
+	}
+
+	/** Reuse rows already fetched, including absent ids, even when the next batch has different members. */
+	protected async readRows<K extends string | number, V>(
+		group: string,
+		ids: K[],
+		load: (ids: K[]) => Promise<Map<K, V>>,
+	): Promise<Map<K, V>> {
+		const cache = this.readCache;
+		if (!cache) return load(ids);
+		const key = (id: K) => `${group}:${id}`;
+		const missing = [...new Set(ids)].filter(id => !cache.has(key(id)));
+		if (missing.length) {
+			const rows = load(missing);
+			for (const id of missing) cache.set(key(id), rows);
+		}
+		const rows = new Map<K, V>();
+		const found = await Promise.all(
+			ids.map(async id => (await (cache.get(key(id)) as Promise<Map<K, V>>)).get(id)),
+		);
+		for (const [i, id] of ids.entries()) {
+			const row = found[i];
+			if (row !== undefined) rows.set(id, row);
+		}
+		return rows;
 	}
 
 	/**

@@ -11,6 +11,7 @@ import {CatalogConnectors} from './modules/catalog-connectors.js';
 import type {EntryOffer, EntriesFound} from './modules/entry-lookup.js';
 import type {EntryKind, EntryInfo, EntryAnswer} from './modules/book-source.js';
 import type {Book} from './modules/book.js';
+import type {CatalogClient} from './modules/catalog-client.js';
 import {spell, spellParts, plural, buildElement, fillElement} from './dom.js';
 import type {Child} from './dom.js';
 import {keyedClients, savedServer, fetchViaProxy} from './connections.js';
@@ -86,35 +87,54 @@ function offerText(kind: EntryKind, o: EntryOffer, name: string): Child[] {
  * answers are listed (or the form was closed meanwhile).
  */
 export async function fillEntry(opts: EntryFillOptions): Promise<void> {
+	fillElement(
+		opts.box,
+		buildElement('p', {class: 'hint'}, spell('Asking the other catalogs about {name}…', {name: opts.name})),
+	);
+	const draw = await prepareEntryFill(opts);
+	if (!opts.still()) return fillElement(opts.box);
+	draw();
+}
+
+/** Read the entry now and return a function to draw the result alongside other catalog suggestions. */
+export async function prepareEntryFill(
+	opts: EntryFillOptions,
+	clients: CatalogClient[] = keyedClients(CatalogConnectors.CLIENTS),
+	info: EntryInfo = opts.current(),
+): Promise<() => void> {
 	const {kind, name, box} = opts;
-	const close = () => fillElement(box);
-	fillElement(box, buildElement('p', {class: 'hint'}, spell('Asking the other catalogs about {name}…', {name})));
 	const server = savedServer();
 	const skip = opts.skip || new Set<string>();
 	const sources = CatalogConnectors.SOURCES.filter(
 		Source => !skip.has(ExternalCatalog.groupOf(Source.CATALOG)?.key ?? Source.CATALOG),
 	);
-	let found: EntriesFound;
 	try {
-		found = await new EntryLookup(
+		const found = await new EntryLookup(
 			url => fetch(url),
-			keyedClients(CatalogConnectors.CLIENTS),
+			clients,
 			server ? route => fetchViaProxy(route, server) : null,
 			sources,
-		).find(kind, name, opts.current(), opts.books);
+		).find(kind, name, info, opts.books);
+		return () => drawEntryFill(opts, found);
 	} catch (err) {
-		if (opts.still())
-			fillElement(
-				box,
-				buildElement(
-					'p',
-					{class: 'formError'},
-					spell('Not filled in: {error}.', {error: Text.errorPhrase(err)}),
-				),
-			);
-		return;
+		return () => {
+			if (opts.still())
+				fillElement(
+					box,
+					buildElement(
+						'p',
+						{class: 'formError'},
+						spell('Not filled in: {error}.', {error: Text.errorPhrase(err)}),
+					),
+				);
+		};
 	}
-	if (!opts.still()) return close();
+}
+
+function drawEntryFill(opts: EntryFillOptions, found: EntriesFound) {
+	if (!opts.still()) return;
+	const {name, kind, box} = opts;
+	const close = () => fillElement(box);
 	const offers = EntryLookup.offers(opts.current(), found.answers);
 	const boxes: Map<EntryOffer, HTMLInputElement> = new Map();
 	const notes =

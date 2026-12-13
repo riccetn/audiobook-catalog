@@ -2069,11 +2069,23 @@ test('a narrator found by name alone is offered unticked, and a catalog that has
 });
 test("the Edit page's Ask the catalogs fills in the series panel too, and Review & save lists what was added", async () => {
 	const hc = fakeHardcover(hardcoverState());
+	const catalogs = fakeCatalogs();
+	let markWikidataAsked!: () => void;
+	let releaseWikidata!: () => void;
+	const wikidataAsked = new Promise<void>(resolve => (markWikidataAsked = resolve));
+	const wikidataAnswer = new Promise<void>(resolve => (releaseWikidata = resolve));
 	const storage = new Map<string, string>([['audiobook-catalog-hardcover-token', 'tok-123']]);
 	const tidewater = {t: 'Tidewater', a: ['Ann Vale'], s: 'Gull Isle', sn: '1', ext: {hardcover: '77'}};
 	const page = await bootEdit('Gull Isle', {
 		files: {'books.json': JSON.stringify([tidewater])},
-		catalogs: fakeCatalogs().fetch,
+		catalogs: async (url: string) => {
+			const request = new URL(url);
+			if (request.hostname === 'www.wikidata.org' && request.searchParams.get('search') === 'Gull Isle') {
+				markWikidataAsked();
+				await wikidataAnswer;
+			}
+			return catalogs.fetch(url);
+		},
 		hardcover: hc.fetch,
 		setTimeout: done => setTimeout(done), // no waiting between the questions
 		storage,
@@ -2085,9 +2097,26 @@ test("the Edit page's Ask the catalogs fills in the series panel too, and Review
 	assert.equal(els.seriesFillBtn, undefined, 'one button asks about both the series and its books');
 	els.sf_total.value = 'many';
 	els.sf_status.value = 'paused';
+	const booksBefore = els.editBooks.innerHTML;
+	const notesBefore = els.catalogNotes.innerHTML;
 	els.askBtn.listeners.click[0]();
-	await ctx.ASKING;
+	const asking = ctx.ASKING;
+	try {
+		await Promise.race([wikidataAsked, asking]);
+		assert.equal(els.askBtn.disabled, true);
+		els.askBtn.listeners.click[0]();
+		assert.equal(ctx.ASKING, asking, 'another click joins the active request');
+		assert.equal(els.editBooks.innerHTML, booksBefore, 'book suggestions wait for the series lookup');
+		assert.equal(els.catalogNotes.innerHTML, notesBefore);
+		assert.equal(els.sf_fill.innerHTML, '');
+	} finally {
+		releaseWikidata();
+	}
+	await asking;
 	await idle();
+	assert.equal(els.askBtn.disabled, false);
+	assert.notEqual(els.editBooks.innerHTML, booksBefore);
+	assert.equal(hc.sent.filter(({query}) => query.startsWith('query BookParts')).length, 1);
 	const drawn = els.sf_fill.innerHTML;
 	assert.match(
 		drawn,
@@ -2107,6 +2136,8 @@ test("the Edit page's Ask the catalogs fills in the series panel too, and Review
 		],
 	);
 	assert.equal(els.sf_status.value, 'paused');
+	assert.equal(els.sf_ext_hardcover.parentElement!.hidden, true);
+	assert.equal(els.sf_ext_goodreads.parentElement!.hidden, true);
 	ticks[3].checked = true;
 	els.sf_fillAdd.listeners.click[0]();
 	assert.equal(els.sf_total.value, 'many');
@@ -2114,6 +2145,10 @@ test("the Edit page's Ask the catalogs fills in the series panel too, and Review
 	assert.equal(els.sf_ext_hardcover.value, '3102');
 	assert.equal(els.sf_ext_goodreads.value, '6611');
 	assert.equal(els.sf_ext_wikidata.value, '');
+	assert.equal(els.sf_ext_hardcover.parentElement!.hidden, false);
+	assert.equal(els.sf_ext_goodreads.parentElement!.hidden, false);
+	assert.equal(els.sf_ext_wikidata.parentElement!.hidden, true);
+	assert.equal(els['sf_ext_add-goodreads'].hidden, true);
 	assert.equal(els.ioStatus.textContent, 'Added 3 values to the form; save it to keep them.');
 	assert.deepEqual((await kept(storage)).seriesInfo, {}, 'nothing is kept before Save');
 	assert.ok(await saveEdit(page));

@@ -154,8 +154,13 @@ export async function lookupBookId(group: string, text: string): Promise<{id: st
 
 /** why the field can't be saved, or what to say about it */
 export type FieldLookup = {error: string; note: string};
+export type FieldId = {catalog: string; slug: string; id: string; apply: () => void};
+type FieldLookupOptions = {
+	clients?: ReadonlyMap<string, CatalogClient>;
+	onFound?: (found: FieldId) => void;
+};
 /** the lookup, and the name it looks up */
-type FieldLookupOnItsWay = Promise<FieldLookup> & {slug?: string};
+type FieldLookupOnItsWay = Promise<FieldLookup & {found?: FieldId}> & {slug?: string};
 /** each field's lookup on its way, so a Save waits for it */
 const FIELD_LOOKUPS: WeakMap<Element, FieldLookupOnItsWay> = new WeakMap();
 
@@ -169,7 +174,12 @@ const FIELD_LOOKUPS: WeakMap<Element, FieldLookupOnItsWay> = new WeakMap();
  * null when there is nothing to look up (the usual id, or nothing), so a form can save at once.
  * @param group the field's group of catalogs
  */
-export function lookupIdField(prefix: string, kind: ExternalKind, group: string): Promise<FieldLookup> | null {
+export function lookupIdField(
+	prefix: string,
+	kind: ExternalKind,
+	group: string,
+	{clients, onFound = found => found.apply()}: FieldLookupOptions = {},
+): Promise<FieldLookup> | null {
 	if (!ExternalCatalog.looksUp(group, kind)) return null;
 	const field = document.getElementById(prefix + group);
 	const text = field ? Text.tidy((field as HTMLInputElement).value) : '';
@@ -177,8 +187,14 @@ export function lookupIdField(prefix: string, kind: ExternalKind, group: string)
 	if (!field || !found || !ExternalCatalog.isFallbackId(found.catalog, kind, found.id)) return null;
 	const onItsWay = FIELD_LOOKUPS.get(field);
 	const slug = found.id;
+	const finish = (result: FieldLookup & {found?: FieldId}): FieldLookup => {
+		if (result.found) onFound(result.found);
+		return result;
+	};
 	// the same name, as an address or alone (leaving the field turns its address into the name)
-	if (onItsWay && onItsWay.slug === slug) return onItsWay;
+	if (onItsWay && onItsWay.slug === slug) return onItsWay.then(finish);
+	const client = clients?.get(group);
+	if (clients && !client) return null;
 	const address = ExternalCatalog.url(found.catalog, kind, slug);
 	const kept = (note: string) => ({error: '', note});
 	const lookup: FieldLookupOnItsWay = (async () => {
@@ -194,7 +210,7 @@ export function lookupIdField(prefix: string, kind: ExternalKind, group: string)
 			);
 		let row: {id: string; name?: string} | null;
 		try {
-			row = await Client.lookupId(catalogClient(Client, key), kind, slug);
+			row = await Client.lookupId(client || catalogClient(Client, key), kind, slug);
 		} catch (err) {
 			return kept(
 				spell(
@@ -212,9 +228,17 @@ export function lookupIdField(prefix: string, kind: ExternalKind, group: string)
 				}),
 				note: '',
 			};
-		const now = ExternalCatalog.readId((field as HTMLInputElement).value, kind, group);
-		if (now && now.id === slug) (field as HTMLInputElement).value = row.id;
+		const {id} = row;
 		return {
+			found: {
+				catalog: found.catalog,
+				slug,
+				id,
+				apply: () => {
+					const now = ExternalCatalog.readId((field as HTMLInputElement).value, kind, group);
+					if (now?.id === slug) (field as HTMLInputElement).value = id;
+				},
+			},
 			error: '',
 			note: spell('Found on {catalog}: {name} ({kind} {id}).', {
 				catalog,
@@ -229,16 +253,20 @@ export function lookupIdField(prefix: string, kind: ExternalKind, group: string)
 	lookup.finally(() => {
 		if (FIELD_LOOKUPS.get(field) === lookup) FIELD_LOOKUPS.delete(field);
 	});
-	return lookup;
+	return lookup.then(finish);
 }
 
 /**
  * lookupIdField() for every catalog field of a form that may need it: the first error, else the notes together;
  * null when no field has anything to look up.
  */
-export function lookupIdFields(prefix: string, kind: ExternalKind): Promise<FieldLookup> | null {
+export function lookupIdFields(
+	prefix: string,
+	kind: ExternalKind,
+	options?: FieldLookupOptions,
+): Promise<FieldLookup> | null {
 	const lookups = ExternalCatalog.groupsFor(kind)
-		.map(g => lookupIdField(prefix, kind, g.key))
+		.map(g => lookupIdField(prefix, kind, g.key, options))
 		.filter((lookup): lookup is Promise<FieldLookup> => lookup !== null);
 	if (!lookups.length) return null;
 	return Promise.all(lookups).then(found => ({

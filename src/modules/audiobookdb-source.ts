@@ -187,8 +187,15 @@ export class AudiobookdbSource extends BookSource {
 
 	// ------------------------------------------------------------------ series and people
 	async entry(kind: EntryKind, id: string): Promise<EntryAnswer | null> {
-		const entry = await this.proxied(`audiobookdb/${ENTRY_PATHS[kind].path}/${encodeURIComponent(id)}`);
+		const entry = await this.entryRecord(kind, id);
 		return entry ? this.entryOf(kind, entry, 'id') : null;
+	}
+
+	async entryRecord(kind: EntryKind, id: string): Promise<Unchecked | null> {
+		const client = this.client;
+		return kind === 'series' && client instanceof AudiobookdbClient
+			? client.series(id)
+			: this.proxied(`audiobookdb/${ENTRY_PATHS[kind].path}/${encodeURIComponent(id)}`);
 	}
 
 	/**
@@ -198,8 +205,12 @@ export class AudiobookdbSource extends BookSource {
 	async findEntries({kind, name, books}: EntryQuery): Promise<EntryAnswer[]> {
 		const {path, role} = ENTRY_PATHS[kind];
 		const mine = [...new Set(books.map(b => b.external[AudiobookdbSource.CATALOG]).filter(Boolean))];
+		const client = this.client;
 		for (const id of mine.slice(0, 3)) {
-			const book = await this.proxied(`audiobookdb/books/${encodeURIComponent(id)}`);
+			const book =
+				client instanceof AudiobookdbClient
+					? await client.book(id)
+					: await this.proxied(`audiobookdb/books/${encodeURIComponent(id)}`);
 			if (!book) continue;
 			const releases: Unchecked[] = (Array.isArray(book.releases) ? book.releases : []).filter(Text.isObject);
 			const named: unknown[] =
@@ -233,7 +244,7 @@ export class AudiobookdbSource extends BookSource {
 			.slice(0, AudiobookdbSource.NAMESAKES);
 		const found: EntryAnswer[] = [];
 		for (const hit of hits) {
-			const entry = await this.proxied(`audiobookdb/${path}/${encodeURIComponent(hit.id)}`);
+			const entry = await this.entryRecord(kind, hit.id);
 			if (entry) found.push(await this.entryOf(kind, entry, 'name', AudiobookdbSource.aboutHit(kind, hit)));
 		}
 		return found;

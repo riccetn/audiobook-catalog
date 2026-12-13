@@ -168,16 +168,11 @@ export class HardcoverSource extends BookSource {
 			...new Set(books.map(b => b.external[HardcoverSource.CATALOG]).filter(id => /^\d+$/.test(id || ''))),
 		];
 		if (mine.length && (kind === 'series' || kind === 'author')) {
-			const rows = (await client.ask(HardcoverClient.QUERIES.bookParts, {ids: mine.slice(0, 20).map(Number)}))
-				.books;
-			const parts: unknown[] = (Array.isArray(rows) ? rows : []).flatMap((row: unknown) =>
-				!Text.isObject(row)
-					? []
-					: kind === 'series'
-						? (Array.isArray(row.book_series) ? row.book_series : []).map((x: Unchecked) => x && x.series)
-						: (Array.isArray(row.contributions) ? row.contributions : []).map(
-								(x: Unchecked) => x && x.author,
-							),
+			const rows = await client.bookParts(mine.slice(0, 20).map(Number), () => {});
+			const parts: unknown[] = rows.flatMap(row =>
+				kind === 'series'
+					? (Array.isArray(row.book_series) ? row.book_series : []).map((x: Unchecked) => x && x.series)
+					: (Array.isArray(row.contributions) ? row.contributions : []).map((x: Unchecked) => x && x.author),
 			);
 			const ids = new Set(
 				parts
@@ -188,7 +183,10 @@ export class HardcoverSource extends BookSource {
 			if (ids.size === 1) return this.entries(kind, [...ids], 'books');
 		}
 		const {byName, table} = ENTRY_QUERIES[kind];
-		const named = (await client.ask(byName, {names: [name]}))[table];
+		const named =
+			kind === 'series' || kind === 'author'
+				? await client.named(kind, [name])
+				: (await client.ask(byName, {names: [name]}))[table];
 		const ids = (Array.isArray(named) ? named : []).map((row: unknown) =>
 			Text.isObject(row) ? numberOf(row.id) : '',
 		);

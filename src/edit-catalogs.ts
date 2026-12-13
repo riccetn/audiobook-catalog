@@ -18,6 +18,7 @@ import type {MergeReport} from './modules/merger.js';
 import type {ShelfSync, ShelfComparison, ShelfPart, EditionFix, SyncPlan, PlanGroup} from './modules/shelf-sync.js';
 import type {Phrase} from './modules/text.js';
 import type {CatalogEntry, ReviewResult} from './modules/book-review.js';
+import type {CatalogClient} from './modules/catalog-client.js';
 
 type SyncClass = typeof ShelfSync;
 
@@ -75,6 +76,20 @@ export function catalogChoices(kind: 'series' | 'author'): CatalogChoice[] {
 		cantAsk: cantAsk(Sync),
 		skipped: skip.has(Sync.CLIENT.CATALOG),
 	}));
+}
+
+/** The clients used for both the book comparison and the series lookup within one Ask. */
+export function catalogReaders(kind: 'series' | 'author', choices: CatalogChoice[]): Map<string, CatalogClient> {
+	const clients = new Map<string, CatalogClient>();
+	for (const Sync of syncsFor(kind)) {
+		const choice = choices.find(c => c.catalog === Sync.CLIENT.CATALOG);
+		if (choice && !choice.skipped && !choice.cantAsk) {
+			const client = catalogClient(Sync.CLIENT);
+			if (kind === 'series') client.readCache = new Map();
+			clients.set(choice.catalog, client);
+		}
+	}
+	return clients;
 }
 
 /** A catalog compared: its sync (which takes the ids it found) and its comparison. */
@@ -149,6 +164,13 @@ export class CatalogRun {
 	idsFor(book: Book, source: number): Book | null {
 		const {sync, result} = this.sources[source];
 		return BookReview.withIds(book, (books, found) => sync.kind.addIds(books, found), result.found);
+	}
+
+	/** The books with the ids found during comparison, for finding their series in the same catalogs. */
+	lookupBooks(books: Book[]): Book[] {
+		const copies = books.map(b => b.clone());
+		for (const {sync, result} of this.sources) sync.kind.addIds(copies, result.found);
+		return books.map((book, i) => Object.assign(book.clone(), {external: copies[i].external}));
 	}
 
 	/**
@@ -314,27 +336,25 @@ export class CatalogRun {
  */
 export async function runCatalogs(
 	catalog: Catalog,
-	kind: 'series' | 'author',
-	name: string,
+	part: ShelfPart,
 	ids: string[],
-	only = false,
+	choices: CatalogChoice[],
+	clients: Map<string, CatalogClient>,
 ): Promise<CatalogRun> {
-	const skip = skipped();
-	const notes: string[] = [];
+	const {kind, name, books} = part;
+	const notes = choices.flatMap(c =>
+		c.cantAsk ? [spell('{catalog}: not asked, as it {why}.', {catalog: c.label, why: c.cantAsk})] : [],
+	);
 	const sources: Compared[] = [];
-	const asked = syncsFor(kind).filter(Sync => {
-		const why = cantAsk(Sync);
-		if (why) notes.push(spell('{catalog}: not asked, as it {why}.', {catalog: Sync.CLIENT.LABEL, why}));
-		return !why && !skip.has(Sync.CLIENT.CATALOG);
-	});
 	const started = Date.now();
-	const part: ShelfPart = {kind, name, ...(only ? {books: ids} : {})};
-	for (const Sync of asked) {
+	for (const Sync of syncsFor(kind)) {
 		const Client = Sync.CLIENT;
+		const client = clients.get(Client.CATALOG);
+		if (!client) continue;
 		const job: CatalogJob = {catalog: Client.LABEL, mode: 'compare', dryRun: true, running: true, elapsed: 0};
 		showCatalogJob(job);
-		const sync = new (Sync as new (client: unknown) => ShelfSync)(catalogClient(Client, savedKey(Client)));
-		const asking: ShelfPart = {...Sync.part(catalog, kind, name), ...(only ? {books: ids} : {})};
+		const sync = new (Sync as new (client: CatalogClient) => ShelfSync)(client);
+		const asking: ShelfPart = {...Sync.part(catalog, kind, name), ...(books ? {books} : {})};
 		try {
 			const result = await sync.compare(
 				catalog,
