@@ -853,6 +853,7 @@ test('the Edit page shows the catalogs to ask when it opens, and asks them only 
 	await page.ctx.ASKING;
 	await idle();
 	assert.ok(hc.sent.length > 0);
+	assert.equal(hc.sent.filter(({query}) => query.startsWith('query SeriesByName')).length, 1);
 	assert.match(els.catalogNotes.textContent, /Hardcover: \d+ books? read\./);
 	assert.equal(els.askBtn.textContent, 'Ask again');
 });
@@ -1732,7 +1733,11 @@ test("the Edit series page compares a series' or an author's books with Audioboo
 	assert.equal(get("DRAFTS[0].book.idOn('audiobookdb')"), 'BrineTide001');
 	assert.equal(get("DRAFTS[0].book.editions[0].idOn('audiobookdb')"), 'RlsBrineUS01');
 	assert.doesNotMatch(els.editBooks.innerHTML, /Paper Fen|Lantern Hours/);
-	assert.ok(abdb.sent.some(s => s.path === 'series/SrsGullIsle1?include=books'));
+	assert.deepEqual(
+		abdb.sent.filter(s => s.path.startsWith('series/SrsGullIsle1')).map(s => s.path),
+		['series/SrsGullIsle1?include=books'],
+	);
+	assert.ok(!abdb.sent.some(s => s.path === 'books/BrineTide001'), 'the ASIN lookup already included the book');
 	assert.ok(
 		!abdb.sent.some(s => s.path === 'audiobooks/external/audible/B0LANTERN1'),
 		"only the series' books are looked up",
@@ -2006,6 +2011,11 @@ test("the Edit series page takes from Audible a book's edition when asked, and k
 		['missing-0', 'book-0', 'missing-1', 'book-1'],
 	);
 	assert.ok(behind.sent.every(r => r.startsWith('audible/audible.com/catalog/')));
+	const products = behind.sent.flatMap(
+		route => new URL(route, 'https://proxy.example/').searchParams.get('asins')?.split(',') ?? [],
+	);
+	assert.equal(products.filter(asin => asin === 'B0LANTERN2').length, 1, 'both lookups reuse the Audible product');
+	assert.match(els.sf_fill.textContent, /Its id on audible\.com: B0SERIES02/);
 	assert.equal(get('CATALOG.books.length'), 2, 'comparing changes nothing');
 
 	// each book's edition there, to take with what it fills in

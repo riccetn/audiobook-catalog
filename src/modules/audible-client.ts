@@ -20,6 +20,9 @@ export class AudibleClient extends CatalogClient {
 	static PAUSE_MS = 250;
 	/** The most ASINs Audible answers in one request (it refuses more). */
 	static BATCH = 50;
+	/** The details needed for a book and for finding the series it belongs to. */
+	static BOOK_GROUPS =
+		'contributors,media,product_attrs,product_desc,product_details,product_extended_attrs,series,category_ladders';
 
 	/**
 	 * Ask `site`'s catalog for `path` (under its API's catalog/, with any query); null for a 404. Throws with a
@@ -84,20 +87,22 @@ export class AudibleClient extends CatalogClient {
 		step: Step,
 		text: Phrase,
 	): Promise<Map<string, Unchecked>> {
-		const found: Map<string, Unchecked> = new Map();
-		const batches = [];
-		for (let i = 0; i < asins.length; i += AudibleClient.BATCH)
-			batches.push(asins.slice(i, i + AudibleClient.BATCH));
-		await AudibleClient.each(batches, text, step, async batch => {
-			const answer = await this.ask(
-				site,
-				`products?asins=${batch.map(encodeURIComponent).join(',')}&response_groups=${groups}`,
-			);
-			const products = answer && Array.isArray(answer.products) ? answer.products : [];
-			for (const p of products)
-				if (Text.isObject(p) && typeof p.asin === 'string' && AudibleClient.titled(p)) found.set(p.asin, p);
+		return this.readRows(`products:${site}:${groups}`, asins, async missing => {
+			const found = new Map<string, Unchecked>();
+			const batches = [];
+			for (let i = 0; i < missing.length; i += AudibleClient.BATCH)
+				batches.push(missing.slice(i, i + AudibleClient.BATCH));
+			await AudibleClient.each(batches, text, step, async batch => {
+				const answer = await this.ask(
+					site,
+					`products?asins=${batch.map(encodeURIComponent).join(',')}&response_groups=${groups}`,
+				);
+				const products = answer && Array.isArray(answer.products) ? answer.products : [];
+				for (const p of products)
+					if (Text.isObject(p) && typeof p.asin === 'string' && AudibleClient.titled(p)) found.set(p.asin, p);
+			});
+			return found;
 		});
-		return found;
 	}
 
 	/**

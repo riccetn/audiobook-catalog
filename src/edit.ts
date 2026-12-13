@@ -67,6 +67,7 @@ import {
 	idMenu,
 } from './id-fields.js';
 import {lookupIdFields, lookupBookId, keyedClients, savedServer, fetchViaProxy} from './connections.js';
+import type {FieldId} from './connections.js';
 import {coverImage, editionText, totalText, seriesStatusOptions, seriesStatusLabel} from './book-list.js';
 import {comboField, newNames, refreshNewNotes} from './combo-box.js';
 import type {NewNote} from './combo-box.js';
@@ -77,6 +78,7 @@ import type {CatalogEntry, FieldChoices, ValueChoice} from './modules/book-revie
 import type {NotAudio} from './modules/shelf-sync.js';
 import type {Filled} from './modules/catalog-lookup.js';
 import type {EntryInfo} from './modules/book-source.js';
+import type {CatalogClient} from './modules/catalog-client.js';
 
 /** A book being edited: the book as loaded (`before`, as stored text) and the copy the page changes. */
 export type Draft = {id: string; before: Book; book: Book; error: string; added?: NewPick};
@@ -2112,87 +2114,99 @@ async function showCatalogPicks() {
 }
 
 /**
- * Ask the other catalogs about the books shown: each ticked one that can be asked, in turn. The page holds
- * the whole catalog from then on, as a catalog's book may be one outside the series. On a series' page the
- * series' own info is asked for at the same time (`fillSeries`), so one button asks about both.
+ * Compare the books shown, then look up the series with the same clients. Apply both results together.
  */
 export function askCatalogs(): Promise<void> {
+	const button = byId('askBtn') as HTMLButtonElement;
+	if (button.disabled) return ASKING;
+	button.disabled = true;
+	button.textContent = spell('Asking…');
 	ASKING = (async () => {
 		await Promise.all(BOOK_LOOKUPS.values());
-		const id = seriesId();
-		if (id !== null) await lookupIdFields('sf_ext_', 'series');
 		const part = comparedPart();
 		if (part === undefined) return;
-		// the series' own info is asked of the catalogs at the same time, listed under the series panel
-		const series = id !== null ? fillSeries() : Promise.resolve();
-		try {
-			await askAboutBooks(part);
-		} finally {
-			await series;
+		const catalogs = await import('./edit-catalogs.js');
+		const choices = catalogs.catalogChoices(part.kind);
+		const skip = catalogs.skipped();
+		const clients = catalogs.catalogReaders(part.kind, choices);
+		if (clients.size) {
+			// An incoming book might match one outside the part shown.
+			await wholeCatalog();
+			await whenSaved();
 		}
-	})();
+		const editing = EDITING;
+		const drafts = DRAFTS;
+		const id = seriesId();
+		const foundIds: FieldId[] = [];
+		const booksById = new Map(drafts.filter(d => !d.added).map(d => [d.id, d.book.clone()]));
+		const books = [...booksById.values()];
+		const ids = [...booksById.keys()];
+		const still = () => EDITING === editing && DRAFTS === drafts;
+		try {
+			if (id !== null)
+				await lookupIdFields('sf_ext_', 'series', {clients, onFound: found => foundIds.push(found)});
+			if (!still()) return;
+			const info = id === null ? null : seriesLookupInfo(id);
+			if (info)
+				for (const {catalog, slug, id} of foundIds)
+					if (info.external[catalog] === slug) info.external[catalog] = id;
+			let run: CatalogRun | null = null;
+			if (clients.size) {
+				const catalog = CATALOG.clone();
+				catalog.books = catalog.books.map(b => (b.id && booksById.get(b.id)) || b);
+				if (id !== null && info) {
+					const name = catalog.nameOf('series', id);
+					if (name !== undefined && name !== part.name) catalog.renameEntry('series', name, part.name);
+					catalog.series.set(
+						catalog.idFor('series', part.name),
+						new Series(part.name, {...info, status: seriesFormStatus()}),
+					);
+				}
+				const scope = editing.kind === 'book' ? {...part, books: ids} : part;
+				run = await catalogs.runCatalogs(catalog, scope, ids, choices, clients);
+			}
+			if (!still()) return;
+			const drawSeries =
+				id !== null && info
+					? await prepareSeriesFill(id, part.name, info, run?.lookupBooks(books) ?? books, skip, [
+							...clients.values(),
+						])
+					: null;
+			if (!still()) return;
+			for (const found of foundIds) found.apply();
+			drawSeries?.();
+			showCatalogResults(run, choices);
+			drawCatalogPicks(catalogs.catalogChoices(part.kind), catalogs.setSkipped);
+		} finally {
+			for (const client of clients.values()) client.readCache = null;
+		}
+	})()
+		.catch(error =>
+			showIoStatus(spell("Couldn't ask the catalogs: {error}", {error: Text.errorPhrase(error)}), true),
+		)
+		.finally(() => {
+			button.disabled = false;
+			button.textContent = spell('Ask again');
+		});
 	return ASKING;
 }
 
-/** Ask the ticked catalogs about the books shown, and draw what they have. */
-async function askAboutBooks(part: {kind: 'series' | 'author'; name: string}): Promise<void> {
-	const catalogs = await import('./edit-catalogs.js');
-	const choices = catalogs.catalogChoices(part.kind);
-	drawCatalogPicks(choices, catalogs.setSkipped);
-	byId('askBtn').textContent = spell('Ask again');
-	const asked = choices.filter(c => !c.cantAsk && !c.skipped);
-	if (!asked.length) {
-		RUN = null;
-		SEND_PICKS = new Map();
-		dropAllNew();
-		render();
-		if (EDITING.kind === 'series') drawSeriesChips();
-		fillElement(
-			byId('catalogNotes'),
-			buildElement(
-				'li',
-				{},
-				spell(
-					choices.some(c => !c.cantAsk)
-						? 'No catalog is ticked: tick one, and Ask again.'
-						: 'No catalog can be asked yet: save your server or a key on Import & sync.',
-				),
-			),
-		);
-		return;
-	}
-	await wholeCatalog();
-	await whenSaved();
-	const drafts = DRAFTS.filter(d => !d.added);
-	const books = new Map(drafts.map(d => [d.id, d.book]));
-	const catalog = CATALOG.clone();
-	catalog.books = catalog.books.map(b => books.get(b.id as string)?.clone() ?? b);
-	const id = seriesId();
-	if (id !== null) {
-		const name = catalog.nameOf('series', id);
-		if (name !== undefined && name !== part.name) catalog.renameEntry('series', name, part.name);
-		catalog.series.set(
-			catalog.idFor('series', part.name),
-			new Series(part.name, {
-				...seriesLookupInfo(id),
-				status: seriesFormStatus(),
-			}),
-		);
-	}
-	// one book's page asks about that book only, not the rest of its series or author's
-	RUN = await catalogs.runCatalogs(
-		catalog,
-		part.kind,
-		part.name,
-		drafts.map(d => d.id),
-		EDITING.kind === 'book',
-	);
+/** Replace the suggestions and their picks after the catalogs have answered. */
+function showCatalogResults(run: CatalogRun | null, choices: CatalogChoice[]) {
+	RUN = run;
 	FRESH_PICKS = new Map();
 	MISSING_PICKS = new Map();
 	INFO_PICKS = new Set();
 	SEND_PICKS = new Map();
 	dropAllNew();
-	fillElement(byId('catalogNotes'), ...RUN.notes.map(n => buildElement('li', {}, n)));
+	const notes = run?.notes ?? [
+		spell(
+			choices.some(c => !c.cantAsk)
+				? 'No catalog is ticked: tick one, and Ask again.'
+				: 'No catalog can be asked yet: save your server or a key on Import & sync.',
+		),
+	];
+	fillElement(byId('catalogNotes'), ...notes.map(n => buildElement('li', {}, n)));
 	render();
 	if (EDITING.kind === 'series') drawSeriesChips();
 }
@@ -3190,33 +3204,40 @@ function seriesLookupInfo(id: string): EntryInfo {
 }
 
 /**
- * The series' info, asked with the books by Ask the catalogs: asks the catalogs a page may read about the series
- * (entry-fill.ts, loaded only now) and lists under the panel what they have that it lacks, to tick. Asking
- * changes nothing; Add puts the ticked values in the panel's empty fields, which Review & save then lists.
+ * Prepare the suggestions for the series panel. Add puts the ticked values in its empty fields.
  */
-export async function fillSeries(): Promise<void> {
-	const id = seriesId();
-	const part = comparedPart();
-	if (id === null || !part) return;
-	const {fillEntry, addedText} = await import('./entry-fill.js');
-	const {skipped} = await import('./edit-catalogs.js');
-	await fillEntry({
-		skip: skipped(),
-		kind: 'series',
-		name: part.name,
-		current: () => seriesLookupInfo(id),
-		books: DRAFTS.filter(d => !d.added).map(d => d.book.clone()),
-		box: byId('sf_fill'),
-		still: () => seriesId() === id,
-		onAdd: (info, added) => {
-			fieldById('sf_total').value = info.total === undefined ? '' : String(info.total);
-			fieldById('sf_status').value = Series.statusFor(info.status, Series.listeningOf(seriesFormStatus())) ?? '';
-			fillExternalFields('sf_ext_', 'series', info.external);
-			fieldById('sf_links').value = info.links.join('\n');
-			showChangeCount();
-			showIoStatus(addedText(added));
+async function prepareSeriesFill(
+	id: string,
+	name: string,
+	info: EntryInfo,
+	books: Book[],
+	skip: Set<string>,
+	clients: CatalogClient[],
+): Promise<() => void> {
+	const {prepareEntryFill, addedText} = await import('./entry-fill.js');
+	return prepareEntryFill(
+		{
+			skip,
+			kind: 'series',
+			name,
+			current: () => seriesLookupInfo(id),
+			books,
+			box: byId('sf_fill'),
+			still: () => seriesId() === id,
+			onAdd: (info, added) => {
+				fieldById('sf_total').value = info.total === undefined ? '' : String(info.total);
+				fieldById('sf_status').value =
+					Series.statusFor(info.status, Series.listeningOf(seriesFormStatus())) ?? '';
+				fillExternalFields('sf_ext_', 'series', info.external);
+				showFilledIds('sf_ext_', 'series', SERIES_IDS_SHOWN);
+				fieldById('sf_links').value = info.links.join('\n');
+				showChangeCount();
+				showIoStatus(addedText(added));
+			},
 		},
-	});
+		clients,
+		info,
+	);
 }
 
 // ------------------------------------------------------------------ Fill in from another catalog

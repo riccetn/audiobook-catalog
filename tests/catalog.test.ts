@@ -6219,7 +6219,7 @@ test("AudibleSync compares a series' books with Audible's: the edition that is y
 	const result = await sync.compare(catalog, () => {}, AudibleSync.part(catalog, 'series', 'Gull Isle'));
 	assert.equal(JSON.stringify(catalog), before, 'comparing changes nothing');
 	assert.deepEqual(sent, [
-		'audible/audible.com/catalog/products?asins=B0LANTERN2&response_groups=series,product_desc',
+		`audible/audible.com/catalog/products?asins=B0LANTERN2&response_groups=${AudibleSource.GROUPS}`,
 		'audible/audible.com/catalog/products/B0SERIES02?response_groups=relationships,product_desc',
 		`audible/audible.com/catalog/products?asins=B0BRINETD4,B0SALTRDAB,B0LANTERN2,B0BOXSET13,B0SALTRD01,B0GULLSNG3,B0PLACEHL5,B0STORIES0,B0NOTSOLD1&response_groups=${AudibleSource.GROUPS}`,
 	]);
@@ -6314,7 +6314,10 @@ test("AudibleSync says which of your ASINs Audible doesn't sell: maybe not audio
 	});
 	const {client, sent} = audibleClient();
 	const result = await new AudibleSync(client).compare(catalog, () => {}, {kind: 'series', name: 'Gull Isle'});
-	assert.equal(sent.at(-1), 'audible/audible.com/catalog/products?asins=B0WRONGST3&response_groups=product_desc');
+	assert.equal(
+		sent.at(-1),
+		`audible/audible.com/catalog/products?asins=B0WRONGST3&response_groups=${AudibleSource.GROUPS}`,
+	);
 	assert.ok(!sent.some(s => /B0KINDLE03|B0GULLDE03/.test(s)), 'only audible.com ASINs are asked of audible.com');
 	assert.deepEqual(
 		result.notAudio.map(n => [n.book.title, n.yours, n.edition, en(n.said), n.url, n.maybe]),

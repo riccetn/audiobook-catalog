@@ -209,7 +209,7 @@ export class AudibleSync extends ShelfSync {
 		const found = await this.client.products(
 			site,
 			[...new Set(asins.map(([, a]) => a))],
-			'product_desc',
+			AudibleSource.GROUPS,
 			step,
 			Text.phrase('Checking your ASINs on Audible'),
 		);
@@ -254,7 +254,7 @@ export class AudibleSync extends ShelfSync {
 		const products = await this.client.products(
 			site,
 			[...byAsin.keys()],
-			'series,product_desc', // the title comes with product_desc
+			AudibleSource.GROUPS,
 			step,
 			Text.phrase('Finding the series on Audible'),
 		);

@@ -157,8 +157,10 @@ export class AudiobookdbClient extends CatalogClient {
 	 * A book with all it has (people, series, releases with their ids elsewhere); null when there is none.
 	 */
 	async book(id: string): Promise<Unchecked | null> {
-		const book = await this.ask(`books/${encodeURIComponent(id)}`);
-		return Text.isObject(book) ? book : null;
+		return this.readOnce(`book:${id}`, async () => {
+			const book = await this.ask(`books/${encodeURIComponent(id)}`);
+			return Text.isObject(book) ? book : null;
+		});
 	}
 
 	/**
@@ -166,6 +168,8 @@ export class AudiobookdbClient extends CatalogClient {
 	 */
 	async byAsin(asin: string): Promise<Unchecked | null> {
 		const book = await this.ask(`audiobooks/external/audible/${encodeURIComponent(asin)}`);
+		if (Text.isObject(book) && typeof book.id === 'string' && !this.readCache?.has(`book:${book.id}`))
+			this.readCache?.set(`book:${book.id}`, Promise.resolve(book));
 		return Text.isObject(book) ? book : null;
 	}
 
@@ -173,8 +177,10 @@ export class AudiobookdbClient extends CatalogClient {
 	 * A series with its books ({ordinal, book: {id, title}}); null when there is none.
 	 */
 	async series(id: string): Promise<Unchecked | null> {
-		const series = await this.ask(`series/${encodeURIComponent(id)}?include=books`);
-		return Text.isObject(series) ? series : null;
+		return this.readOnce(`series:${id}`, async () => {
+			const series = await this.ask(`series/${encodeURIComponent(id)}?include=books`);
+			return Text.isObject(series) ? series : null;
+		});
 	}
 
 	/**

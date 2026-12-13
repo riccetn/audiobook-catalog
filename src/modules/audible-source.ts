@@ -7,14 +7,15 @@ import {Isbn} from './isbn.js';
 import {Book} from './book.js';
 import {ExternalCatalog} from './external-catalog.js';
 import {BookSource} from './book-source.js';
+import {AudibleClient} from './audible-client.js';
 import type {Unchecked} from './text.js';
 import type {Pasted, Answers, Hit, EntryQuery, EntryAnswer} from './book-source.js';
 
 /** Looks books up in Audible's catalog, through the catalog proxy. */
 export class AudibleSource extends BookSource {
 	/** What Audible's catalog API is asked for a book: the people, series, edition details and genres. */
-	static GROUPS =
-		'contributors,media,product_attrs,product_desc,product_details,product_extended_attrs,series,category_ladders';
+	static GROUPS = AudibleClient.BOOK_GROUPS;
+	static CLIENT = AudibleClient;
 	static CATALOG = ExternalCatalog.AUDIBLE_SITE;
 	static LABEL = 'Audible';
 	static NAMES = ['Audible', 'Amazon'];
@@ -171,12 +172,26 @@ export class AudibleSource extends BookSource {
 				for (const [site, asin] of Object.entries(ed.external))
 					if (AudibleSource.isSite(site)) bySite.set(site, (bySite.get(site) || new Set()).add(asin));
 		const found: EntryAnswer[] = [];
+		const client = this.client;
 		for (const [site, asins] of bySite) {
-			const list = [...asins].slice(0, AudibleSource.ENTRY_BOOKS).map(encodeURIComponent).join(',');
-			const answer = await this.proxied(
-				`audible/${site}/catalog/products?asins=${list}&response_groups=series,contributors,product_desc`,
-			);
-			const products: unknown[] = answer && Array.isArray(answer.products) ? answer.products : [];
+			const idsToRead = [...asins].slice(0, AudibleSource.ENTRY_BOOKS);
+			let products: unknown[];
+			if (client instanceof AudibleClient) {
+				const rows = await client.products(
+					site,
+					idsToRead,
+					AudibleSource.GROUPS,
+					() => {},
+					Text.phrase('Finding the series on Audible'),
+				);
+				products = [...rows.values()];
+			} else {
+				const list = idsToRead.map(encodeURIComponent).join(',');
+				const answer = await this.proxied(
+					`audible/${site}/catalog/products?asins=${list}&response_groups=series,contributors,product_desc`,
+				);
+				products = answer && Array.isArray(answer.products) ? answer.products : [];
+			}
 			const named: unknown[] = products.flatMap(p =>
 				Text.isObject(p) ? (kind === 'series' ? p.series : p.authors) || [] : [],
 			);
