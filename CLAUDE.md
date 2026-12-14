@@ -404,11 +404,11 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
 
 ## Data model (short form; full table in `docs/data-format.md`)
 
-A backup (`Backup.write`, version 11) contains the IndexedDB records `{version: 11, books, editions, series, contributors, places, marks, exclusions}`, each store's
+A backup (`Backup.write`, version 12) contains the IndexedDB records `{version: 12, books, editions, series, contributors, places, marks, exclusions}`, each store's
 records by uid (the uid not repeated inside), without derived fields (`Backup.FIELDS` lists what is kept), references by uid, books in the catalog's order, exclusions a sorted list;
 no credits or meta. `Backup.records` checks the backup version and each field's type and converts version 10 series entries. `CatalogRecords.toCatalog`
-follows references between records. `Catalog.toJSON` produces `{books, seriesInfo, authors, narrators, publishers, places, excluded, notDuplicates, ids}` for Check and tests. `books` is a list of titles with short keys `uid t a s sn g pl r cr ext links e` (the id it is stored under, title, list of authors, series,
-series number as text, genres, places' names, dates listened, listening now (`{since, at}`), its own external ids (`{"hardcover": "77", "goodreads": "99"}`), web addresses of other pages about it, editions). Each edition in `e` has `uid t ext isbn n p d len desc links img`
+follows references between records. `Catalog.toJSON` produces `{books, seriesInfo, authors, narrators, publishers, places, excluded, notDuplicates, ids}` for Check and tests. `books` is a list of titles with short keys `uid t a s sn g pl r ls cr ext links e` (the id it is stored under, title, list of authors, series,
+series number as text, genres, places' names, dates listened, listening history without dates, listening now (`{since, at}`), its own external ids (`{"hardcover": "77", "goodreads": "99"}`), web addresses of other pages about it, editions). Each edition in `e` has `uid t ext isbn n p d len desc links img`
 (its stored id (a box set's copies share it), the title it was released under when not the book's (a box set's: the set's other title), its ids by external catalog, `{"audible.com": "B0…", "amazon.com": "B0…", "goodreads": "4242", "hardcover": "501"}`, one ISBN, list of narrators, list of publishers, release date,
 length in minutes, free-text description, links to other pages about it, and its cover URL, filled in from AudiobookDB or Hardcover and editable in the edition form) and must not be empty (a cover alone is empty). Entries keep only ids, never addresses: `ExternalCatalog` makes the link
 from an id and reads the id out of a pasted address. An edition's `ext` names it
@@ -416,7 +416,7 @@ from an id and reads the id out of a pasted address. An edition's `ext` names it
 edition) but never matches books.
 Audible imports' ASINs are the picked Audible site's (audible.com by default), Hardcover's and Goodreads' amazon.com's. A box set is one edition copied onto each of its titles, linked by the shared
 identifier (`sameAs`), and also a book of its own numbered with its range (`"1-3"`). Matching and "Not duplicates"
-keys use the first author (`Book.firstAuthor`/`firstName`). A missing `r` means the date listened is unknown, not that you never listened to it. `seriesInfo` maps a series
+keys use the first author (`Book.firstAuthor`/`firstName`). With no dates, `ls: false` marks an unheard title. Older undated titles count as listened unless they are in progress. `seriesInfo` maps a series
 name (must equal `s` exactly) to `{total, status, note, ext, links}` (each optional). `authors` (optional;
 missing means `{}`) maps an author's name (as in `a`) to `{bio, url, ext, links}` (ids by catalog and other addresses), and `narrators` and `publishers` (likewise optional) map a narrator's name (as in an edition's `n`) or
 a publisher's (as in `p`) to the same; they travel like series info.

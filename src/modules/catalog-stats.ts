@@ -49,7 +49,7 @@ export type Listening = {
 	years: YearListens[];
 	/** the year asked for (the one it is now) */
 	thisYear: YearListens;
-	/** how many books there are, and how many count as listened to: all but box sets and first listens */
+	/** how many books there are, and how many titles have been listened to */
 	books: number;
 	listened: number;
 	/** the books with a date listened */
@@ -163,9 +163,7 @@ export class CatalogStats {
 				['editions', 'With editions', x => x.value.editions.length > 0],
 				['genres', 'With genres', x => x.value.genres.length > 0],
 				['places', 'With a place', x => x.value.places.length > 0],
-				// a book without a date listened has an unknown date, not none: you may well have listened to it (but
-				// not one you are listening to for the first time)
-				['read', 'With a date listened', x => x.value.read.length > 0 || !!x.value.reading],
+				['read', 'With listening dates where applicable', x => !x.value.hasListened || x.value.read.length > 0],
 			]),
 			section('editions', this.editions, [
 				external,
@@ -302,18 +300,17 @@ export class CatalogStats {
 	/**
 	 * Your listening, as Insights shows it, read from the stored catalog without holding it: the books with a date
 	 * listened (the `byLastRead` index's) with their editions, for the listens and their hours; and the keys of the
-	 * indexes for the rest: the books listened to are every book but box sets (whose titles count) and those you are
-	 * listening to for the first time (the `readYears` index's "reading" without a date: a book without one is
-	 * listened to, its date unknown), counted by narrator and author by the credits' keys (with the names of the
-	 * people's `kindName` keys) and by genre by the `genres` index's.
+	 * indexes for the rest. Unlistened books and box sets are excluded from the count. Narrators and authors
+	 * come from the credits' keys and the names of the people's `kindName` keys, genres from the `genres` index.
 	 * @param year the year it is now ("2026")
 	 */
 	static async readListening(r: CatalogReader, year: string): Promise<Listening> {
 		const datedIds = await r.allKeys('books', 'byLastRead');
 		const dated = new Set(datedIds.map(String));
-		const leftOut = new Set(
-			(await r.allKeys('books', 'readYears', CatalogRecords.READING)).map(String).filter(id => !dated.has(id)),
-		);
+		const undated = new Set((await r.allKeys('books', 'readYears', CatalogRecords.UNDATED)).map(String));
+		const leftOut = new Set((await r.allKeys('books', 'readYears', CatalogRecords.UNLISTENED)).map(String));
+		for (const id of (await r.allKeys('books', 'readYears', CatalogRecords.READING)).map(String))
+			if (!dated.has(id) && !undated.has(id)) leftOut.add(id);
 		for (const [key, id] of await r.indexKeys('books', 'bySeries'))
 			if ((key as IDBValidKey[])[1] === 1) leftOut.add(String(id));
 		const books = await r.count('books');

@@ -100,6 +100,7 @@ const SHAPES: Record<string, [(v: unknown) => boolean, string]> = {
 	creatorIds: [isTextList, 'a list of ids'],
 	genres: [isTextList, 'a list of texts'],
 	read: [isTextList, 'a list of dates'],
+	listened: [v => typeof v === 'boolean', 'true or false'],
 	reading: [Book.isReading, 'a start date and a place in the book'],
 	links: [isTextList, 'a list of addresses'],
 	external: [v => ExternalCatalog.isIds(v) || (Text.isObject(v) && !Object.keys(v).length), 'ids by catalog'],
@@ -138,7 +139,7 @@ export class NewerBackup extends PhraseError {
 
 /** A backup of the catalog. */
 export class Backup {
-	static VERSION = 11;
+	static VERSION = 12;
 	static OLDEST_VERSION = 10;
 	// What a backup keeps of each store's records, in this order, beside the uid the record is
 	// under. The rest of a record is derived (CatalogRecords.DERIVED) and is worked out again when it is
@@ -153,6 +154,7 @@ export class Backup {
 			'genres',
 			'placeIds',
 			'read',
+			'listened',
 			'reading',
 			'external',
 			'links',

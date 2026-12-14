@@ -246,8 +246,8 @@ export class HardcoverSync extends ShelfSync {
 			step,
 		);
 		const result = HardcoverSync.read(shelf, found, editions);
-		const audio = result.audio;
-		return {result, opts: {allDates: true, addable: book => audio.has(book)}};
+		const isAudio = (book: Book) => result.audio.has(book);
+		return {result, opts: {allDates: true, addable: isAudio, completed: isAudio}};
 	}
 
 	/**
@@ -835,7 +835,7 @@ export class HardcoverSync extends ShelfSync {
 		const shared = Book.sharedEditionTest(books);
 		const wanted: Map<string, {edition: string | null; dates: Set<string>; books: Book[]}> = new Map(); // Hardcover book id -> {edition, dates, books}
 		for (const b of books) {
-			if (b.firstReading()) continue;
+			if (!b.hasListened) continue;
 			const hcb = b.idOn('hardcover');
 			// a Hardcover book id that isn't a number (only a hand-edited backup has one) can't be sent
 			if (!hcb || !HardcoverClient.ID.test(hcb)) {

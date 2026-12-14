@@ -168,6 +168,7 @@ export class Validator {
 					);
 				}
 			}
+			if ('ls' in b && typeof b.ls !== 'boolean') errors.push(about(label, "'ls' must be true or false"));
 			if ('cr' in b && !Book.isReading(b.cr))
 				errors.push(
 					about(

@@ -43,7 +43,7 @@ listening to now, _Listening now, 57%_), and a check once you have listened to i
 dashed row in its place (_Book 5, not in your catalog_), the first with the series' note; box sets come after the
 books. _Standalone_ is the same page for the books in no series (`series.html#standalone`), by title. The Library's
 **Books** (`library.html#view=books`) lists every book, 50 at a time, grouped by series (or as one list when sorted),
-with the search, the filters as chips (_Author_, _Genre_, _Listened_ (a year, or _Listening now_) and the order). The
+with the search, the filters as chips (_Author_, _Genre_, _Listening status_ and the order). The
 view menu at the end of the chips (_Grid_) shows the series and books as a grid of covers or as a _List_ (the books as
 cards, the series as rows without covers), kept in this browser, and turns _Online covers_ on or off. A
 book's title or cover, anywhere,
@@ -258,12 +258,17 @@ and complete series and for series whose release status is unknown. Use _Ongoing
 release status alone.
 
 Choosing a status on the series page saves it immediately and offers **Undo**. The same field is in **Edit series**.
-When **Finished today** or **Listened today** records the first completed listen that covers the last unheard title
-in the recorded release total, the app sets the status to _Waiting for the next book_ for an ongoing series
-or _Finished listening_ for a complete series. A listened-to box set counts for the titles it contains.
-When you press **Start listening** on an unheard book in a series marked _Waiting for the next book_,
-the series moves to _Listening now (ongoing)_.
-**Undo** also restores the previous series status unless you've since set a new one. You can change the status by hand at any time.
+Starting an unheard book moves its series to _Listening now_ when it is planned, caught up, or has no listening
+status. The same rules apply when you change a book's
+listening details in **Edit**. When your listens cover the recorded release total, the series can move to
+_Waiting for the next book_ if it is ongoing or _Finished listening_ if it is complete. Listens with unknown dates
+count, and a box set covers the titles it contains. Marking a book as _Not yet listened_ reopens a caught-up series
+if that leaves a released title unheard. Stopping a book can return a caught-up series to waiting. A series with
+unheard releases stays in _Listening now_ between books.
+
+You can change the series status by hand at any time. _Paused_ and _Dropped_ are kept until you change them,
+and a status chosen in the same save as a book edit takes precedence. **Undo** also restores the previous series
+status if it still has the status set by the book action.
 The **Series status** filter in the _Library_ can find any ongoing or complete series, a particular listening
 state, or series with no listening status. _Home_ shows the next book of the series you are listening to
 and the books missing from series you are listening to or waiting on.
@@ -347,16 +352,22 @@ tab of _People_. An author's, a narrator's or a publisher's page is `author.html
 `publisher.html#p=…`; the addresses from when their lists showed them too (`authors.html#a=…` and the like) open it as
 well.
 
+**Save a book to listen to later.** New books you add by hand start as _Not yet listened_. To change an existing
+book, open **Edit** and choose its _Listening status_. For a book with dates, clear the dates first to make this
+choice available. Choose _Listened_ with the dates blank when you remember finishing the book and the date is
+unknown. In **Library → Books**, choose _Not yet listened_ from the _Listening status_ filter to find your queue.
+
 **Keep track of when you listened to a book**: edit the book and fill in _Listened_
 (`2024-03-15`, or `2024-03` / `2024` if you don't remember the day; several dates, comma separated,
 for a second listen), or press **+ Listened today** under it. Quicker: open the book (its title) and press **+ Listened today**
 under its title, which saves at once and offers **Undo** for a few seconds. The date shows on the book, and in the
-Library's books the _Listened in_ filter picks the books listened to in a given year, or those with no date yet. The
+Library's books the listening filter picks books listened to in a given year or books listened to on an unknown date. The
 order chip sorts them by _Recently listened_ (the latest date listened first; books without one follow in series
 order) or _Recently added_ (the books an import or _+ Add a book_ added last first) instead of by series; the address
 keeps it (`library.html#view=books&sort=read`). _Home_ shows the last ones you listened to. A Goodreads import
 fills in its _Date Read_ on books that have no dates yet (Goodreads keeps only the latest one); it never
-changes dates you already have. Audible imports do not set dates listened.
+changes dates you already have. A finished book imported from Audible or Goodreads without a date counts as
+listened on an unknown date.
 
 **Keep track of the book you are listening to now**: open the book and press **+ Start listening** under its
 title. The book's page then shows, on a tinted card under its title, since when you are listening to it, and a _Place
@@ -367,9 +378,9 @@ listened and ends it; **Stop listening** ends it without a date. Each saves at o
 Edit page has the same as _Listening since_ (with **+ Today**) and _Place in the book_; empty both to end it. _Home_
 opens on it, with the same bar, field and buttons. The book's card says _Listening now_, its series' tracklist marks
 it, and in the Library's books the _Listening now_ choice of the listened filter lists the books you are listening to
-(`library.html#view=books&read=reading`). A book you are listening to for the first time (no date listened yet) goes on
-Goodreads' _currently-reading_ shelf in an export, and is left off your _Read_ shelves on Hardcover and AudiobookDB;
-one you are listening to again stays on _read_.
+(`library.html#view=books&read=reading`). Goodreads exports put books you have yet to finish on _to-read_ or
+_currently-reading_, depending on whether you are listening to them now. Hardcover and AudiobookDB Read shelf
+exports include books you have finished, including those with an unknown date.
 
 **Your shelves on Hardcover and AudiobookDB follow along**: with your key for one saved (and, for AudiobookDB, your
 server), **+ Start listening** (on the book's page or on _Home_) puts the book on your shelf of what you are

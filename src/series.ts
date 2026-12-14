@@ -303,6 +303,8 @@ function trackText(b: Book): string {
 	const values = {length: minutes === null ? '' : lengthText(minutes), dates: datesText(b.read, 'short')};
 	if (b.read.length)
 		return minutes === null ? spell('Listened {dates}', values) : spell('{length}, listened {dates}', values);
+	if (!b.hasListened)
+		return minutes === null ? spell('Not yet listened') : spell('{length}, not yet listened', values);
 	return minutes === null ? spell('No date listened') : spell('{length}, no date listened', values);
 }
 

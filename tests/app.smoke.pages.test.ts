@@ -1459,6 +1459,7 @@ test('adding a book: the Edit page for a new book, which then opens its page', a
 	);
 	assert.ok(!els.moreBtn.classList.contains('current'));
 	const before = database.records('books').length;
+	assert.equal(els.b0_ls.value, 'unlistened');
 	typeIn(els, 'b0_t', 'Brand New');
 	assert.equal(els['book-0-error'].textContent, 'A book needs an author.');
 	typeIn(els, 'b0_a', 'Some Author');
@@ -1472,6 +1473,7 @@ test('adding a book: the Edit page for a new book, which then opens its page', a
 		t: 'Brand New',
 		a: ['Some Author'],
 		g: ['Fantasy', 'Cozy'],
+		ls: false,
 	});
 	// its page opens, saying so
 	assert.equal(ctx.location.assigned, `book.html#book=${added.id}`);
@@ -1571,7 +1573,7 @@ test('dates listened: shown on the card, edited on its Edit page, and filterable
 
 	// the listened filter lists each year, newest first, and "no date"
 	assert.match(els.readFilter.innerHTML, /Listened in 2026.*Listened in 2025.*Listened in 2023/);
-	assert.match(els.readFilter.innerHTML, /No date listened/);
+	assert.match(els.readFilter.innerHTML, /Listened, date unknown/);
 	els.readFilter.value = '2025';
 	await ctx.refreshView();
 	await idle();

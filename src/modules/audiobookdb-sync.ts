@@ -202,7 +202,10 @@ export class AudiobookdbSync extends ShelfSync {
 					return myIds.has(id) || (!part.books && (listed.has(id) || scope(b)));
 				})
 			: incoming;
-		const opts: MergeOptions = {addable: book => book.editions.length > 0};
+		const opts: MergeOptions = {
+			addable: book => book.editions.length > 0,
+			completed: book => shelved.has(book.idOn('audiobookdb') || ''),
+		};
 		const comparison = Comparison.compare(catalog, inScope, opts);
 		const missing: MissingBook[] = [];
 		if (part?.kind === 'series') {
@@ -673,7 +676,7 @@ export class AudiobookdbSync extends ShelfSync {
 					if (!elsewhere.has(b.id)) elsewhere.set(b.id, tidyText(s.name) || s.slug);
 		const wanted: Map<string, Book[]> = new Map();
 		for (const b of books) {
-			if (b.firstReading()) continue;
+			if (!b.hasListened) continue;
 			const id = b.idOn('audiobookdb');
 			if (!id) {
 				plan.unknown.push(b);

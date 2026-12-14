@@ -77,10 +77,15 @@ let FILTER_CHOICES: {authors: string[]; genres: string[]; years: string[]} = {au
 
 // The reading filter's value for the series with no listening status (where you are with them).
 const NO_READING = 'none';
-// Filter value for books with no date listened, in the "Listened any time" select.
+// Non-year values of the listening filter. Their address values are also their index keys.
 const UNDATED = '__undated__';
-// Filter value for the books you are listening to now.
 const READING = '__reading__';
+const UNLISTENED = '__unlistened__';
+const READ_FILTER = new Map([
+	[UNDATED, CatalogRecords.UNDATED],
+	[READING, CatalogRecords.READING],
+	[UNLISTENED, CatalogRecords.UNLISTENED],
+]);
 // Each view's filters (the Missing books chip is a toggle; the others are selects).
 const FILTERS: Record<View, string[]> = {
 	series: ['missingFilter', 'readingFilter'],
@@ -171,9 +176,7 @@ async function readFilterChoices(r: CatalogReader): Promise<typeof FILTER_CHOICE
 	const authors = (await r.indexKeys('contributors', 'kindName', r.keyRange.bound(['author'], ['author', []]))).map(
 		([key]) => String((key as IDBValidKey[])[1]),
 	);
-	const years = ((await r.keys('books', 'readYears')) as string[]).filter(
-		y => y !== CatalogRecords.UNDATED && y !== CatalogRecords.READING,
-	);
+	const years = ((await r.keys('books', 'readYears')) as string[]).filter(y => /^\d{4}$/.test(y));
 	return {
 		authors: uniqueSorted(authors),
 		genres: uniqueSorted((await r.keys('books', 'genres')) as string[]),
@@ -207,10 +210,11 @@ function populateFilters() {
 	);
 	fillElement(
 		rSel,
-		option('', spell('Listened any time')),
+		option('', spell('Any listening status')),
+		option(UNLISTENED, spell('Not yet listened')),
 		option(READING, spell('Listening now')),
 		years.map(y => option(y, spell('Listened in {year}', {year: y}))),
-		option(UNDATED, spell('No date listened')),
+		option(UNDATED, spell('Listened, date unknown')),
 	);
 	aSel.value = aCur;
 	gSel.value = gCur;
@@ -242,14 +246,7 @@ async function readListed(r: CatalogReader): Promise<string[]> {
 		);
 	}
 	if (genre) narrow(await r.allKeys('books', 'genres', genre));
-	if (read)
-		narrow(
-			await r.allKeys(
-				'books',
-				'readYears',
-				read === UNDATED ? CatalogRecords.UNDATED : read === READING ? CatalogRecords.READING : read,
-			),
-		);
+	if (read) narrow(await r.allKeys('books', 'readYears', READ_FILTER.get(read) ?? read));
 	// an ISBN matches however it is typed: with hyphens, or as the ISBN-10 of the same edition
 	if (q)
 		narrow(
@@ -614,7 +611,7 @@ function addressNow(): string {
 		q,
 		['author', val('authorFilter')],
 		['genre', val('genreFilter')],
-		['read', read === UNDATED ? 'undated' : read === READING ? 'reading' : read],
+		['read', READ_FILTER.get(read) ?? read],
 		['sort', val('sortBy')],
 	]);
 }
@@ -635,7 +632,7 @@ function showAddress(): Promise<void> {
 	fieldById('authorFilter').value = books ? hashText(p, 'author') : '';
 	fieldById('genreFilter').value = books ? hashText(p, 'genre') : '';
 	const read = books ? hashText(p, 'read') : '';
-	fieldById('readFilter').value = read === 'undated' ? UNDATED : read === 'reading' ? READING : read;
+	fieldById('readFilter').value = [...READ_FILTER].find(([, key]) => key === read)?.[0] ?? read;
 	fieldById('sortBy').value = books && ['read', 'added'].includes(hashText(p, 'sort')) ? hashText(p, 'sort') : '';
 	if (addressNow() !== location.hash) setAddress('replace', addressNow());
 	return showView();

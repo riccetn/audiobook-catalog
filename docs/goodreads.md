@@ -16,17 +16,17 @@ become the title `The First Adventure` in series `Fantasy Adventures`, number `1
 ## Export to Goodreads
 
 **Download CSV** on the **Goodreads** card of the _Import & sync_ page downloads the catalog as a Goodreads library export,
-the format Goodreads' [import page](https://www.goodreads.com/review/import) takes. Every book goes on the
-_read_ shelf, also those with no date listened (a missing date means unknown, not that you never listened to it), but for a book you are
-listening to for the first time (no date listened yet), which goes on _currently-reading_; with the series in
-the title (`The First Adventure (Fantasy Adventures, #1)`), the first author as _Author_ and the rest as
+the format Goodreads' [import page](https://www.goodreads.com/review/import) takes. Finished books go on _read_,
+including those with an unknown date. Books you have yet to finish go on _to-read_ or _currently-reading_ if you
+are listening to them now. The export puts the series in the title (`The First Adventure (Fantasy Adventures, #1)`),
+the first author as _Author_ and the rest as
 _Additional Authors_, its genres as shelves (`Science Fiction` becomes `science-fiction`), and how many
 dates listened it has as _Read Count_. Goodreads keeps one date read, so a book gets its latest full date
 (`2024-03-15` becomes `2024/03/15`); one listened to only in `2024-03` or `2024` goes without. Goodreads finds a
 book by the _Book Id_ and ISBN of one of its editions (preferring one with both), else by title and
 author; a box set's edition, shared with its other titles, is left out so Goodreads doesn't file each
 title as the box set (the box set's own book, whose number is a range, goes by it). The page says how many books have no id or ISBN and how many no full date.
-Our own Goodreads import reads the file back.
+The app's Goodreads import reads the _read_ shelf back from this file.
 
 Books imported before titles were split this way (or by hand) are split when the catalog loads: a book with
 no series gets the one in its title, and a book that already has that series just loses it from the title.

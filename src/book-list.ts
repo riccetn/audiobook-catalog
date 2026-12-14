@@ -366,6 +366,7 @@ export function bookCard(
 			by.length > 0 && buildElement('div', {class: 'meta'}, by),
 			b.read.length > 0 &&
 				buildElement('div', {class: 'read'}, spell('Listened {dates}', {dates: datesText(b.read)})),
+			!b.hasListened && !b.reading && buildElement('div', {class: 'read'}, spell('Not yet listened')),
 			b.reading && buildElement('div', {class: 'reading'}, readingText(b)),
 		),
 	);
@@ -412,7 +413,7 @@ export function listTile(
 
 /**
  * When you listened to a book, in short words ("Listened Jun 2, 2023"), or, while you listen to it, how far you are
- * after the on-air dot ("Listening now, 57%"); nothing when neither is known.
+ * after the on-air dot ("Listening now, 57%"). Also labels books you have yet to listen to.
  */
 export function listenedLine(b: Book): Child[] {
 	const progress = b.progress();
@@ -423,6 +424,7 @@ export function listenedLine(b: Book): Child[] {
 				? spell('Listening now')
 				: spell('Listening now, {percent}%', {percent: Math.floor(progress * 100)}),
 		];
+	if (!b.hasListened) return [spell('Not yet listened')];
 	return b.read.length ? [spell('Listened {dates}', {dates: datesText(b.read, 'short')})] : [];
 }
 

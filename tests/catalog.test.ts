@@ -7000,6 +7000,7 @@ test('listening is read from the indexes and the dated books alone: listens, hou
 			{t: 'Tide Three', a: ['Ann Vale'], s: 'Tides', sn: '3', g: ['Fantasy'], e: [{len: 500, n: ['Cy Hale']}]},
 			// listened to for the first time now, so not yet
 			{t: 'Salt Song', a: ['Bo Reyes'], g: ['Mystery'], cr: {at: 60}, e: [{len: 300, n: ['Dee Holt']}]},
+			{t: 'Salt Song Two', a: ['Bo Reyes'], g: ['Mystery'], ls: false, e: [{len: 400, n: ['Dee Holt']}]},
 			// a box set, whose titles count instead
 			{t: 'Tides 1-2', a: ['Ann Vale'], s: 'Tides', sn: '1-2', g: ['Fantasy'], e: [{n: ['Cy Hale']}]},
 		],
@@ -7016,7 +7017,7 @@ test('listening is read from the indexes and the dated books alone: listens, hou
 		],
 	);
 	assert.deepEqual(sums.thisYear, {year: '2026', listens: 1, minutes: 600, unknown: 0});
-	assert.deepEqual([sums.books, sums.listened, sums.dated], [5, 3, 2]);
+	assert.deepEqual([sums.books, sums.listened, sums.dated], [6, 3, 2]);
 	const names = (tallies: any[]) => tallies.map(t => [t.name, t.books]);
 	assert.deepEqual(names(sums.narrators), [
 		['Cy Hale', 3],
@@ -8044,6 +8045,8 @@ test('listening now: stored on the book record, found by the read filter, backed
 			book('Again', 'Ann Vale', {r: ['2024-01-02'], cr: {at: 7}}),
 			book('Done', 'Ann Vale', {r: ['2025']}),
 			book('Unknown', 'Ann Vale'),
+			book('Unlistened', 'Ann Vale', {ls: false}),
+			book('Back Again', 'Ann Vale', {ls: true, cr: {at: 7}}),
 		],
 	});
 	const records = CatalogRecords.fromCatalog(catalog);
@@ -8054,6 +8057,8 @@ test('listening now: stored on the book record, found by the read filter, backed
 			['Again', {at: 7}, ['2024', 'reading']],
 			['Done', undefined, ['2025']],
 			['Unknown', undefined, ['undated']],
+			['Unlistened', undefined, ['unlistened']],
+			['Back Again', {at: 7}, ['undated', 'reading']],
 		],
 	);
 	assert.deepEqual(json(CatalogRecords.toCatalog(records).books), json(catalog.books));
@@ -8061,12 +8066,38 @@ test('listening now: stored on the book record, found by the read filter, backed
 	assert.equal(backup.version, Backup.VERSION);
 	assert.deepEqual(
 		Object.values(backup.books).map(b => b.reading),
-		[{since: '2026-11-20', at: 42}, {at: 7}, undefined, undefined],
+		[{since: '2026-11-20', at: 42}, {at: 7}, undefined, undefined, undefined, {at: 7}],
 	);
 	assert.deepEqual(json(Backup.toCatalog(json(backup)).books), json(catalog.books));
+	const legacy = json(backup);
+	legacy.version = 11;
+	legacy.books = Object.fromEntries(Object.entries(legacy.books).slice(0, 4));
+	assert.deepEqual(
+		Backup.toCatalog(legacy).books.map(b => b.hasListened),
+		[false, true, true, true],
+	);
+	const invalidStatus = json(backup);
+	Object.values<any>(invalidStatus.books)[4].listened = 'false';
+	assert.throws(() => Backup.read(invalidStatus), /listened/);
 	const bad = json(backup);
 	Object.values<any>(bad.books)[0].reading = {at: 'soon'};
 	assert.throws(() => Backup.read(bad), /reading/);
+});
+
+test('a finished import without a date can mark an unlistened book as listened', () => {
+	const catalog = catalogFixture({books: [book('Later', 'Ann Vale', {ls: false})]});
+	const incoming = Bs([book('Later', 'Ann Vale')]);
+	assert.equal(Comparison.compare(catalog, incoming).merged.books[0].hasListened, false);
+	const opts = {completed: () => true};
+	const comparison = Comparison.compare(catalog, incoming, opts);
+	assert.deepEqual(comparison.books[0].gains.map(en), ['marked as listened']);
+	const {report} = Comparison.apply(catalog, incoming, {take: new Set([0]), patch: new Set()}, opts);
+	assert.deepEqual(
+		report.markedListened.map(b => b.title),
+		['Later'],
+	);
+	assert.equal(catalog.books[0].hasListened, true);
+	assert.deepEqual(catalog.books[0].read, []);
 });
 
 test('series status combines release and listening in records and backups, including legacy data', () => {
@@ -8140,12 +8171,13 @@ test('series completion needs a known release status and coverage of the release
 		books,
 	} = CatalogRecords.fromCatalog(catalog);
 	const last = books[1].id;
-	assert.equal(CatalogRecords.statusAfterListening(series, books, last), undefined, 'Book Two is missing');
+	const before = new Map([[last, {...books[1], read: [], listened: false}]]);
+	assert.equal(CatalogRecords.statusAfterBookChanges(series, books, before), undefined, 'Book Two is missing');
 
 	const unnumbered = books.map(record => ({...record, number: undefined}));
-	assert.equal(CatalogRecords.statusAfterListening(series, unnumbered, last), 'finished');
-	assert.equal(CatalogRecords.statusAfterListening({...series, total: undefined}, unnumbered, last), undefined);
-	assert.equal(CatalogRecords.statusAfterListening({...series, status: 'reading'}, unnumbered, last), undefined);
+	assert.equal(CatalogRecords.statusAfterBookChanges(series, unnumbered, before), 'finished');
+	assert.equal(CatalogRecords.statusAfterBookChanges({...series, total: undefined}, unnumbered, before), undefined);
+	assert.equal(CatalogRecords.statusAfterBookChanges({...series, status: 'reading'}, unnumbered, before), undefined);
 });
 
 test('series info accepts valid combined states and resolves contradictory legacy states', () => {
@@ -8174,6 +8206,7 @@ test("listening now: a book you are listening to for the first time isn't export
 			cr: {at: 7},
 			ext: {hardcover: '12', audiobookdb: 'AgainAgain01'},
 		}),
+		book('Later', 'Ann Vale', {ls: false, ext: {hardcover: '13', audiobookdb: 'LaterLater01'}}),
 	]);
 	const out = new GoodreadsExporter().write(books);
 	assert.deepEqual(
@@ -8181,6 +8214,7 @@ test("listening now: a book you are listening to for the first time isn't export
 		[
 			['First Time', 'currently-reading'],
 			['Again', 'read'],
+			['Later', 'to-read'],
 		],
 	);
 	assert.equal(out.withoutDate, 0, "a book you haven't finished has no date listened to miss");

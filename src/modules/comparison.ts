@@ -174,6 +174,7 @@ export class Comparison {
 		const editions: Phrase[] = [];
 		const dates = after.read.filter(d => !before.read.includes(d));
 		if (dates.length) lines.push(P('listened {dates}', {dates: dates.join(', ')}));
+		else if (after.hasListened && !before.hasListened) lines.push(P('marked as listened'));
 		for (const [key] of Object.entries(after.external))
 			if (!before.idOn(key)) lines.push(P('{catalog} id', {catalog: ExternalCatalog.name(key)}));
 		after.editions.forEach((ed, i) => {
@@ -433,7 +434,10 @@ export class Comparison {
 			}
 			if (d.field === 's' && typeof v === 'string') book.series = v;
 			if (d.field === 'sn' && typeof v === 'string') book.number = v;
-			if (d.field === 'r' && Array.isArray(v)) book.read = [...v];
+			if (d.field === 'r' && Array.isArray(v)) {
+				book.read = [...v];
+				if (book.read.length) book.setListened(true);
+			}
 			return;
 		}
 		const ed = book.editions[d.edition];

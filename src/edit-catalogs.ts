@@ -188,6 +188,7 @@ export class CatalogRun {
 		const {addable, withEditions, ...opts} = result.opts || {};
 		return Merger.into(CATALOG, [book], {
 			...opts,
+			completed: undefined, // The edited draft supplies its own listening status.
 			...(addable ? {addable: () => addable(theirs)} : {}),
 			...(withEditions ? {withEditions: () => withEditions(theirs)} : {}),
 		});

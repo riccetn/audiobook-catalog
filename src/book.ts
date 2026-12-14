@@ -510,7 +510,7 @@ function listened(b: Book): HTMLElement {
 		spell('Listened'),
 		items.some(Boolean)
 			? buildElement('ol', {class: 'hist'}, items)
-			: buildElement('p', {class: 'hint'}, spell('No date listened.')),
+			: buildElement('p', {class: 'hint'}, spell(b.hasListened ? 'No date listened.' : 'Not yet listened.')),
 	);
 }
 

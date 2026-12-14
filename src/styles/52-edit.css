@@ -513,6 +513,7 @@
 	}
 	/* a field changed from what is saved: on the accent's tint */
 	.editField.changed input,
+	.editField.changed select,
 	.editField.changed textarea,
 	.linksField.changed textarea {
 		background: color-mix(in oklab, var(--accent) 6%, var(--card));

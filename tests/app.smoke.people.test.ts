@@ -1084,6 +1084,7 @@ test('Home reads the series records and only the books it shows', async () => {
 	];
 	books[0].r = ['2025-05-01'];
 	books[1].cr = {since: '2026-11-01'};
+	books[2].ls = books[3].ls = false;
 	const info = {'Gull Isle': {total: 6, reading: 'reading'}, 'Fern Saga': {reading: 'waiting'}};
 	const {els, get, database} = await movedIn(
 		{'books.json': JSON.stringify(books), 'series-info.json': JSON.stringify(info)},

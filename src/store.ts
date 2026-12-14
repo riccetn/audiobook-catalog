@@ -14,7 +14,6 @@ import type {
 	Snapshot,
 	StoreName,
 	SeriesRecord,
-	SeriesListeningAction,
 	SeriesStatusAction,
 	SeriesStatusChange,
 	ContributorRecord,
@@ -678,29 +677,34 @@ function storedPlace(rec: PlaceRecord): Place | undefined {
  * With `replace`, restore a whole catalog atomically when its names use different IDs.
  */
 export function persist(replace = false): Promise<boolean> {
+	return queueSave(replace, () => (replace ? undefined : 'follow'));
+}
+
+/** Restore or merge a snapshot with the series statuses it already contains. */
+export function persistSnapshot(replace = false): Promise<boolean> {
 	return queueSave(replace);
 }
 
-/** Save a first listen and let its Undo restore any automatic series change. */
-export function persistSeriesListening(action: SeriesListeningAction) {
-	let statusChange: SeriesStatusChange | undefined;
+/** Save a book's listening change and let its Undo restore the accompanying series change. */
+export function persistSeriesListening() {
+	let statusChanges: SeriesStatusChange[] = [];
 	const saved = queueSave(
 		false,
-		() => action,
-		change => {
-			statusChange = change;
+		() => 'follow',
+		changes => {
+			statusChanges = changes;
 		},
 	);
 	return {
 		saved,
-		undo: () => queueSave(false, () => (statusChange ? {undo: statusChange} : undefined)),
+		undo: () => queueSave(false, () => ({undo: statusChanges})),
 	};
 }
 
 function queueSave(
 	replace: boolean,
 	seriesStatus?: () => SeriesStatusAction | undefined,
-	onSeriesStatus?: (change: SeriesStatusChange) => void,
+	onSeriesStatus?: (changes: SeriesStatusChange[]) => void,
 ): Promise<boolean> {
 	CATALOG.assignIds(); // a book or name just added has its id before the page draws it again
 	SAVING = SAVING.then(() => saveNow(replace, seriesStatus?.(), onSeriesStatus));
@@ -711,7 +715,7 @@ function queueSave(
 async function saveNow(
 	replace: boolean,
 	seriesStatus?: SeriesStatusAction,
-	onSeriesStatus?: (change: SeriesStatusChange) => void,
+	onSeriesStatus?: (changes: SeriesStatusChange[]) => void,
 ): Promise<boolean> {
 	if (!DATABASE) {
 		showIoStatus(SAVE_REFUSED, true);
@@ -747,18 +751,23 @@ async function saveNow(
 			const saved = await DATABASE.save(changes, SEEN_REVISION, replace);
 			SEEN_REVISION = saved.revision;
 			SAVED = changes.snapshot;
-			if (saved.seriesStatus) {
-				const {id, before, after} = saved.seriesStatus;
-				const info = CATALOG.series.get(id);
-				if (info?.status === before) info.status = after;
+			for (const {id, before, after} of saved.seriesStatus) {
 				const rec = records.series.find(series => series.id === id);
-				if (rec)
-					SAVED.get('series')!.set(
-						JSON.stringify(id),
-						CatalogRecords.ownText('series', {...rec, status: after}),
-					);
-				onSeriesStatus?.(saved.seriesStatus);
+				if (!rec) continue;
+				if (after === undefined) delete rec.status;
+				else rec.status = after;
+				SAVED.get('series')!.set(JSON.stringify(id), CatalogRecords.ownText('series', rec));
+				const info = CATALOG.series.get(id);
+				if (info?.status !== before) continue;
+				if (info) {
+					info.status = after;
+					if (!Object.keys(info.toJSON()).length) CATALOG.series.delete(id);
+				} else {
+					const entry = CatalogRecords.seriesOf(rec);
+					if (entry) CATALOG.series.set(id, entry);
+				}
 			}
+			onSeriesStatus?.(saved.seriesStatus);
 			// the books added have their place among all of them now
 			for (const rec of records.books) {
 				const position = saved.positions.get(rec.id);
