@@ -32,7 +32,7 @@ import {
 	queryCatalog,
 	wholeCatalog,
 	noteBackup,
-	backupAge,
+	type BackupAge,
 	backupAgeText,
 	needsBackup,
 	bookPageHref,
@@ -85,9 +85,6 @@ function refreshPage() {
 	return afterSaving(async () => {
 		const count = await queryCatalog(r => r.count('books'));
 		byId('subtitle').textContent = spell('{count} audiobooks in the catalog', {count});
-		const age = await backupAge();
-		byId('backupState').textContent = backupAgeText(age);
-		showBackupTile(age);
 	});
 }
 
@@ -117,8 +114,9 @@ function showTile(id: string, text: string, hue: 'ok' | 'due' | '' = '') {
 	tile.classList.toggle('due', hue === 'due');
 }
 
-/** The Last backup tile: how old the last backup is, amber when a new one is due (needsBackup). */
-function showBackupTile(age: {days: number | null; changes: number}) {
+/** The Backups panel and Last backup tile, amber when a new one is due (needsBackup). */
+function showBackup(age: BackupAge) {
+	byId('backupState').textContent = backupAgeText(age);
 	const {days} = age;
 	showTile(
 		'backupTile',
@@ -2232,5 +2230,5 @@ export const READY = startPage(
 		showSetupPicks();
 		takeSettingsFromAddress();
 	},
-	{refresh: refreshPage, onCatalogJob},
+	{refresh: refreshPage, onCatalogJob, onBackupAge: showBackup},
 );

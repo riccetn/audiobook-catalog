@@ -219,6 +219,8 @@ export async function storedRevision(): Promise<number | null> {
 // When this browser last downloaded (or restored) a backup, and the catalog's revision then, so the pages can say
 // how old the newest backup is and how many saves came since. It is about this browser's copy, so localStorage keeps it.
 const BACKUP_KEY = 'audiobook-catalog-last-backup';
+let backupTimer: ReturnType<typeof setTimeout> | undefined;
+let onBackupAge: ((age: BackupAge) => void) | undefined;
 
 /** @returns the last backup this browser noted, if any */
 function lastBackup(): {time: string; revision: number | null} | null {
@@ -242,14 +244,24 @@ export async function noteBackup() {
 	await showBackupAge();
 }
 
-/**
- * How old the last backup is, in whole days (null when there is none), and how many saves came since.
- */
-export async function backupAge(now: number = Date.now()): Promise<{days: number | null; changes: number}> {
+/** Count local dates on a uniform UTC scale so daylight saving changes don't affect the difference. */
+function localDay(date: Date): number {
+	return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+}
+
+export interface BackupAge {
+	/** Local calendar days since the last backup, or null when there is none. */
+	days: number | null;
+	/** Saves since that backup. */
+	changes: number;
+}
+
+/** How old the last backup is and how many saves came since. */
+export async function backupAge(now: number = Date.now()): Promise<BackupAge> {
 	const last = lastBackup();
 	const revision = (await storedRevision()) || 0;
 	return {
-		days: last ? Math.max(0, Math.floor((now - Date.parse(last.time)) / 86400000)) : null,
+		days: last ? Math.max(0, localDay(new Date(now)) - localDay(new Date(last.time))) : null,
 		changes: Math.max(0, revision - ((last && last.revision) || 0)),
 	};
 }
@@ -257,7 +269,7 @@ export async function backupAge(now: number = Date.now()): Promise<{days: number
 /**
  * The backup's age as the Backups panel says it.
  */
-export function backupAgeText({days, changes}: {days: number | null; changes: number}): string {
+export function backupAgeText({days, changes}: BackupAge): string {
 	if (days === null) return spell('No backup downloaded in this browser yet.');
 	const when = days === 0 ? spell('today') : days === 1 ? spell('yesterday') : spell('{days} days ago', {days});
 	return changes
@@ -269,7 +281,7 @@ export function backupAgeText({days, changes}: {days: number | null; changes: nu
  * Whether a new backup is due (the sidebar's foot says it in amber): something changed since the last one, and
  * that was two weeks ago or more, or many changes ago (or there is none, and some changes were made).
  */
-export const needsBackup = ({days, changes}: {days: number | null; changes: number}): boolean =>
+export const needsBackup = ({days, changes}: BackupAge): boolean =>
 	changes > 0 && (days === null ? changes >= 10 : days >= 14 || changes >= 50);
 
 /**
@@ -289,7 +301,13 @@ export function backupFootText({days}: {days: number | null}): string {
 async function showBackupAge() {
 	const link = document.getElementById('backupAge');
 	if (!link) return;
-	const age = await backupAge();
+	const now = Date.now();
+	const age = await backupAge(now);
+	clearTimeout(backupTimer);
+	if (age.days !== null) {
+		const midnight = new Date(now).setHours(24, 0, 0, 0);
+		backupTimer = setTimeout(showBackupAge, midnight - Date.now());
+	}
 	const due = needsBackup(age);
 	link.classList.toggle('due', due);
 	link.classList.toggle('done', age.days !== null && !due);
@@ -299,6 +317,7 @@ async function showBackupAge() {
 		due && buildElement('small', {class: 'backupDue'}, spell('Export a new one')),
 	);
 	link.setAttribute('title', backupAgeText(age));
+	onBackupAge?.(age);
 }
 
 /** @returns when the saves asked for so far are done, and Tidy up's link counted after them */
@@ -1000,7 +1019,8 @@ export function showCatalogJob(job: CatalogJob | null) {
  * `init`, which loads what it shows (loadRecords, queryCatalog); with `page.whole` CATALOG holds the whole
  * catalog before. `page.refresh(before)` draws it again after a save took in another tab's changes
  * (`before` are the books the page had, as their places in CATALOG.books may have changed); it and
- * `page.onCatalogJob` (see showCatalogJob) are optional.
+ * `page.onCatalogJob` (see showCatalogJob) are optional. `page.onBackupAge` keeps the Backups panel
+ * in step with the sidebar, including at local midnight.
  */
 export async function startPage(
 	init: () => void | Promise<void>,
@@ -1009,9 +1029,11 @@ export async function startPage(
 		refresh?: (before: Book[]) => void;
 		canRefresh?: () => boolean;
 		onCatalogJob?: (job: CatalogJob | null) => void;
+		onBackupAge?: (age: BackupAge) => void;
 	} = {},
 ) {
 	({onCatalogJob = null, refresh: redrawPage = null, canRefresh = null} = page);
+	onBackupAge = page.onBackupAge;
 	await loadCatalog(!!page.whole);
 	CATALOG.assignIds(); // the page knows every entry by its id (a catalog that can't be saved has none yet)
 	askToKeepStorage();

@@ -470,6 +470,36 @@ test("downloaded files are named by the viewer's date, not UTC's", async () => {
 	ctx.Date = RealDate;
 	assert.deepEqual(names, ['audiobook-catalog-backup-2031-03-14.json', 'goodreads-import-2031-03-14.csv']);
 });
+test('backup age counts local midnights, even while the page stays open', async () => {
+	let midnight: (() => unknown) | undefined;
+	const {ctx, els, storage, run, saved} = await boot({
+		page: 'import.html',
+		setTimeout(fn, ms) {
+			if (ms === 60000) midnight = fn;
+		},
+	});
+	await saved();
+	const backup = new Date(2030, 11, 31, 23, 59);
+	let now = backup.getTime();
+	run('Date').now = () => now;
+	storage.set(
+		'audiobook-catalog-last-backup',
+		JSON.stringify({time: backup.toISOString(), revision: await ctx.storedRevision()}),
+	);
+	ctx.updateNav();
+	await saved();
+	assert.equal(els.backupAgeText.innerHTML, 'Backed up today');
+
+	now = new Date(2031, 0, 1).getTime();
+	assert.equal((await ctx.backupAge()).days, 1);
+	assert.ok(midnight);
+	await midnight();
+	assert.equal(els.backupAgeText.innerHTML, 'Backed up yesterday');
+	assert.equal(els.backupAge.getAttribute('title'), 'Last backup yesterday; nothing changed since.');
+	assert.equal(els.backupState.textContent, els.backupAge.getAttribute('title'));
+	assert.equal(els.backupTile.textContent, 'Yesterday');
+	assert.equal((await ctx.backupAge(new Date(2031, 0, 2).getTime())).days, 2);
+});
 test("the Backups panel says how old the last backup is, and so does every page's sidebar, in amber when a new one is due", async () => {
 	const storage = new Map<string, string>();
 	const imp = await boot({page: 'import.html', storage});
@@ -513,11 +543,14 @@ test("the Backups panel says how old the last backup is, and so does every page'
 		done: true,
 		title: 'Last backup today; nothing changed since.',
 	});
-	const backedUp = (days: number, before: number) =>
+	const backedUp = (days: number, before: number) => {
+		const then = new Date();
+		then.setDate(then.getDate() - days);
 		storage.set(
 			'audiobook-catalog-last-backup',
-			JSON.stringify({time: new Date(Date.now() - days * 86400000).toISOString(), revision: revision - before}),
+			JSON.stringify({time: then.toISOString(), revision: revision - before}),
 		);
+	};
 	backedUp(1, 0);
 	const next = await boot({storage});
 	await idle();
