@@ -42,7 +42,7 @@ export class GoodreadsExporter extends FileExporter {
 	];
 
 	/**
-	 * Write `books` as a Goodreads library export CSV: every book on the "read" shelf, with its series in
+	 * Write `books` as a Goodreads library export CSV, with each book's listening shelf and its series in
 	 * the title as Goodreads writes it, its genres as shelves, and the Goodreads id and ISBNs of one edition
 	 * so Goodreads picks that edition (without them it goes by title and author). Goodreads keeps one date
 	 * read, so a book gets its latest full date; a book without one (no dates, or only "2024-03") goes on the
@@ -88,14 +88,13 @@ export class GoodreadsExporter extends FileExporter {
 				'Year Published': ed.released ? ed.released.slice(0, 4) : '',
 				'Date Read': dates.length ? dates[dates.length - 1].replace(/-/g, '/') : '',
 				Bookshelves: book.genres.map(shelf).filter(Boolean).join(', '),
-				// a book you are reading for the first time isn't read yet; one you are reading again is
-				'Exclusive Shelf': book.firstReading() ? 'currently-reading' : 'read',
+				'Exclusive Shelf': book.hasListened ? 'read' : book.reading ? 'currently-reading' : 'to-read',
 				'Read Count': book.read.length ? String(book.read.length) : '',
 			};
 			lines.push(GoodreadsExporter.COLUMNS.map(c => Csv.field(row[c])).join(','));
 			report.books++;
 			if (!ed.idOn('goodreads') && !isbn) report.withoutIds++;
-			if (!dates.length && !book.firstReading()) report.withoutDate++;
+			if (!dates.length && book.hasListened) report.withoutDate++;
 		}
 		const notes: Phrase[] = [];
 		if (report.withoutIds)

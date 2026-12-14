@@ -221,9 +221,8 @@ export function changeReading(
 	page: Redraw,
 	shelf?: ListeningChange | null,
 ) {
-	const finishing = shelf?.kind === 'finished' ? CATALOG.book(id) : undefined;
-	// Each finish needs its own save so an Undo belongs to the book that completed the series.
-	if (finishing?.series && !finishing.read.length)
+	// Give each series transition its own save so Undo belongs to the book that triggered it.
+	if (CATALOG.book(id)?.series && shelf?.kind !== 'position')
 		void afterSaving(() => applyReadingChange(id, change, page, shelf));
 	else applyReadingChange(id, change, page, shelf);
 }
@@ -236,14 +235,14 @@ function applyReadingChange(
 ) {
 	const b = CATALOG.book(id);
 	if (!b) return;
-	const before = {read: [...b.read], reading: b.reading && Book.readingCopy(b.reading)};
+	const wasListened = b.hasListened;
+	const before = {read: [...b.read], listened: b.listened, reading: b.reading && Book.readingCopy(b.reading)};
 	const message = change(b);
 	if (message === null) return;
 	page.render();
-	const kind = shelf?.kind;
 	const seriesSave =
-		b.series && !before.read.length && (kind === 'started' || kind === 'finished')
-			? persistSeriesListening({bookId: id, kind})
+		b.series && (wasListened !== b.hasListened || (!wasListened && !!before.reading !== !!b.reading))
+			? persistSeriesListening()
 			: undefined;
 	const saved = seriesSave?.saved ?? persist();
 	page.refresh();
@@ -259,6 +258,7 @@ function applyReadingChange(
 		const now = CATALOG.book(id);
 		if (!now) return;
 		now.read = before.read;
+		now.listened = before.listened;
 		now.reading = before.reading;
 		page.render();
 		if (seriesSave) seriesSave.undo();
@@ -273,7 +273,9 @@ export function startReading(id: string, page: Redraw) {
 		id,
 		b => {
 			if (b.reading) return null;
+			const listened = b.hasListened;
 			b.reading = {since: Text.today()};
+			b.setListened(listened);
 			return spell('Listening to {title} now.', {title: b.title});
 		},
 		page,
@@ -318,6 +320,7 @@ export function finishReading(id: string, page: Redraw) {
 			if (!b.reading) return null;
 			b.reading = undefined;
 			if (!b.read.includes(Text.today())) b.read = [...b.read, Text.today()].sort();
+			b.setListened(true);
 			return spell('Finished {title} today.', {title: b.title});
 		},
 		page,
@@ -334,7 +337,9 @@ export function stopReading(id: string, page: Redraw) {
 		id,
 		b => {
 			if (!b.reading) return null;
+			const listened = b.hasListened;
 			b.reading = undefined;
+			b.setListened(listened);
 			return spell('Stopped listening to {title}.', {title: b.title});
 		},
 		page,
@@ -352,6 +357,7 @@ export function listenedToday(id: string, page: Redraw) {
 		b => {
 			if (b.read.includes(Text.today())) return null;
 			b.read = [...b.read, Text.today()].sort();
+			b.setListened(true);
 			return spell('Listened to {title} today.', {title: b.title});
 		},
 		page,

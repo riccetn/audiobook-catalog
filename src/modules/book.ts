@@ -21,8 +21,10 @@ export interface BookInit {
 	genres?: string[];
 	/** where its story takes place: the names of its places (a world, or a place in one) */
 	places?: string[];
-	/** dates listened, oldest first: "2024-03-15", "2024-03" or "2024"; none means unknown, not never */
+	/** dates listened, oldest first: "2024-03-15", "2024-03" or "2024" */
 	read?: string[];
+	/** whether the book has been listened to when there are no dates */
+	listened?: boolean;
 	/** whether you are listening to it now, and how far you have come; none: you aren't */
 	reading?: Reading;
 	/** its ids by external catalog: {"hardcover": "77", "goodreads": "1234"} */
@@ -75,6 +77,7 @@ const BOOK_FIELDS: Record<string, StoredField<Book>> = {
 		v => Array.isArray(v) && v.length > 0 && v.every(d => typeof d === 'string'),
 		(b, v) => (b.read = v ? [...v] : []),
 	],
+	ls: [v => typeof v === 'boolean', (b, v) => (b.listened = v)],
 	cr: [v => Book.isReading(v), (b, v) => (b.reading = v ? Book.readingCopy(v as Reading) : undefined)],
 	ext: [ExternalCatalog.isIds, (b, v) => (b.external = v ? {...v} : {})],
 	links: [Text.isNameList, (b, v) => (b.links = v ? [...v] : [])],
@@ -95,7 +98,7 @@ export class Book {
 	}
 
 	/** the keys of a stored book, in order */
-	static KEYS = ['t', 'a', 's', 'sn', 'g', 'pl', 'r', 'cr', 'ext', 'links', 'coverUrl', 'e'];
+	static KEYS = ['t', 'a', 's', 'sn', 'g', 'pl', 'r', 'ls', 'cr', 'ext', 'links', 'coverUrl', 'e'];
 	// The key a backup keeps the book's id under, before the others. It is not one of KEYS, as it says which
 	// record the book is, not what the book is: text() and the comparisons built on it leave it out.
 	static ID_KEY = 'uid';
@@ -110,8 +113,10 @@ export class Book {
 	genres: string[];
 	/** where its story takes place: its places' names (a place in a world implies the world, Catalog.placeAncestors) */
 	places: string[];
-	/** dates listened; none means the date is unknown, not that you never listened to it */
+	/** dates listened */
 	read: string[];
+	/** explicit listening history for an undated book, when it differs from the legacy default */
+	listened: boolean | undefined;
 	/** whether you are listening to it now (again, when it has dates listened), and where in it you are */
 	reading: Reading | undefined;
 	/** its ids by external catalog */
@@ -132,6 +137,7 @@ export class Book {
 		genres = [],
 		places = [],
 		read = [],
+		listened,
 		reading,
 		external = {},
 		links = [],
@@ -148,6 +154,7 @@ export class Book {
 		this.genres = [...genres];
 		this.places = [...places];
 		this.read = [...read];
+		this.listened = listened;
 		this.reading = reading && Book.readingCopy(reading);
 		this.external = {...external};
 		this.links = [...links];
@@ -194,6 +201,7 @@ export class Book {
 		else if (key === 'g') v = this.genres.length ? [...this.genres] : undefined;
 		else if (key === 'pl') v = this.places.length ? [...this.places] : undefined;
 		else if (key === 'r') v = this.read.length ? [...this.read] : undefined;
+		else if (key === 'ls') v = this.listened;
 		else if (key === 'cr') v = this.reading && Book.readingCopy(this.reading);
 		else if (key === 'ext') v = ExternalCatalog.order(this.external) || undefined;
 		else if (key === 'links') v = this.links.length ? [...this.links] : undefined;
@@ -410,12 +418,26 @@ export class Book {
 		return Math.min(1, at / (length * 60));
 	}
 
-	/**
-	 * Whether you are reading it for the first time: you are reading it, and it has no date read. Exports and
-	 * shelf syncs, which count every other book as read, leave it off the read shelves.
-	 */
+	/** Legacy undated books were listened to unless they were in progress on their first listen. */
+	static hasListened(book: Pick<BookInit, 'read' | 'reading' | 'listened'>): boolean {
+		return !!book.read?.length || (book.listened ?? !book.reading);
+	}
+
+	/** Whether you have finished the book at least once. */
+	get hasListened(): boolean {
+		return Book.hasListened(this);
+	}
+
+	/** Record the listening history after updating dates and current progress. */
+	setListened(listened: boolean) {
+		// Dates establish a listen on their own. Keep undated history explicit across start and stop.
+		if (this.read.length || (listened && !this.reading)) this.listened = undefined;
+		else if (this.hasListened !== listened) this.listened = listened;
+	}
+
+	/** Whether you are listening to it now and have yet to finish it once. */
 	firstReading(): boolean {
-		return !!this.reading && !this.read.length;
+		return !!this.reading && !this.hasListened;
 	}
 
 	/**
@@ -636,6 +658,7 @@ export class Book {
 		// the first book you are reading's place in it: the books merged are one, read once at a time
 		const reading = books.find(b => b.reading);
 		if (reading) out.reading = Book.readingCopy(reading.reading as Reading);
+		out.setListened(books.some(b => b.hasListened));
 		const external = from('external', b => Object.keys(b.external).length > 0);
 		for (const b of external ? [external, ...books] : books) {
 			for (const [catalog, id] of Object.entries(b.external)) if (!out.idOn(catalog)) out.external[catalog] = id;

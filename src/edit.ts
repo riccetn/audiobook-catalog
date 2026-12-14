@@ -162,6 +162,7 @@ const BOOK_FIELDS: [string, string][] = [
 	['g', 'Genres'],
 	['pl', 'Places'],
 	['coverUrl', 'Cover image URL'],
+	['ls', 'Listening status'],
 	['r', 'Listened'],
 	// you are listening to it now when either is filled in
 	['crs', 'Listening since'],
@@ -172,7 +173,7 @@ const bookFields = (): [string, string][] => BOOK_FIELDS.filter(([k]) => k !== '
 // The sections of a book's panel its fields are in, by their keys: the book itself, and your listening to it.
 const BOOK_SECTIONS: [string, string[]][] = [
 	['Book', ['t', 'a', 's', 'sn', 'g', 'pl', 'coverUrl']],
-	['Listening', ['r', 'crs', 'cra']],
+	['Listening', ['ls', 'r', 'crs', 'cra']],
 ];
 // The fields of an edition the page edits, besides its ids: [Edition.fields() key, label].
 const EDITION_FIELDS: [string, string][] = [
@@ -306,11 +307,14 @@ export function bookFieldText(b: Book, key: string): string {
 	if (key === 'g') return b.genres.join(', ');
 	if (key === 'pl') return b.places.join(', ');
 	if (key === 'coverUrl') return b.coverUrl || '';
+	if (key === 'ls') return b.hasListened ? 'listened' : 'unlistened';
 	if (key === 'r') return b.read.join(', ');
 	if (key === 'crs') return b.reading?.since || '';
 	if (key === 'cra') return b.reading?.at === undefined ? '' : Text.formatTimecode(b.reading.at);
 	return '';
 }
+
+const listeningStatusText = (value: string): string => spell(value === 'listened' ? 'Listened' : 'Not yet listened');
 
 /**
  * What tells an edition from the book's others: the start of its description, else its narrators, else its
@@ -574,6 +578,19 @@ function panelSection(head: string, id: string, ...children: Child[]): HTMLEleme
 function bookCard(d: Draft, i: number): HTMLElement {
 	const b = d.book;
 	const onchange = () => readBookFields(i);
+	const statusId = inputId(i, null, 'ls');
+	const status = buildElement(
+		'select',
+		{id: statusId, onchange, disabled: !!b.read.length},
+		['listened', 'unlistened'].map(value => buildElement('option', {value}, listeningStatusText(value))),
+	);
+	status.value = bookFieldText(b, 'ls');
+	const statusField = buildElement(
+		'div',
+		{class: status.value === bookFieldText(d.before, 'ls') ? 'editField' : 'editField changed'},
+		buildElement('label', {for: statusId}, spell('Listening status')),
+		status,
+	);
 	const fieldOf = (k: string, label: string) =>
 		field(
 			inputId(i, null, k),
@@ -604,7 +621,9 @@ function bookCard(d: Draft, i: number): HTMLElement {
 			buildElement(
 				'div',
 				{class: 'fg editFields'},
-				...shown.filter(([k]) => keys.includes(k)).map(([k, label]) => fieldOf(k, label)),
+				...shown
+					.filter(([k]) => keys.includes(k))
+					.map(([k, label]) => (k === 'ls' ? statusField : fieldOf(k, label))),
 			),
 		),
 	);
@@ -1625,6 +1644,7 @@ async function pickMissing(n: number, source: number) {
 function draftNew(added: NewPick, theirs: Book) {
 	dropNew(added);
 	const book = theirs.clone();
+	if (added.kind === 'missing' && !book.read.length) book.setListened(false);
 	book.id = undefined;
 	book.editions.forEach((ed, k) => (ed.id = NEW_EDITION + k));
 	DRAFTS.push({id: '', before: book.clone(), book, error: '', added});
@@ -2406,6 +2426,10 @@ export function readBookFields(i: number) {
 		since || at !== undefined
 			? Book.readingCopy({since: since || undefined, at: at === null ? undefined : at})
 			: undefined;
+	const status = fieldById(inputId(i, null, 'ls'));
+	b.setListened(dates.length > 0 || status.value === 'listened');
+	status.value = bookFieldText(b, 'ls');
+	status.disabled = dates.length > 0;
 	b.external = external.ids;
 	b.links = Text.parseLinks(value('links'));
 	b.coverUrl = coverUrl || undefined;
@@ -2629,7 +2653,15 @@ export function bookChanges(before: Book, after: Book, excluded: string[] = []):
 	for (const [k, label] of BOOK_FIELDS) {
 		const was = bookFieldText(before, k),
 			now = bookFieldText(after, k);
-		if (was !== now) out.push(fieldChange(label, changedFrom(was, now)));
+		if (was !== now)
+			out.push(
+				fieldChange(
+					label,
+					k === 'ls'
+						? changedFrom(listeningStatusText(was), listeningStatusText(now))
+						: changedFrom(was, now),
+				),
+			);
 	}
 	const ids = (b: Book) =>
 		Object.entries(b.external)
@@ -3478,9 +3510,9 @@ export async function loadNew() {
 	byId('subtitle').textContent = series ? spell('Adding a book to {series}', {series}) : spell('Adding a book');
 	byId('bookFormError').textContent = '';
 	startDrafts([]);
-	const book = new Book({title: '', authors});
+	const book = new Book({title: '', authors, listened: false});
 	if (series) book.series = series;
-	DRAFTS = [{id: '', before: new Book({title: '', authors: []}), book, error: ''}];
+	DRAFTS = [{id: '', before: new Book({title: '', listened: false}), book, error: ''}];
 	render();
 }
 

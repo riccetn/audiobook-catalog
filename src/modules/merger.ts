@@ -20,6 +20,7 @@ export interface MergeReport {
 	detailsFilled: Book[];
 	editionsAdded: Book[];
 	datesFilled: Book[];
+	markedListened: Book[];
 	excluded: Book[];
 	notAdded: Book[];
 	boxSets: {title: string; authors: string[]; titles: number; added: number}[];
@@ -53,6 +54,8 @@ export interface MergeMatch {
 export interface MergeOptions {
 	/** add every incoming date read the book lacks, not only to a book with none */
 	allDates?: boolean;
+	/** whether the source records a completed listen even without a date */
+	completed?: (book: Book) => boolean;
 	/**
 	 * the incoming books' titles are their editions' (an Audible site's, a
 	 *   Goodreads edition's), not the work's: Compare offers one the book lacks as its edition's title (Comparison)
@@ -200,6 +203,7 @@ export class Merger {
 			detailsFilled: [],
 			editionsAdded: [],
 			datesFilled: [],
+			markedListened: [],
 			excluded: [],
 			notAdded: [],
 			boxSets: [],
@@ -284,9 +288,10 @@ export class Merger {
 			list.push(book);
 			set.add(book);
 		};
-		const giveDates: (reader: Book, rec: Book) => void = (reader, rec) => {
+		const giveHistory = (reader: Book, rec: Book, completed: boolean) => {
 			if (rec.read.length && reader.value('r') === undefined) {
 				reader.read = [...rec.read];
+				reader.setListened(true);
 				note(report.datesFilled, reader);
 			} else if (opts.allDates && rec.read.length && reader.read.length) {
 				const more = rec.read.filter(d => !reader.hasReadDate(d));
@@ -294,6 +299,10 @@ export class Merger {
 					reader.read = [...new Set([...reader.read, ...more])].sort();
 					note(report.datesFilled, reader);
 				}
+			}
+			if (completed && !reader.hasListened) {
+				reader.setListened(true);
+				note(report.markedListened, reader);
 			}
 		};
 		// An edition of a box set's own book: the set's edition, described by the set's title when it has no description.
@@ -311,11 +320,12 @@ export class Merger {
 		 * and range. Returns the places of the books found, or null when nothing ties the titles together, and
 		 * the set then merges as any other book.
 		 */
-		const mergeBoxSet: (rec: Book, original: Book, range: [number, number]) => number[] | null = (
-			rec,
-			original,
-			[lo, hi],
-		) => {
+		const mergeBoxSet = (
+			rec: Book,
+			original: Book,
+			[lo, hi]: [number, number],
+			completed: boolean,
+		): number[] | null => {
 			// without an id or ISBN there is nothing to tie the titles together, so the set stays one book
 			if (!rec.editions.some(ed => ed.idKeys().length || ed.isbns().length)) return null;
 			const editions = rec.editions.map(ed => setEdition(ed, rec.title));
@@ -354,6 +364,7 @@ export class Merger {
 				book.authorExternal = Book.copyCreditIds(rec.authorExternal);
 				book.genres = [...rec.genres];
 				book.read = [...rec.read];
+				book.setListened(rec.hasListened);
 				return book;
 			};
 			const rangeKey = Text.key('series', author, series, String(rec.number).trim());
@@ -413,7 +424,7 @@ export class Merger {
 				}
 				indexBook(setIndex);
 			}
-			for (const i of found) giveDates(existing[i], rec);
+			for (const i of found) giveHistory(existing[i], rec, completed);
 			const changed = found.filter((i, j) => JSON.stringify(existing[i]) !== before[j]).length;
 			if (added || changed || (!setFound && setIndex >= 0))
 				report.boxSets.push({title: rec.title, authors: rec.authors, titles: titles.length, added});
@@ -423,6 +434,8 @@ export class Merger {
 		for (const original of incoming) {
 			const counts = [report.added.length, report.excluded.length, report.notAdded.length];
 			const rec = original.clone();
+			const completed = rec.listened === true || !!opts.completed?.(original);
+			if (completed) rec.setListened(true);
 			nameCredits?.(rec);
 			const compared = nameCredits ? rec.clone() : original;
 			const record: (found: number[], boxSet: boolean) => void = (found, boxSet) =>
@@ -447,7 +460,7 @@ export class Merger {
 				}
 			}
 			const range = rec.boxRange();
-			const inSet = range && mergeBoxSet(rec, original, range);
+			const inSet = range && mergeBoxSet(rec, original, range, completed);
 			if (inSet) {
 				record(inSet, true);
 				continue;
@@ -511,7 +524,11 @@ export class Merger {
 				const boxSet = !!(own && book.idOn(at) && own !== book.idOn(at));
 				const setEditions: Edition[] = [];
 				const readers = new Set([match]);
-				if (isSet && rec.read.length && rec.editions.some(ed => book.editions.some(own => own.sameAs(ed))))
+				if (
+					isSet &&
+					(completed || rec.read.length) &&
+					rec.editions.some(ed => book.editions.some(own => own.sameAs(ed)))
+				)
 					existing.forEach((title, i) => {
 						if (book.containsTitle(title)) readers.add(i);
 					});
@@ -552,7 +569,7 @@ export class Merger {
 					note(filledReport(report, 'ext:' + catalog), book);
 					indexBook(match);
 				}
-				for (const i of readers) giveDates(existing[i], rec);
+				for (const i of readers) giveHistory(existing[i], rec, completed);
 				// the box set is kept as its own book beside its titles when they are numbers in a row of one
 				// series, so it can be their collection ("1-3")
 				const titles = [...readers].map(i => existing[i]),
@@ -654,6 +671,7 @@ export class Merger {
 					genres: set.genres,
 					read: set.read,
 				});
+				title.setListened(set.hasListened);
 				title.authorExternal = Book.copyCreditIds(set.authorExternal);
 				if (add(title)) positions.add(key);
 			}
@@ -692,6 +710,7 @@ export class Merger {
 					read: dates,
 					editions: [target],
 				});
+				set.setListened(holders.every(b => b.hasListened));
 				set.authorExternal = Book.copyCreditIds(first.authorExternal);
 				if (!add(set)) continue;
 				collections.push(set);

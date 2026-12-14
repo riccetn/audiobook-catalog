@@ -25,6 +25,7 @@ import {
 	storedRevision,
 	whenSaved,
 	persist,
+	persistSnapshot,
 	minutes,
 	showCatalogJob,
 	startPage,
@@ -296,7 +297,7 @@ async function importBackup(file: File) {
 		CATALOG.addMarkTexts(keptMarks);
 		CATALOG.addMarks(marks.map(m => ({...m})));
 		CATALOG.resolveMarks();
-		if (!(await persist(replace))) return;
+		if (!(await persistSnapshot(replace))) return;
 		noteBackup().then(refreshPage); // what was restored is in that backup
 		// one whole sentence for each case, as spell() wants
 		const restored = series.size
@@ -1011,7 +1012,7 @@ function compareExport(Importer: ImporterClass, text: string, fileName: string) 
 	const notes = [
 		spell('{books} read from {file}', {books: plural(result.books.length, 'finished book'), file: fileName}),
 	];
-	const opts: MergeOptions = {editionTitles: Importer.EDITION_TITLES};
+	const opts: MergeOptions = {editionTitles: Importer.EDITION_TITLES, completed: () => true};
 	if (result.skippedUnfinished)
 		notes.push(spell('Not finished yet, skipped: {count}', {count: result.skippedUnfinished}));
 	openCompare({
@@ -1084,6 +1085,7 @@ function appliedText(
 			n => spell('filled in {ids}', {ids: plural(n, ExternalCatalog.idName(family))}),
 		]),
 		[report.datesFilled, n => spell('filled in dates listened on {books}', {books: plural(n, 'book')})],
+		[report.markedListened, n => spell('marked {books} as listened', {books: plural(n, 'book')})],
 		[report.isbnsFilled, n => spell('added ISBNs to {books}', {books: plural(n, 'book')})],
 		[report.editionsAdded, n => spell('added editions to {books}', {books: plural(n, 'book')})],
 		[report.detailsFilled, n => spell('filled in edition details on {books}', {books: plural(n, 'book')})],
@@ -1273,7 +1275,7 @@ function applyMerge() {
 	CATALOG.addExclusions(m.excluded);
 	CATALOG.addMarkTexts(m.notDuplicates);
 	refreshPage();
-	persist();
+	persistSnapshot();
 	showIoStatus(
 		spell('Merged: {added} added, {updated} updated, {removed} removed.', {
 			added: m.added.length,

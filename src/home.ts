@@ -82,8 +82,9 @@ export function nextInSeries(
 async function readHome(r: CatalogReader): Promise<HomeView> {
 	const series = (await r.all('series', 'byName')).map(record => CatalogRecords.withSeriesStatus(record));
 	const listening = (await r.allKeys('books', 'readYears', CatalogRecords.READING)).map(String);
+	const undated = (await r.allKeys('books', 'readYears', CatalogRecords.UNDATED)).map(String);
 	const dated = (await r.indexKeys('books', 'byLastRead')).map(([, id]) => String(id));
-	const heard = new Set([...dated, ...listening]);
+	const heard = new Set([...dated, ...undated, ...listening]);
 	const now = new Set(listening);
 	const upNext: HomeView['upNext'] = [];
 	for (const s of series.filter(x => Series.listeningOf(x.status) === 'reading')) {

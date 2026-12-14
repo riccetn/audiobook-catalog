@@ -41,6 +41,8 @@ export interface BookRecord {
 	/** where its story takes place (none: no `placeIds`) */
 	placeIds?: string[];
 	read: string[];
+	/** whether this undated book has been listened to (Book.listened) */
+	listened?: boolean;
 	/** whether you are listening to it now: since when, and where in it you are (Book.reading) */
 	reading?: Reading;
 	/** its own ids by external catalog ({"hardcover": "77"}) */
@@ -71,8 +73,8 @@ export interface BookRecord {
 	/** its own external ids, "hardcover 77", to find it by one */
 	externalKeys: string[];
 	/**
-	 * the years it was listened to in ("2024"), or ["undated"] with no date listened (unless you are listening to it
-	 * now), for the listened filter; with "reading" too when you are listening to it now
+	 * The years it was listened to in ("2024"), or "undated" if listened to without a date. An unstarted book
+	 * has "unlistened" instead. Includes "reading" while the book is in progress.
 	 */
 	readYears: string[];
 	/** what the catalog's search looks in (CatalogRecords.searchText) */
@@ -216,9 +218,8 @@ export type StoreSpec = {keyPath: string | string[]; indexes: IndexSpec[]};
 /** what was saved: each record as text, by its key as text */
 export type Snapshot = Map<StoreName, Map<string, string>>;
 /** The series status written alongside a book's listening change. */
-export type SeriesStatusChange = {id: string; before: SeriesStatus; after: SeriesStatus};
-export type SeriesListeningAction = {bookId: string; kind: 'started' | 'finished'};
-export type SeriesStatusAction = SeriesListeningAction | {undo: SeriesStatusChange};
+export type SeriesStatusChange = {id: string; before: SeriesStatus | undefined; after: SeriesStatus | undefined};
+export type SeriesStatusAction = 'follow' | {undo: SeriesStatusChange[]};
 /**
  * What a save writes: the records to put and the keys to delete, by store (credits are worked out by the
  * save). `snapshot` is the records after it, for the save after that.
@@ -364,9 +365,9 @@ export class CatalogRecords {
 	static UNNUMBERED = Number.MAX_SAFE_INTEGER;
 	// The position of a book (or an exclusion) a page adds without knowing the others': the save puts it after them.
 	static NEW_POSITION = -1;
-	// What the listened filter's "No date listened" finds in readYears.
+	// Non-year listening filters use these keys in readYears.
 	static UNDATED = 'undated';
-	// What the listened filter's "Listening now" finds in readYears.
+	static UNLISTENED = 'unlistened';
 	static READING = 'reading';
 	// The info a series' or person's record holds, beside its name.
 	static INFO: Record<'series' | 'contributors' | 'places', string[]> = {
@@ -537,8 +538,8 @@ export class CatalogRecords {
 	 */
 	static bookRecord(b: Book, idOf: IdOf, position: number): BookRecord {
 		const years = [...new Set(b.read.map(d => d.slice(0, 4)))];
-		// a book you are reading for the first time has no date read yet, which is no unknown one
-		if (!years.length && !b.reading) years.push(CatalogRecords.UNDATED);
+		if (!years.length && b.hasListened) years.push(CatalogRecords.UNDATED);
+		if (!b.hasListened && !b.reading) years.push(CatalogRecords.UNLISTENED);
 		if (b.reading) years.push(CatalogRecords.READING);
 		const rec: BookRecord = {
 			id: b.id as string,
@@ -572,6 +573,7 @@ export class CatalogRecords {
 			rec.numberEnd = range ? range[1] : rec.numberKey;
 		} else rec.standalone = 1;
 		if (b.number) rec.number = b.number;
+		if (b.listened !== undefined) rec.listened = b.listened;
 		if (b.reading) rec.reading = Book.readingCopy(b.reading);
 		if (b.places.length) rec.placeIds = [...new Set(b.places)].map(name => idOf('places', name));
 		if (Object.keys(b.external).length) rec.external = ExternalCatalog.order(b.external) as Record<string, string>;
@@ -657,38 +659,73 @@ export class CatalogRecords {
 		return CatalogRecords.hasInfo('series', rec) ? new Series(rec.name, rec) : undefined;
 	}
 
-	/** The status reached when this book supplies the last unheard title of the released total. */
-	static statusAfterListening(
+	/** The series status prompted by changes to its books' listening states in one save. */
+	static statusAfterBookChanges(
 		series: SeriesRecord,
 		books: BookRecord[],
-		finishedBookId: string,
+		previous: ReadonlyMap<string, BookRecord | undefined>,
 	): SeriesStatus | undefined {
-		const {status, total} = series;
-		const release = Series.releaseOf(status);
-		if (!release || typeof total !== 'number' || !Number.isInteger(total) || total < 1 || total > Series.TOTAL_MAX)
-			return undefined;
-		const heard = books.filter(book => book.read.length > 0);
+		const listening = Series.listeningOf(series.status);
+		if (listening === 'paused' || listening === 'dropped') return;
+		const state = (book: BookRecord) =>
+			Book.hasListened(book) ? 'listened' : book.reading ? 'reading' : 'unlistened';
+		const changes = books.flatMap(book => {
+			const before = previous.get(book.id);
+			if (!before) return [];
+			const from = state(before),
+				to = state(book);
+			return from === to ? [] : [{from, to}];
+		});
+		if (!changes.length) return;
+		const release = Series.releaseOf(series.status);
+		const reading = Series.statusFor(release, 'reading');
+		if (changes.some(change => change.to === 'reading')) return reading;
+		const finished = changes.some(change => change.to === 'listened');
+		const leftFirstListen = changes.some(change => change.from === 'reading');
+		const heard = books.filter(Book.hasListened);
+		const covered = CatalogRecords.coversReleased(series.total, books, heard);
+		const heardBefore = books.filter(book => Book.hasListened(previous.get(book.id) ?? book));
+		const coveredBefore = CatalogRecords.coversReleased(series.total, books, heardBefore);
+		if (
+			release &&
+			covered &&
+			!books.some(book => state(book) === 'reading') &&
+			((finished && !coveredBefore) || (leftFirstListen && listening === 'reading'))
+		)
+			return Series.statusFor(release, 'waiting');
+		if (
+			(listening === 'waiting' || listening === 'finished') &&
+			(covered === undefined || (coveredBefore && !covered)) &&
+			changes.some(change => change.from === 'listened')
+		)
+			return reading;
+		if (finished && (!listening || listening === 'planned')) return reading;
+	}
+
+	/** Whether the listened books cover a known released total. A collection can cover several titles. */
+	private static coversReleased(
+		total: SeriesRecord['total'],
+		books: BookRecord[],
+		heard: BookRecord[],
+	): boolean | undefined {
+		if (typeof total !== 'number' || !Number.isInteger(total) || total < 1 || total > Series.TOTAL_MAX) return;
 		if (books.every(book => !book.number)) {
 			// A fully unnumbered series can still be counted when it has one distinct title per release.
-			if (
-				heard.length !== total ||
-				books.length !== total ||
-				new Set(books.map(book => book.titleKey)).size !== total
-			)
-				return undefined;
-		} else {
-			const coversReleased = (list: BookRecord[]) =>
-				Series.missingNumbers(
-					list.filter(book => {
-						const range = Series.range(book.number);
-						return !range || range[1] - range[0] < Series.BOX_MAX;
-					}),
-					total,
-				)?.length === 0;
-			if (!coversReleased(heard) || coversReleased(heard.filter(book => book.id !== finishedBookId)))
-				return undefined;
+			return (
+				heard.length === total &&
+				books.length === total &&
+				new Set(books.map(book => book.titleKey)).size === total
+			);
 		}
-		return release === 'ongoing' ? 'waiting' : 'finished';
+		return (
+			Series.missingNumbers(
+				heard.filter(book => {
+					const range = Series.range(book.number);
+					return !range || range[1] - range[0] < Series.BOX_MAX;
+				}),
+				total,
+			)?.length === 0
+		);
 	}
 
 	/**
@@ -847,6 +884,7 @@ export class CatalogRecords {
 			genres: rec.genres,
 			places: (rec.placeIds || []).map(id => nameOf(id, 'place')),
 			read: rec.read,
+			listened: rec.listened,
 			reading: rec.reading,
 			external: rec.external,
 			links: rec.links,

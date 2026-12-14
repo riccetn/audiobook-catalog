@@ -390,7 +390,7 @@ class SaveTransaction {
 	/**
 	 * @param positions the positions given to the books added, by id
 	 */
-	async write(changes: Changes, positions: Map<string, number>): Promise<SeriesStatusChange | undefined> {
+	async write(changes: Changes, positions: Map<string, number>): Promise<SeriesStatusChange[]> {
 		const put = changes.put,
 			del = changes.delete;
 		const puts = <S extends StoreName>(store: S): RecordOf<S>[] => put[store] || [];
@@ -412,13 +412,16 @@ class SaveTransaction {
 			for (const key of await this.keysIn('credits', 'bookId', id))
 				affectedPeople.add((key as IDBValidKey[])[0] as string);
 		}
-		const action = changes.seriesStatus;
-		const listening = action && 'bookId' in action ? action : undefined;
-		const listenedBook = listening && puts('books').find(book => book.id === listening.bookId);
-		const beforeListen = listenedBook && oldBooks.get(listenedBook.id);
-		const undo = action && 'undo' in action ? action.undo : undefined;
-		if (undo) affectedSeries.add(undo.id);
-		let statusChange: SeriesStatusChange | undefined;
+		const followListening = changes.seriesStatus === 'follow';
+		const undo = new Map(
+			(typeof changes.seriesStatus === 'object' ? changes.seriesStatus.undo : []).map(change => [
+				change.id,
+				change,
+			]),
+		);
+		for (const id of undo.keys()) affectedSeries.add(id);
+		const statusChanges: SeriesStatusChange[] = [];
+		const manualStatus = new Set<string>();
 		/** series, people and places whose name changes, so their books' search text does */
 		const renamed: Map<string, 'series' | 'contributors' | 'places'> = new Map();
 		for (const [store, list] of [
@@ -429,6 +432,10 @@ class SaveTransaction {
 			for (const r of list) {
 				const old = await this.get(store, r.id);
 				if (old && old.name !== r.name) renamed.set(r.id, store);
+				if (store === 'series') {
+					const before = old && CatalogRecords.withSeriesStatus(old as SeriesRecord).status;
+					if (before !== (r as SeriesRecord).status) manualStatus.add(r.id);
+				}
 			}
 		}
 
@@ -559,22 +566,17 @@ class SaveTransaction {
 				continue;
 			}
 			const own = CatalogRecords.withSeriesStatus(CatalogRecords.ownFields('series', rec) as SeriesRecord);
-			let status = undo?.id === id && own.status === undo.after ? undo.before : undefined;
-			if (listenedBook?.seriesId === id && beforeListen?.read.length === 0) {
-				if (listening?.kind === 'finished' && listenedBook.read.length)
-					status = CatalogRecords.statusAfterListening(own, books, listenedBook.id);
-				else if (
-					listening?.kind === 'started' &&
-					!beforeListen.reading &&
-					listenedBook.reading &&
-					!listenedBook.read.length &&
-					own.status === 'waiting'
-				)
-					status = 'reading-ongoing';
+			const restore = undo.get(id);
+			let status = own.status;
+			if (!manualStatus.has(id)) {
+				if (restore && status === restore.after) status = restore.before;
+				else if (followListening)
+					status = CatalogRecords.statusAfterBookChanges(own, books, oldBooks) ?? status;
 			}
-			if (status && own.status && own.status !== status) {
-				statusChange = {id, before: own.status, after: status};
-				own.status = status;
+			if (own.status !== status) {
+				statusChanges.push({id, before: own.status, after: status});
+				if (status === undefined) delete own.status;
+				else own.status = status;
 			}
 			const fresh = CatalogRecords.rederiveSeries(own, books);
 			this.os('series').put({...fresh, ...own});
@@ -615,7 +617,7 @@ class SaveTransaction {
 			const fresh = CatalogRecords.rederivePlace(own, bookCount);
 			this.os('places').put({...fresh, ...own});
 		}
-		return statusChange;
+		return statusChanges;
 	}
 }
 
@@ -778,7 +780,7 @@ export class CatalogDatabase {
 		expected: number | null,
 		replace = false,
 		syncBase?: SyncBase,
-	): Promise<{revision: number; positions: Map<string, number>; seriesStatus?: SeriesStatusChange}> {
+	): Promise<{revision: number; positions: Map<string, number>; seriesStatus: SeriesStatusChange[]}> {
 		const tx = this.db.transaction(CatalogDatabase.ALL_STORES, 'readwrite');
 		const done = committed(tx);
 		const positions: Map<string, number> = new Map();

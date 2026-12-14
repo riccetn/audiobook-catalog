@@ -861,11 +861,55 @@ test("+ Start listening on a book's details keeps where you are in it, until you
 	assert.equal(els.ioStatus.textContent, 'Stopped listening to The Salt Road. Undo');
 	assert.match(els.results.innerHTML, /class="btn accent startReading">\+ Start listening</);
 });
+test('marking a book as not yet listened distinguishes it from undated history through a first listen and Undo', async () => {
+	const files = {
+		'books.json': JSON.stringify([
+			{t: 'Unknown Date', a: ['Ann Vale']},
+			{t: 'Next Listen', a: ['Ann Vale']},
+		]),
+	};
+	const edit = await bootEditBook('Next Listen', {files});
+	const {storage} = edit;
+	assert.equal(edit.els.b0_ls.value, 'listened');
+	typeIn(edit.els, 'b0_ls', 'unlistened');
+	assert.equal(await saveEdit(edit), true);
+	const stored = () => kept(storage).then(k => k.books.find((b: any) => b.t === 'Next Listen'));
+	assert.equal((await stored()).ls, false);
+
+	const library = await boot({page: 'library.html', hash: '#view=books&read=unlistened', storage, files: null});
+	assert.equal(library.els.readFilter.value, '__unlistened__');
+	assert.match(library.els.results.textContent, /Next Listen.*Not yet listened/);
+	assert.doesNotMatch(library.els.results.textContent, /Unknown Date/);
+	library.els.readFilter.value = '__undated__';
+	await library.ctx.refreshView();
+	assert.match(library.els.results.textContent, /Unknown Date/);
+	assert.doesNotMatch(library.els.results.textContent, /Next Listen/);
+
+	const {els, get} = await bootBook('Next Listen', {storage, files: null});
+	assert.match(els.results.textContent, /Not yet listened/);
+	els.results.querySelector('.startReading')!.dispatch('click');
+	await idle();
+	assert.match(els.results.textContent, /Listening now/);
+	els.readingStop.dispatch('click');
+	await idle();
+	assert.match(els.results.textContent, /Not yet listened/);
+	assert.equal((await stored()).ls, false);
+	els.results.querySelector('.startReading')!.dispatch('click');
+	await idle();
+	els.readingDone.dispatch('click');
+	await idle();
+	assert.deepEqual([(await stored()).r, (await stored()).ls], [[get('Text.today()')], undefined]);
+	els.ioStatus.querySelector('.undo')!.dispatch('click');
+	await idle();
+	assert.deepEqual([(await stored()).r, (await stored()).ls], [undefined, false]);
+	assert.match(els.results.textContent, /Listening now/);
+});
+
 test('starting the next book resumes a waiting series and Undo respects manual status changes', async () => {
 	const files = {
 		'books.json': JSON.stringify([
 			{t: 'Book One', a: ['Ann Vale'], s: 'Fern Saga', sn: '1', r: ['2025']},
-			{t: 'Book Two', a: ['Ann Vale'], s: 'Fern Saga', sn: '2'},
+			{t: 'Book Two', a: ['Ann Vale'], s: 'Fern Saga', sn: '2', ls: false},
 		]),
 		'series-info.json': JSON.stringify({'Fern Saga': {total: 1, status: 'waiting'}}),
 	};
@@ -928,8 +972,8 @@ test('Listened today finishes a complete series only after its last unheard book
 	const files = {
 		'books.json': JSON.stringify([
 			{t: 'Book One', a: ['Ann Vale'], s: 'Fern Saga', sn: '1', r: ['2025']},
-			{t: 'Book Two', a: ['Ann Vale'], s: 'Fern Saga', sn: '2'},
-			{t: 'Book Three', a: ['Ann Vale'], s: 'Fern Saga', sn: '3'},
+			{t: 'Book Two', a: ['Ann Vale'], s: 'Fern Saga', sn: '2', ls: false},
+			{t: 'Book Three', a: ['Ann Vale'], s: 'Fern Saga', sn: '3', ls: false},
 		]),
 		'series-info.json': JSON.stringify({'Fern Saga': {total: 3, status: 'reading-complete'}}),
 	};
@@ -982,12 +1026,76 @@ test('finishing two books in quick succession ties the series update to the last
 	assert.equal(saved.books.find((book: any) => book.t === 'Book Two').r.length, 1);
 });
 
+test('editing listening status follows series progress and a manual status in the same save takes precedence', async () => {
+	const files = {
+		'books.json': JSON.stringify([
+			{t: 'Book One', a: ['Ann Vale'], s: 'Fern Saga', sn: '1'},
+			{t: 'Book Two', a: ['Ann Vale'], s: 'Fern Saga', sn: '2', ls: false},
+		]),
+		'series-info.json': JSON.stringify({'Fern Saga': {total: 2, status: 'planned-complete'}}),
+	};
+	const reading = await bootEditBook('Book Two', {files});
+	const {storage} = reading;
+	const status = async () => (await kept(storage)).seriesInfo['Fern Saga'].status;
+	typeIn(reading.els, 'b0_crs', '2026-02-01');
+	assert.equal(await saveEdit(reading), true);
+	assert.equal(await status(), 'reading-complete');
+
+	const finish = await bootEditBook('Book Two', {storage, files: null});
+	typeIn(finish.els, 'b0_crs', '');
+	typeIn(finish.els, 'b0_ls', 'listened');
+	assert.equal(await saveEdit(finish), true);
+	assert.equal(await status(), 'finished', 'an undated listen counts as completed');
+
+	const reopen = await bootEditBook('Book Two', {storage, files: null});
+	typeIn(reopen.els, 'b0_ls', 'unlistened');
+	assert.equal(await saveEdit(reopen), true);
+	assert.equal(await status(), 'reading-complete');
+
+	const manual = await bootEdit('Fern Saga', {storage, files: null});
+	const i = manual.get('DRAFTS.findIndex(d => d.book.title === "Book Two")');
+	typeIn(manual.els, `b${i}_ls`, 'listened');
+	typeIn(manual.els, 'sf_status', 'planned-complete');
+	assert.equal(await saveEdit(manual), true);
+	assert.equal(await status(), 'planned-complete');
+
+	const series = await bootSeries('Fern Saga', {storage, files: null});
+	series.els.seriesStatus.value = 'paused-complete';
+	series.els.seriesStatus.dispatch('change');
+	await idle();
+	const paused = await bootEditBook('Book Two', {storage, files: null});
+	typeIn(paused.els, 'b0_ls', 'unlistened');
+	assert.equal(await saveEdit(paused), true);
+	const finishWhilePaused = await bootBook('Book Two', {storage, files: null});
+	finishWhilePaused.els.results.querySelector('.readToday')!.dispatch('click');
+	await idle();
+	assert.equal(await status(), 'paused-complete');
+});
+
+test('starting the first listen gives a series with no status one, and Undo clears it again', async () => {
+	const files = {
+		'books.json': JSON.stringify([{t: 'Book One', a: ['Ann Vale'], s: 'Fern Saga', sn: '1', ls: false}]),
+	};
+	const {els, storage} = await bootBook('Book One', {files});
+	els.results.querySelector('.startReading')!.dispatch('click');
+	await idle();
+	assert.equal((await kept(storage)).seriesInfo['Fern Saga'].status, 'reading');
+	els.ioStatus.querySelector('.undo')!.dispatch('click');
+	await idle();
+	const saved = await kept(storage);
+	assert.equal(saved.seriesInfo['Fern Saga'], undefined);
+	assert.equal(saved.books[0].cr, undefined);
+});
+
 // ------------------------------------------------------------------ Home
 /** The demo catalog with The Drowned Chart being listened to, and where you are with each series. */
 function listeningFiles() {
-	const books = demoBooks.map(b =>
-		b.t === 'The Drowned Chart' ? {...b, cr: {since: '2026-11-18', at: 22814}, e: [{...b.e[0], len: 665}]} : b,
-	);
+	const books = demoBooks.map(b => {
+		if (b.t === 'The Drowned Chart')
+			return {...b, cr: {since: '2026-11-18', at: 22814}, e: [{...b.e[0], len: 665}]};
+		if (b.t === 'A Storm Named Wren') return {...b, ls: false};
+		return b;
+	});
 	const info = JSON.parse(DEMO_INFO);
 	info['The Lantern Coast'].reading = 'reading';
 	info['Halloway & Finch'].reading = 'waiting';

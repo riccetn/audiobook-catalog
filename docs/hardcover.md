@@ -24,7 +24,7 @@ on _Import & sync_ has more groups for Hardcover:
 
 - **Not on your Hardcover Read shelf**: your books Hardcover knows (by an id, ASIN, ISBN or Goodreads id) that
   aren't on your shelves there, with their dates listened. Unticked: tick a book to put it on your _Read_ shelf.
-  A book you are listening to for the first time (no date listened yet) isn't listed.
+  The list includes books you have finished, including those with an unknown date.
 - **Dates listened Hardcover lacks**: books on your _Read_ shelf there without some of your dates listened. Unticked:
   tick a book to add those dates on Hardcover.
 - **Save the Hardcover ids found**: ticked, it keeps the Hardcover book and edition ids found for your books,
