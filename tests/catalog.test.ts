@@ -3779,6 +3779,18 @@ test("AudiobookDB's release links name each ASIN's site, and an edition gains it
 	});
 });
 
+test('AudiobookDB reads collection ranges without inferring one from a single ordinal', () => {
+	const number = AudiobookdbSource.seriesNumber;
+	assert.equal(number('Gull Isle, Volumes 1 — 3', '1'), '1-3');
+	assert.equal(number('Gull Isle Boxed Set', '1', '1–3'), '1-3');
+	assert.equal(number('Gull Isle: Box-Set', '1'), '');
+	assert.equal(number('Gull Isle Omnibus', '1'), '');
+	assert.equal(number('Gull Isle: Books 3-1', '1'), '');
+	assert.equal(number('Gull Isle: Books 1-300', '1'), '');
+	assert.equal(number('Gull Isle Trilogy, Book 1', '1'), '1');
+	assert.equal(number('Gull Isle: The Novella', '1.5'), '1.5');
+	assert.equal(Book.sameTitle('Gull Isle', 'Gull Isle: Box-Set'), false);
+});
 test("AudiobookdbSync.missingBook numbers a book of another series as this series lists it, never by its own series' number", async () => {
 	const {books} = audiobookdbState();
 	const sync = new AudiobookdbSync({book: async (id: string) => books[id] || null} as unknown as AudiobookdbClient);
@@ -5012,6 +5024,15 @@ test("the Edit series page's review: each book's values and entries from a catal
 	assert.equal(JSON.stringify(catalog), before, 'taking works on a copy');
 	assert.equal(BookReview.take(fen, incoming[0], catalog.exclusions, {}, true), null);
 	assert.equal(BookReview.urlOf(incoming[1], 'hardcover'), null);
+	salt.external.hardcover = '99';
+	const conflict = BookReview.compare(
+		catalog,
+		[{label: 'Hardcover', catalog: 'hardcover', result}],
+		[salt.id!],
+	).books.get(salt.id!)!;
+	assert.equal(conflict.entries.length, 0);
+	assert.equal(conflict.fields.length, 0);
+	assert.equal(conflict.conflicts[0].id, '77');
 });
 
 test('several catalogs side by side: each value once with the catalogs that have it, each new book once, nothing picked', () => {

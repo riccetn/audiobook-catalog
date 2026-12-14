@@ -15,6 +15,7 @@ cover, its title and its number, in series order, and **+ Add a book** (which ad
 changes are saved or discarded). Pick one, and its fields show beside the list; the others keep what you typed. A book
 you changed has a dot, red when a field of it can't be read; a book the other catalogs have something for shows their
 marks; the books they have that you lack are dashed rows, each with a tick (see [Other catalogs](#other-catalogs)).
+When you change a number, the list moves the book into its new position and keeps it selected. This also works for a book you’ve ticked to add.
 On a phone the list is a picker above the fields, and the changes with **Review & save** float above the tab bar.
 
 **Edit their books** on an author's page opens the same page for every book by them (`edit.html#author=<id>`),
@@ -61,7 +62,7 @@ A book's fields are under its title, with its number and how many editions it ha
 - **Editions**: a card each (below).
 
 A field that changed is marked, and one that can't be read (a date such as "last spring") is named on the book, marked
-and changes nothing until it is fixed.
+and stays visible until you fix it. You can keep editing the other fields. Review & save takes you back to the error.
 
 ## Its editions
 
@@ -125,6 +126,15 @@ can't be, with the reasons behind **Why**; once asked, that line says what each 
 to a book, say). On a series' page it also asks about the series itself, listed under its fields (see
 [The series](#the-series)).
 
+Each suggestion stays with the book and edition compared. **Take** adds the values shown and keeps your other edits.
+If you change an id used for a match, the affected catalog’s suggestions for that book and its shelf actions
+are set aside. **Ask again** checks the new id. If a title or series position points to a different book id,
+the page shows both ids so you can check the match.
+
+**Ask again** keeps your edits to ticked new books it can still identify. If one disappears, the page keeps the
+previous results and your drafts. Save or untick that book before asking again. Check the ids and shelf actions
+you want to keep after each new search.
+
 What they say is shown on the books, and nothing of it is taken until you pick it and save:
 
 - **Under a field**, each value a catalog has that differs from yours, with the catalogs that have it
@@ -152,7 +162,9 @@ none of) are there too, with a link to their page. AudiobookDB's are read from i
 ticking may take a moment; one it can't read is unticked again, saying why. A book ticked shows its whole form,
 filled in as the catalog has it, with its editions: change anything before you save, and it is added as you left
 it (picking another catalog's starts it again from theirs; unticking drops it). **From the catalogs**, at the end of the
-list, offers to keep the ids the catalogs found for the series and its people where they have none.
+list, lists each missing id separately. Each row names the series, author, narrator or publisher,
+the catalog and the exact id. A series row can also show the number of books released. Tick the rows to keep.
+**Review & save** lists the same entries and values. The series fields take precedence.
 
 An edition you keep out of imports (an `Edition` entry, as **Remove edition** below puts) offers nothing: its
 values aren't shown beside the fields and taking its book leaves it out. A book lists those editions behind

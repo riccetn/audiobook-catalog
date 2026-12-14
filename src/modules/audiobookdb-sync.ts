@@ -121,8 +121,17 @@ export class AudiobookdbSync extends ShelfSync {
 				for (const row of list(
 					part.kind === 'series' ? answer?.books : AudiobookdbClient.withRole(answer?.roles, 'Author'),
 				)) {
-					if (Text.isObject(row.book) && typeof row.book.id === 'string' && !listed.has(row.book.id))
-						listed.set(row.book.id, {title: tidyText(row.book.title), number: tidyText(row.ordinal)});
+					if (Text.isObject(row.book) && typeof row.book.id === 'string' && !listed.has(row.book.id)) {
+						const title = tidyText(row.book.title);
+						listed.set(row.book.id, {
+							title,
+							number: AudiobookdbSource.seriesNumber(
+								title,
+								tidyText(row.ordinal),
+								tidyText(row.position?.label),
+							),
+						});
+					}
 				}
 			}
 			const author = Text.norm(part.name);
@@ -189,10 +198,12 @@ export class AudiobookdbSync extends ShelfSync {
 		}
 		if (part?.kind === 'series') {
 			for (const book of incoming) {
-				const number = listed.get(book.idOn('audiobookdb') || '')?.number;
-				if (number && /^\d+(?:\.\d+)?$/.test(number) && Number(number) > 0) {
+				const row = listed.get(book.idOn('audiobookdb') || '');
+				if (!row) continue;
+				const number = AudiobookdbSource.seriesNumber(book.title, row.number);
+				if (number) {
 					book.series = part.name;
-					book.number = number;
+					if (!book.isCollection() || Series.range(number)) book.number = number;
 				}
 			}
 		}
@@ -203,6 +214,7 @@ export class AudiobookdbSync extends ShelfSync {
 				})
 			: incoming;
 		const opts: MergeOptions = {
+			expandBoxSets: !part,
 			addable: book => book.editions.length > 0,
 			completed: book => shelved.has(book.idOn('audiobookdb') || ''),
 		};
@@ -252,10 +264,10 @@ export class AudiobookdbSync extends ShelfSync {
 		const releases = list(detail.releases);
 		const book = AudiobookdbSource.book(detail, releases.length === 1 ? releases[0] : null);
 		if (!book.title || !book.authors.length) return null;
-		if (part.kind === 'series' && book.series !== part.name) {
+		if (part.kind === 'series' && (book.series !== part.name || Series.range(missing.number))) {
 			// its number in its own series isn't its number in this one: only the series' listing gives that
 			book.series = part.name;
-			book.number = missing.number || undefined;
+			book.number = AudiobookdbSource.seriesNumber(book.title, missing.number || '') || undefined;
 		}
 		return book;
 	}

@@ -1050,6 +1050,13 @@ test("the Edit series page compares a series' books with Hardcover when asked, a
 	els.b1_t.value = 'Tidewater Rising';
 	els.b1_t.listeners.change[0]();
 	assert.equal(els.changeCount.textContent, '2 changes');
+	typeIn(els, 'b1_sn', '3');
+	assert.equal(els.railPicker.children[2].textContent, '3. Tidewater Rising, changed');
+	els.askBtn.listeners.click[0]();
+	await edit.ctx.ASKING;
+	assert.equal(els.b1_t.value, 'Tidewater Rising');
+	assert.equal(els.b1_sn.value, '3');
+	typeIn(els, 'b1_sn', '1');
 	await els.reviewBtn.listeners.click[0]();
 	await idle();
 	assert.match(
@@ -1780,6 +1787,134 @@ test("the Edit series page compares a series' or an author's books with Audioboo
 	assert.match(byHale.els['book-0'].innerHTML, /AudiobookDB ↗/);
 	assert.doesNotMatch(byHale.els.editBooks.innerHTML, /Tidewater|Brine Tide/);
 });
+test('Edit keeps manual changes when taking a proposal and pauses obsolete matches until corrected', async () => {
+	const {proxy} = audiobookdbBehindProxy();
+	const storage = new Map<string, string>([SERVER_SAVED, ['audiobook-catalog-edit-skip', '["audible"]']]);
+	const page = await bootAsked('#series=Gull+Isle', {
+		files: {
+			'books.json': JSON.stringify([
+				{
+					t: 'Brine Tide',
+					a: ['Ann Vale'],
+					s: 'Gull Isle',
+					sn: '2',
+					ext: {goodreads: '100'},
+					e: [{ext: {'audible.com': 'B0BRINETD1'}}],
+				},
+			]),
+		},
+		storage,
+		proxy,
+		setTimeout: abdbTimeout,
+	});
+	const {els, get} = page;
+	const oldTake = els['book-0-take-0-ids-do'];
+	await typeBookId(els, 'goodreads', '333');
+	typeIn(els, 'b0_sn', '2.5');
+	typeIn(els, 'b0e0_p', 'Local Audio');
+	await typeBookId(els, 'wikidata', 'incorrect');
+	oldTake.listeners.click[0]();
+	assert.equal(els.b0_ext_goodreads.value, '333');
+	assert.equal(els.b0_ext_audiobookdb.value, 'BrineTide001');
+	assert.equal(els.b0_ext_wikidata.value, 'incorrect');
+	assert.equal(els.b0_ext_wikidata.getAttribute('aria-invalid'), 'true');
+	assert.equal(await saveEdit(page), false);
+	await typeBookId(els, 'wikidata', 'Q42');
+	const editionTake = els['book-0-ed-0-take-0-ids-do'];
+	await typeBookId(els, 'audiobookdb', 'Tidewater001');
+	assert.match(els['book-0'].textContent, /Ask again for suggestions from AudiobookDB/);
+	assert.doesNotMatch(els['book-0'].innerHTML, /BrineTide001|RlsBrineUS01|editTake/);
+	editionTake.listeners.click[0]();
+	assert.equal(get("DRAFTS[0].book.editions[0].idOn('audiobookdb')"), null);
+	await typeBookId(els, 'audiobookdb', 'BrineTide001');
+	els['book-0-ed-0-take-0-ids-do'].listeners.click[0]();
+	assert.equal(els.b0e0_p.value, 'Local Audio');
+	assert.equal(els.b0_sn.value, '2.5');
+	assert.match(els.catalogFound.textContent, /Author · Ann Vale · AudiobookDB id PrsnVale0001/);
+	assert.match(els.catalogFound.textContent, /Series · Gull Isle · AudiobookDB id SrsGullIsle1/);
+	const author = els.catalogFound
+		.querySelectorAll('.editInfo')
+		.find(el => el.textContent.includes('Ann Vale'))!
+		.querySelector('input')!;
+	author.checked = true;
+	author.listeners.change[0]({target: author});
+	await els.reviewBtn.listeners.click[0]();
+	assert.match(els.reviewList.textContent, /Author · Ann Vale: AudiobookDB id PrsnVale0001/);
+	assert.doesNotMatch(els.reviewList.textContent, /SrsGullIsle1/);
+	await els.reviewSaveBtn.listeners.click[0]();
+	await idle();
+	const saved = await kept(storage);
+	assert.deepEqual(saved.books[0].ext, {goodreads: '333', audiobookdb: 'BrineTide001', wikidata: 'Q42'});
+	assert.equal(saved.authors['Ann Vale'].ext.audiobookdb, 'PrsnVale0001');
+	assert.equal(saved.seriesInfo['Gull Isle']?.ext?.audiobookdb, undefined);
+});
+
+test('AudiobookDB collections listed at position one stay separate from the first title', async () => {
+	const state = audiobookdbState();
+	const series = state.series.SrsGullIsle1;
+	for (const [id, title] of [
+		['BoxSet000001', 'Gull Isle, Books 1–3'],
+		['BoxSet000002', 'Gull Isle Box Set'],
+	]) {
+		series.books.unshift({ordinal: '1', book: {id, title}});
+		state.books[id] = {...state.books.Tidewater001, id, title, releases: [{id: 'BoxRelease01'}]};
+	}
+	const {proxy} = audiobookdbBehindProxy(state);
+	const storage = new Map([SERVER_SAVED, ['audiobook-catalog-edit-skip', '["audible"]']]);
+	const page = await bootAsked('#series=Gull+Isle', {
+		files: {
+			'books.json': JSON.stringify([{t: 'Tidewater', a: ['Ann Vale'], s: 'Gull Isle', sn: '1'}]),
+			'series-info.json': JSON.stringify({'Gull Isle': {ext: {audiobookdb: 'SrsGullIsle1'}}}),
+		},
+		storage,
+		proxy,
+		setTimeout: abdbTimeout,
+	});
+	assert.match(page.els['book-0'].textContent, /Tidewater001/);
+	assert.doesNotMatch(page.els['book-0'].innerHTML, /BoxSet00000/);
+	assert.deepEqual(
+		page.get("RUN.review.missing.filter(m=>m.title.includes('Gull Isle')).map(m=>[m.title,m.number || ''])"),
+		[
+			['Gull Isle Box Set', ''],
+			['Gull Isle, Books 1–3', '1-3'],
+		],
+	);
+	const add = page.els['missing-1-add'];
+	add.checked = true;
+	add.listeners.change[0]({target: add});
+	await idle();
+	assert.ok(await saveEdit(page));
+	const saved = await kept(storage);
+	assert.deepEqual(
+		saved.books.map((b: any) => [b.sn, b.ext?.audiobookdb]),
+		[
+			['1', undefined],
+			['1-3', 'BoxSet000001'],
+		],
+	);
+});
+
+test('a late Hardcover lookup cannot overwrite a correction or report a stale error', async () => {
+	const hc = fakeHardcover(hardcoverState());
+	const page = await bootEditBook(SALT_ROAD, {
+		hardcover: hc.fetch,
+		storage: new Map([['audiobook-catalog-hardcover-token', 'tok-123']]),
+		setTimeout: (fn: () => unknown, ms: number) => {
+			if (ms === 1000) Promise.resolve().then(fn);
+			return 0;
+		},
+	});
+	const {els, get} = page;
+	for (const slug of ['tidewater', 'no-such-book']) {
+		const pending = typeBookId(els, 'hardcover', 'https://hardcover.app/books/' + slug);
+		await typeBookId(els, 'hardcover', '81');
+		await pending;
+		assert.equal(get("DRAFTS[0].book.idOn('hardcover')"), '81');
+		assert.equal(els['book-0-error'].textContent, '');
+		assert.doesNotMatch(els.ioStatus.textContent, /Found on Hardcover/);
+	}
+});
+
 test('the Edit series page offers AudiobookDB ids for existing books without ASINs', async () => {
 	const mine = [
 		{t: 'Rising Tide', a: ['Ann Vale'], s: 'Gull Isle', sn: '1'},
@@ -2027,9 +2162,9 @@ test("the Edit series page takes from Audible a book's edition when asked, and k
 	take(1).listeners.click[0]();
 	assert.doesNotMatch(els['book-0'].innerHTML, /editTake/, 'taken');
 	// the series' Audible id and count, kept when ticked
-	assert.match(els.catalogFound.textContent, /Keep the ids Audible found for Gull Isle/);
-	els['info-0'].checked = true;
-	els['info-0'].listeners.change[0]({target: els['info-0']});
+	assert.match(els.catalogFound.textContent, /Series · Gull Isle · audible.com id B0SERIES02, 4 books released/);
+	els['info-0-0'].checked = true;
+	els['info-0-0'].listeners.change[0]({target: els['info-0-0']});
 	const sent = behind.sent.length;
 	els['missing-1-add'].checked = true;
 	els['missing-1-add'].listeners.change[0]({target: els['missing-1-add']});
