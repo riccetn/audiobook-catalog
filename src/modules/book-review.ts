@@ -6,7 +6,7 @@
 // catalog's book into a copy of one of yours, as an import would.
 import {Text} from './text.js';
 import {Book} from './book.js';
-import type {Edition} from './edition.js';
+import {Edition} from './edition.js';
 import {Merger} from './merger.js';
 import {ExternalCatalog} from './external-catalog.js';
 import {MultiComparison} from './multi-comparison.js';
@@ -52,6 +52,8 @@ export interface CatalogEntry {
 export interface ReviewedBook {
 	fields: FieldChoices[];
 	entries: CatalogEntry[];
+	/** Work ids that disagree with a weaker match by title or position. */
+	conflicts: {source: number; id: string; title: string}[];
 	/** the catalogs (by place) that don't have it, as compared */
 	notFound: number[];
 	/** its editions the catalogs say may not be audiobooks */
@@ -82,20 +84,25 @@ export class BookReview {
 	 */
 	static compare(catalog: Catalog, sources: ReviewSource[], ids: string[]): ReviewResult {
 		const books: Map<string, ReviewedBook> = new Map(
-			ids.map(id => [id, {fields: [], entries: [], notFound: [], notAudio: []}]),
+			ids.map(id => [id, {fields: [], entries: [], conflicts: [], notFound: [], notAudio: []}]),
 		);
 		// the editions you keep out of imports offer nothing: their values are left out of the choices
 		const exclusions = catalog.exclusions;
+		// A title/position match cannot override a different explicit work id.
+		const consistent = (mine: Book | undefined, theirs: Book, key: string) =>
+			!mine?.idOn(key) || !theirs.idOn(key) || mine.idOn(key) === theirs.idOn(key);
 		const offered = sources.map(s => ({
 			...s,
 			result: {
 				...s.result,
 				comparison: {
 					...s.result.comparison,
-					books: s.result.comparison.books.map(b => ({
-						...b,
-						theirs: BookReview.without(b.theirs, exclusions),
-					})),
+					books: s.result.comparison.books
+						.filter(b => consistent(b.books[0], b.theirs, s.catalog))
+						.map(b => ({
+							...b,
+							theirs: BookReview.without(b.theirs, exclusions),
+						})),
 				},
 			},
 		}));
@@ -129,6 +136,10 @@ export class BookReview {
 					const reviewed = mine.id === undefined ? undefined : books.get(mine.id);
 					if (!reviewed) continue;
 					seen.add(mine.id as string);
+					if (!consistent(mine, b.theirs, key)) {
+						reviewed.conflicts.push({source, id: b.theirs.idOn(key)!, title: b.theirs.title});
+						continue;
+					}
 					reviewed.entries.push({
 						source,
 						at: b.at,
@@ -226,6 +237,56 @@ export class BookReview {
 		const match = report.matches[0];
 		if (!match || match.books[0] !== copy || match.added.length) return null;
 		return copy;
+	}
+
+	/**
+	 * Replay only the additions between a comparison's input and its proposed result.
+	 * The draft may have changed since then. Never rematch an edition by its current
+	 * position or restore a field the editor has deliberately cleared.
+	 */
+	static gains(base: Book, proposed: Book, draft: Book): Book {
+		const out = draft.clone();
+		const addIds = (was: Book | Edition, from: Book | Edition, to: Book | Edition) => {
+			for (const [site, id] of Object.entries(from.external))
+				if (!was.external[site] && !to.external[site]) to.external[site] = id;
+		};
+		addIds(base, proposed, out);
+		if (base.hasListened === out.hasListened && base.read.join() === out.read.join()) {
+			out.read = [...proposed.read];
+			if (base.hasListened !== proposed.hasListened || base.read.join() !== proposed.read.join())
+				out.setListened(proposed.hasListened);
+		}
+		// Merging only fills existing editions or appends new ones.
+		for (const [j, from] of proposed.editions.entries()) {
+			const was = base.editions[j];
+			if (!was) {
+				if (
+					!out.editions.some(
+						ed => ed.sameAs(from) || JSON.stringify(ed.fields()) === JSON.stringify(from.fields()),
+					)
+				)
+					out.editions.push(from.clone());
+				continue;
+			}
+			const to = was.id ? out.editions.find(ed => ed.id === was.id) : out.editions[j];
+			if (!to) continue;
+			// Compare only new identifiers. An unrelated id edited since the search
+			// is also present (with its old value) in the proposed copy.
+			if (from.externalList().some(([site, id]) => !was.idOn(site) && to.idOn(site) && to.idOn(site) !== id))
+				continue;
+			if (!was.isbn && from.isbn && to.isbn && to.isbn !== from.isbn) continue;
+			addIds(was, from, to);
+			for (const key of Edition.KEYS) {
+				if (key === 'ext' || from.value(key) === undefined) continue;
+				const prior = JSON.stringify(was.value(key));
+				if (prior !== JSON.stringify(from.value(key)) && prior === JSON.stringify(to.value(key))) {
+					to.set(key, from.value(key));
+					if (key === 'n') to.narratorExternal = Edition.copyCreditIds(from.narratorExternal);
+					if (key === 'p') to.publisherExternal = Edition.copyCreditIds(from.publisherExternal);
+				}
+			}
+		}
+		return out;
 	}
 
 	/**

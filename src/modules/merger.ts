@@ -52,6 +52,8 @@ export interface MergeMatch {
 }
 
 export interface MergeOptions {
+	/** The editor reviews a collection as one book. Bulk imports also add its component titles. */
+	expandBoxSets?: boolean;
 	/** add every incoming date read the book lacks, not only to a book with none */
 	allDates?: boolean;
 	/** whether the source records a completed listen even without a date */
@@ -459,7 +461,7 @@ export class Merger {
 					rec.series = canonical.get(k);
 				}
 			}
-			const range = rec.boxRange();
+			const range = opts.expandBoxSets === false ? null : rec.boxRange();
 			const inSet = range && mergeBoxSet(rec, original, range, completed);
 			if (inSet) {
 				record(inSet, true);

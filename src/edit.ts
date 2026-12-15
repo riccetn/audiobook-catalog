@@ -73,15 +73,24 @@ import {comboField, newNames, refreshNewNotes} from './combo-box.js';
 import type {NewNote} from './combo-box.js';
 import type {Child, FormField} from './dom.js';
 import type {NamedKind} from './modules/catalog.js';
-import type {CatalogRun, CatalogChoice, SendPicks} from './edit-catalogs.js';
-import type {CatalogEntry, FieldChoices, ValueChoice} from './modules/book-review.js';
-import type {NotAudio} from './modules/shelf-sync.js';
+import type {CatalogRun, CatalogChoice, SendPicks, Offer} from './edit-catalogs.js';
+import type {FieldChoices, ValueChoice} from './modules/book-review.js';
+import type {NotAudio, InfoId} from './modules/shelf-sync.js';
 import type {Filled} from './modules/catalog-lookup.js';
 import type {EntryInfo} from './modules/book-source.js';
 import type {CatalogClient} from './modules/catalog-client.js';
 
 /** A book being edited: the book as loaded (`before`, as stored text) and the copy the page changes. */
-export type Draft = {id: string; before: Book; book: Book; error: string; added?: NewPick};
+export type Draft = {
+	id: string;
+	before: Book;
+	book: Book;
+	error: string;
+	// Unparsed text belongs to this draft too. A redraw must never quietly discard it.
+	invalid?: Map<string, string>;
+	editionErrors?: Map<string | Edition, {message: string; values: Record<string, string>}>;
+	added?: NewPick;
+};
 /**
  * A new book picked to add (`kind` and its place in the review's fresh or missing books), drafted on the page
  * as its catalog has it (`before`), so it can be changed before it is added.
@@ -89,6 +98,10 @@ export type Draft = {id: string; before: Book; book: Book; error: string; added?
 export type NewPick = {kind: 'fresh' | 'missing'; n: number};
 // the ids a new book's editions have on the page, so a field changed is told from the catalog's; never stored
 const NEW_EDITION = 'new-edition-';
+let nextEdition = 0;
+function identifyEditions(book: Book) {
+	for (const ed of book.editions) ed.id ??= NEW_EDITION + ++nextEdition;
+}
 
 /**
  * What the page edits, by its kind: a series' books (#series=..., by the series' id, null when the address names
@@ -116,8 +129,8 @@ export let FRESH_PICKS: Map<number, number> = new Map();
  * catalog (its place) each is added as, and the book as read from it (null while it is being read).
  */
 export let MISSING_PICKS: Map<number, {source: number; book: Book | null}> = new Map();
-/** The catalogs (by place) whose ids found for the series and its people are kept. */
-export let INFO_PICKS: Set<number> = new Set();
+/** Individual series and contributor suggestions, by source and entry in that source. */
+export let INFO_PICKS: Set<string> = new Set();
 /** What is ticked to send to the catalogs asked (their plans' entries, `<group>-<at>`), by catalog; sent on Save. */
 export let SEND_PICKS: SendPicks = new Map();
 /** The series' books, in series order, as the page has changed them. */
@@ -354,6 +367,7 @@ function editionBefore(d: Draft, ed: Edition): Edition | null {
 }
 
 // ------------------------------------------------------------------ drawing
+const redrawChoices = new WeakMap<Element, () => void>();
 /**
  * A labeled input, marked when it differs from the book as loaded, with the other catalogs' values for it
  * (`choices`) to fill it in with. With `names` (a key of NAME_FIELDS), it offers the catalog's names as they
@@ -365,7 +379,7 @@ function field(
 	value: string,
 	was: string,
 	attrs: Record<string, any> = {},
-	choices: FieldChoices[] = [],
+	choices?: () => FieldChoices[],
 	{
 		names,
 		extra = [],
@@ -377,12 +391,19 @@ function field(
 	(input as HTMLInputElement).value = value;
 	const onchange = (attrs.onchange as (() => void) | undefined) || (() => {});
 	const named = names === undefined ? undefined : NAME_FIELDS[names];
-	const chips = choiceChips(id, value, choices, choice => {
-		onChoice?.(choice);
-		onchange();
-	});
-	// a value typed over the catalogs' says which it is now
-	if (chips.length) input.addEventListener('change', () => markChips(chips[0], (input as HTMLInputElement).value));
+	const chips = buildElement('div', {class: 'editSuggestions'});
+	if (choices) {
+		const draw = () => {
+			const rows = choiceChips(id, input.value, choices(), choice => {
+				onChoice?.(choice);
+				onchange();
+			});
+			if (chips.innerHTML !== rows.map(x => x.outerHTML).join('')) fillElement(chips, ...rows);
+		};
+		redrawChoices.set(input, draw);
+		input.addEventListener('change', () => markChips(chips, input.value));
+		draw();
+	}
 	return buildElement(
 		'div',
 		{class: value === was ? 'editField' : 'editField changed'},
@@ -399,7 +420,7 @@ function field(
 				})
 			: input,
 		...extra,
-		...chips,
+		choices ? chips : null,
 	);
 }
 
@@ -507,7 +528,7 @@ function choiceChips(
  * What the other catalogs say of a book's field (`ed` null) or of its edition `ed` (at `j` in the book).
  */
 function choicesFor(d: Draft, ed: Edition | null, j: number | null, key: string): FieldChoices[] {
-	const reviewed = RUN && RUN.review.books.get(d.id);
+	const reviewed = RUN && RUN.forBook(d.id);
 	if (!reviewed) return [];
 	return reviewed.fields.filter(f => {
 		if (f.field !== key) return false;
@@ -525,7 +546,7 @@ function choicesFor(d: Draft, ed: Edition | null, j: number | null, key: string)
  */
 function bookMarks(d: Draft): {changed: boolean; error: boolean; finds: number[]} {
 	const run = RUN;
-	const reviewed = run && run.review.books.get(d.id);
+	const reviewed = run && run.forBook(d.id);
 	const finds = new Set<number>();
 	if (run && reviewed) {
 		const now = (f: FieldChoices): string => {
@@ -538,12 +559,12 @@ function bookMarks(d: Draft): {changed: boolean; error: boolean; finds: number[]
 			for (const c of f.choices)
 				if (Text.norm(c.text) !== Text.norm(now(f)))
 					for (const label of c.labels) finds.add(run.labels.indexOf(label));
-		for (const n of reviewed.notAudio) finds.add(n.source);
+		for (const n of [...reviewed.notAudio, ...reviewed.conflicts]) finds.add(n.source);
 		for (const o of offersFor(d)) finds.add(o.source);
 	}
 	return {
 		changed: d.book.text() !== d.before.text(),
-		error: !!d.error,
+		error: !!d.error || !!d.editionErrors?.size,
 		finds: [...finds].filter(s => s >= 0).sort((x, y) => x - y),
 	};
 }
@@ -603,11 +624,11 @@ function bookCard(d: Draft, i: number): HTMLElement {
 				...(k === 'cra' ? {placeholder: spell('h:mm:ss')} : {}),
 				...(k === 'coverUrl' ? {type: 'url', placeholder: 'https://…'} : {}),
 			},
-			choicesFor(d, null, null, k),
+			() => choicesFor(d, null, null, k),
 			{
 				...(k in NAME_FIELDS ? {names: k} : {}),
 				...(k === 'a'
-					? {onChoice: (c: ValueChoice) => (b.authorExternal = Book.copyCreditIds(c.creditIds))}
+					? {onChoice: (c: ValueChoice) => (d.book.authorExternal = Book.copyCreditIds(c.creditIds))}
 					: {}),
 				...(k === 'r' ? {extra: [readTodayButton(inputId(i, null, k), onchange)]} : {}),
 				...(k === 'crs' ? {extra: [startTodayButton(inputId(i, null, k), onchange)]} : {}),
@@ -635,7 +656,11 @@ function bookCard(d: Draft, i: number): HTMLElement {
 			id: inputId(i, null, 'ext'),
 			onchange: () => readBookIds(i),
 			// an address left in another catalog's field moves to that one's, which then shows
-			onfocusout: () => showFilledIds(prefix, 'book', idsShown(d)),
+			onfocusout: () => {
+				showFilledIds(prefix, 'book', idsShown(d));
+				// A pasted URL may have moved to another catalog after the change event.
+				if (d.invalid?.size && !BOOK_LOOKUPS.has(d)) readBookFields(i);
+			},
 		},
 		...externalFields(prefix, 'book', [], {marks: true}),
 	);
@@ -654,7 +679,7 @@ function bookCard(d: Draft, i: number): HTMLElement {
 		},
 	);
 	links.classList.toggle('changed', b.links.join(' ') !== d.before.links.join(' '));
-	const found = catalogLinks(d);
+
 	return buildElement(
 		'section',
 		{
@@ -691,8 +716,7 @@ function bookCard(d: Draft, i: number): HTMLElement {
 			`book-${i}-head-ids`,
 			ids,
 			buildElement('div', {class: 'idMore'}, idMenu(prefix, 'book', idsShown(d), ids)),
-			...(found.length ? [buildElement('p', {class: 'editBookLinks'}, ...found)] : []),
-			...catalogFinds(d, i),
+			suggestionSlot(`book-${i}-offers`, bookOffers(d, i)),
 		),
 		panelSection('Links', `book-${i}-head-links`, links),
 		panelSection(
@@ -700,8 +724,8 @@ function bookCard(d: Draft, i: number): HTMLElement {
 			`book-${i}-head-editions`,
 			...b.editions.map((ed, j) => editionCard(d, i, j)),
 			...(b.editions.length ? [] : [buildElement('p', {class: 'hint'}, spell('No editions yet.'))]),
-			...newEditionOffers(d, i),
-			...excludedEditions(d),
+			suggestionSlot(`book-${i}-more-offers`, newEditionOffers(d, i)),
+			suggestionSlot(`book-${i}-excluded`, excludedEditions(d)),
 			buildElement(
 				'button',
 				{type: 'button', class: 'editAddEdition', onclick: () => addEdition(i)},
@@ -741,7 +765,7 @@ function editionCard(d: Draft, i: number, j: number): HTMLElement {
 					? {placeholder: spell('https://… one per line'), onfocusout: () => editionLinksToIds(i, j)}
 					: {}),
 			},
-			choicesFor(d, ed, j, k),
+			() => choicesFor(d, d.book.editions[j], j, k),
 			k === 'n' || k === 'p'
 				? {
 						names: k,
@@ -782,12 +806,13 @@ function editionCard(d: Draft, i: number, j: number): HTMLElement {
 		{
 			class: was && !editionFieldChanges(was, ed).length ? 'editEdition' : 'editEdition changed',
 			id: `book-${i}-ed-${j}`,
+			'data-edition': JSON.stringify([d.id || d.added, ed.id]),
 		},
 		buildElement('summary', {}, ...editionSummary(d, ed), ...editionMarks(d, j)),
 		buildElement(
 			'div',
 			{class: 'edBody'},
-			...editionFinds(d, i, j),
+			suggestionSlot(`book-${i}-ed-${j}-offers`, editionFinds(d, i, j)),
 			buildElement(
 				'div',
 				{class: 'fg editFields'},
@@ -993,7 +1018,7 @@ function iconOfLabel(label: string): HTMLElement[] {
  */
 function catalogLinks(d: Draft): Child[] {
 	const run = RUN;
-	const reviewed = run && run.review.books.get(d.id);
+	const reviewed = run && run.forBook(d.id);
 	if (!run || !reviewed) return [];
 	const labels = run.labels;
 	const seen: Set<string> = new Set();
@@ -1007,7 +1032,7 @@ function catalogLinks(d: Draft): Child[] {
 	const missing: string[] = [];
 	run.keys.forEach((key, source) => {
 		if (reviewed.entries.some(e => e.source === source && e.url)) return;
-		const found = d.book.idOn(key) ? d.book : run.idsFor(d.book, source);
+		const found = d.book.idOn(key) ? d.book : run.stale(d.id, source) ? null : run.idsFor(d.book, source);
 		const id = found && found.idOn(key);
 		if (id) link(ExternalCatalog.url(key, 'book', id), source);
 		else if (reviewed.notFound.includes(source)) missing.push(labels[source]);
@@ -1020,44 +1045,32 @@ function catalogLinks(d: Draft): Child[] {
 				spell('not found on {catalogs}', {catalogs: missing.join(', ')}),
 			),
 		);
+	const paused = labels.filter((_, s) => run.stale(d.id, s));
+	if (paused.length)
+		links.push(
+			buildElement(
+				'span',
+				{class: 'editNotFound'},
+				spell('Ids changed. Ask again for suggestions from {catalogs}.', {catalogs: paused.join(', ')}),
+			),
+		);
 	return joined(links, ' · ');
 }
 
-/**
- * What a catalog would add to a book: its book of yours taken in (`entry`, as an import would, with its
- * edition), else the ids and covers it found for it (`entry` null). `key` names it on the page.
- */
-type Offer = {key: string; source: number; entry: CatalogEntry | null; after: Book};
-/** The offers last worked out for each draft, with the run and the book (as text) they were worked out from. */
-const OFFERS: WeakMap<Draft, {run: CatalogRun; text: string; offers: Offer[]}> = new WeakMap();
-
-/**
- * What the other catalogs would add to the book now, each once: each catalog's book of yours, else (for a
- * catalog with none to take) the ids and covers it found. Worked out from the book as it now is, so what is
- * taken is offered no more.
- */
 function offersFor(d: Draft): Offer[] {
-	const run = RUN;
-	const reviewed = run && run.review.books.get(d.id);
-	if (!run || !reviewed) return [];
-	// a card asks once for the book and once for each edition: the catalogs' books are merged in once per change
-	const now = d.book.text();
-	const kept = OFFERS.get(d);
-	if (kept && kept.run === run && kept.text === now) return kept.offers;
-	const out: Offer[] = [];
-	for (const entry of reviewed.entries) {
-		const after = run.take(d.book, entry, true);
-		if (after && after.text() !== now)
-			out.push({key: `${entry.source}-${entry.at}`, source: entry.source, entry, after});
-	}
-	// a book of that catalog's to take brings its ids too: offered once, there
-	for (const source of run.keys.keys()) {
-		if (out.some(o => o.source === source)) continue;
-		const after = run.idsFor(d.book, source);
-		if (after && after.text() !== now) out.push({key: `${source}-ids`, source, entry: null, after});
-	}
-	OFFERS.set(d, {run, text: now, offers: out});
-	return out;
+	return RUN?.offersFor(d.book) ?? [];
+}
+
+/** Resolve an action against the current draft. Never install a copy captured while drawing the button. */
+function takeOffer(d: Draft, i: number, run: CatalogRun, offer: Offer, apply: (after: Book) => Book) {
+	if (DRAFTS[i] !== d || RUN !== run || run.stale(d.id, offer.source)) return;
+
+	const latest = offersFor(d).find(o => o.key === offer.key);
+	if (!latest) return;
+	d.book = apply(latest.after);
+	identifyEditions(d.book);
+	run.update(d.book, true, d.invalid);
+	renderBook(i);
 }
 
 /** The edition of `after` (an offer's book) that is `ed`, the book's `j`th: by its id, else by its place. */
@@ -1097,6 +1110,7 @@ function withEditionOf(d: Draft, j: number, now: Edition): Book {
 /** What an edition would be changed by, from the catalogs: each offer that changes it, with its lines. */
 function editionOffers(d: Draft, j: number): {offer: Offer; lines: string[]; now: Edition}[] {
 	const ed = d.book.editions[j];
+	if (d.editionErrors?.has(ed.id ?? ed)) return [];
 	const out: {offer: Offer; lines: string[]; now: Edition}[] = [];
 	for (const offer of offersFor(d)) {
 		const now = editionIn(offer.after, ed, j);
@@ -1109,7 +1123,7 @@ function editionOffers(d: Draft, j: number): {offer: Offer; lines: string[]; now
 
 /** The notes that an edition may not be an audiobook, as the catalogs say (by the id or ISBN they name, `NotAudio.key`). */
 function notAudioOf(d: Draft, ed: Edition): {source: number; note: NotAudio}[] {
-	const reviewed = RUN && RUN.review.books.get(d.id);
+	const reviewed = RUN && RUN.forBook(d.id);
 	if (!reviewed) return [];
 	// by the catalog and id together, so another catalog's id with the same digits is not this edition's
 	const keys = ed.idAndIsbnKeys();
@@ -1139,6 +1153,33 @@ function offerRow(
 	);
 }
 
+function suggestionSlot(id: string, children: HTMLElement[]) {
+	return buildElement('div', {class: 'editSuggestions', id}, ...children);
+}
+
+function bookOffers(d: Draft, i: number) {
+	const links = catalogLinks(d);
+	return [...(links.length ? [buildElement('p', {class: 'editBookLinks'}, ...links)] : []), ...catalogFinds(d, i)];
+}
+
+/** Refresh only changed suggestions. Unchanged buttons survive the blur before their click. */
+function refreshOffers(d: Draft, i: number) {
+	const refresh = (id: string, rows: HTMLElement[]) => {
+		const box = byId(id);
+		if (box.innerHTML !== rows.map(row => row.outerHTML).join('')) fillElement(box, ...rows);
+	};
+	refresh(`book-${i}-offers`, bookOffers(d, i));
+	refresh(`book-${i}-more-offers`, newEditionOffers(d, i));
+	d.book.editions.forEach((ed, j) => {
+		refresh(`book-${i}-ed-${j}-offers`, editionFinds(d, i, j));
+		fillElement(
+			byId(`book-${i}-ed-${j}`).querySelector('summary')!,
+			...editionSummary(d, ed),
+			...editionMarks(d, j),
+		);
+	});
+}
+
 /**
  * What the other catalogs would change on the book itself (its ids, dates listened, genres, ...), each with Take;
  * and the editions they would add, each with Add. What they would change on an edition is on its card.
@@ -1152,13 +1193,29 @@ function catalogFinds(d: Draft, i: number): HTMLElement[] {
 		if (lines.length)
 			out.push(
 				offerRow(run, `book-${i}-take-${offer.key}`, offer.source, lines.join('; '), () => {
-					d.book = bookPartOf(d, offer.after);
-					renderBook(i);
+					takeOffer(d, i, run, offer, after => bookPartOf(d, after));
 				}),
 			);
 	}
 	// a note that names none of its editions (as they are now) stays with the book
-	const reviewed = run.review.books.get(d.id);
+	const reviewed = run.forBook(d.id);
+	for (const {source, id, title} of reviewed?.conflicts ?? []) {
+		const site = run.keys[source];
+		const url = ExternalCatalog.url(site, 'book', id);
+		out.push(
+			buildElement(
+				'p',
+				{class: 'editNotAudio'},
+				spell('Check the {catalog} id. You have {mine}. A possible match for “{title}” has id {id}.', {
+					catalog: run.labels[source],
+					mine: d.book.idOn(site) ?? '',
+					title,
+					id,
+				}),
+				url ? outLink(url, run.labels[source], site) : null,
+			),
+		);
+	}
 	const placed = new Set(d.book.editions.flatMap(ed => notAudioOf(d, ed).map(x => x.note)));
 	for (const {source, note} of reviewed ? reviewed.notAudio : []) {
 		if (placed.has(note)) continue;
@@ -1196,7 +1253,11 @@ function fixOffers(run: CatalogRun, d: Draft, i: number, source: number, note: N
 					{values},
 				),
 				() => {
-					d.book = taken;
+					if (RUN !== run || DRAFTS[i] !== d || run.stale(d.id, source)) return;
+					const fixed = run.fixEdition(d.book, source, fix, false);
+					if (!fixed) return;
+					d.book = fixed;
+					run.update(d.book, true);
 					renderBook(i);
 				},
 			),
@@ -1215,7 +1276,11 @@ function fixOffers(run: CatalogRun, d: Draft, i: number, source: number, note: N
 					{values, fills: Text.joinPhrases(fix.fills, ', ')},
 				),
 				() => {
-					d.book = filled;
+					if (RUN !== run || DRAFTS[i] !== d || run.stale(d.id, source)) return;
+					const fixed = run.fixEdition(d.book, source, fix, true);
+					if (!fixed) return;
+					d.book = fixed;
+					run.update(d.book, true);
 					renderBook(i);
 				},
 				fix.audioUrl ? [' ', outLink(fix.audioUrl, run.labels[source], run.keys[source])] : [],
@@ -1278,9 +1343,13 @@ function newEditionOffers(d: Draft, i: number): HTMLElement[] {
 					buttonFor(
 						'Add',
 						() => {
-							d.book = d.book.clone();
-							d.book.editions.push(ed.clone());
-							renderBook(i);
+							takeOffer(d, i, run, offer, after => {
+								const current = newEditionsOf(d, after).find(
+									x => JSON.stringify(x) === JSON.stringify(ed),
+								);
+								if (current) d.book.editions.push(current.clone());
+								return d.book;
+							});
 						},
 						`${id}-do`,
 					),
@@ -1303,8 +1372,13 @@ function editionFinds(d: Draft, i: number, j: number): HTMLElement[] {
 				offer.source,
 				lines.join('; '),
 				() => {
-					d.book = withEditionOf(d, j, now);
-					renderBook(i);
+					takeOffer(d, i, run, offer, after => {
+						const current = d.book.editions[j];
+						if (!current || ed.id !== current.id || d.editionErrors?.has(current.id ?? current))
+							return d.book;
+						const suggested = editionIn(after, current, j);
+						return suggested ? withEditionOf(d, j, suggested) : d.book;
+					});
 				},
 				coverPreviews(
 					Book.fromJSON({t: d.book.title, a: d.book.authors, e: [ed.toJSON()]}),
@@ -1367,7 +1441,7 @@ function coverPreviews(before: Book, after: Book): HTMLElement[] {
  * not used for the values offered.
  */
 function excludedEditions(d: Draft): HTMLElement[] {
-	const reviewed = RUN && RUN.review.books.get(d.id);
+	const reviewed = RUN && RUN.forBook(d.id);
 	if (!RUN || !reviewed) return [];
 	const labels = RUN.labels;
 	const seen: Set<string> = new Set();
@@ -1479,6 +1553,86 @@ function noteCantAsk(choices: CatalogChoice[]) {
 	);
 }
 
+type InfoOffer = {key: string; source: number; entry: InfoId; label: string; line: string};
+
+/** The same eligible values feed the checkboxes, review and save. Series fields take precedence. */
+function infoOffers(run: CatalogRun): InfoOffer[] {
+	const kinds = {
+		series: 'Series',
+		authors: 'Author',
+		narrators: 'Narrator',
+		publishers: 'Publisher',
+		places: 'Place',
+	};
+	const series = seriesId();
+	const names = new Map<NamedKind, Set<string>>();
+	const shown = new Set(DRAFTS.map(d => d.id));
+	const inCatalog = (kind: NamedKind, name: string) => {
+		if (!names.has(kind)) {
+			const on = Catalog.namesOn(kind);
+			names.set(
+				kind,
+				new Set([
+					...CATALOG.books.filter(b => !shown.has(b.id ?? '')).flatMap(on),
+					...DRAFTS.flatMap(d => on(d.book)),
+					...[...CATALOG.infoMap(kind).values()].map(x => x.name),
+				]),
+			);
+		}
+		return names.get(kind)?.has(name);
+	};
+	return run.review.infoIds.flatMap(({source, ids}) =>
+		ids.flatMap((found, at) => {
+			const site = found.catalog ?? run.keys[source];
+			const matches = DRAFTS.filter(d => !d.added && Catalog.namesOn(found.kind)(d.book).includes(found.name));
+			if (matches.length && matches.every(d => run.stale(d.id, source))) return [];
+			const panel =
+				series !== null &&
+				found.kind === 'series' &&
+				(found.name === run.part.name || found.name === shownName());
+			const name = panel ? Text.tidy(fieldById('sf_name').value) : found.name;
+			if (!name || (!panel && !inCatalog(found.kind, name))) return [];
+			const current = panel ? seriesLookupInfo(series) : undefined;
+			const existing = current?.external[site];
+			if (existing && existing !== found.id) return [];
+			const total = current?.total === undefined ? found.total : undefined;
+			if (existing && total === undefined) return [];
+			const entry = {...found, name, total};
+			const values = [
+				...(!existing
+					? [spell('{catalog} id {id}', {catalog: found.catalog ?? run.labels[source], id: found.id})]
+					: []),
+				...(total !== undefined ? [spell('{count} books released', {count: total})] : []),
+			];
+			const label = spell('{kind} · {name}', {kind: spell(kinds[found.kind]), name});
+			return [{key: `${source}-${at}`, source, entry, label, line: values.join(', ')}];
+		}),
+	);
+}
+
+function infoRows(run: CatalogRun) {
+	const offers = infoOffers(run);
+	for (const key of INFO_PICKS) if (!offers.some(o => o.key === key)) INFO_PICKS.delete(key);
+	return offers.map(({key, source, label, line}) =>
+		buildElement(
+			'label',
+			{class: 'editCheck editInfo'},
+			buildElement('input', {
+				type: 'checkbox',
+				id: `info-${key}`,
+				checked: INFO_PICKS.has(key),
+				onchange: (e: Event) => {
+					if ((e.target as HTMLInputElement).checked) INFO_PICKS.add(key);
+					else INFO_PICKS.delete(key);
+					showChangeCount();
+				},
+			}),
+			catalogIcon(run.keys[source]),
+			buildElement('span', {}, buildElement('b', {}, label), ' · ', line),
+		),
+	);
+}
+
 /**
  * What the catalogs found beyond the books, in its panel: the ids they found for the series and people, to keep,
  * and your books to put on your shelves there, to send; empty when there is none (or they weren't asked).
@@ -1486,27 +1640,7 @@ function noteCantAsk(choices: CatalogChoice[]) {
 function drawCatalogFound() {
 	const run = RUN;
 	if (!run) return fillElement(byId('catalogFound'));
-	const infos = run.review.infoIds.map(({source, ids}) =>
-		buildElement(
-			'label',
-			{class: 'editCheck'},
-			buildElement('input', {
-				type: 'checkbox',
-				id: `info-${source}`,
-				checked: INFO_PICKS.has(source),
-				onchange: (e: Event) => {
-					if ((e.target as HTMLInputElement).checked) INFO_PICKS.add(source);
-					else INFO_PICKS.delete(source);
-					showChangeCount();
-				},
-			}),
-			' ',
-			spell('Keep the ids {catalog} found for {names} (where they have none)', {
-				catalog: run.labels[source],
-				names: [...new Set(ids.map(x => x.name))].join(', '),
-			}),
-		),
-	);
+	const infos = infoRows(run);
 	const sends = sendPicks(run);
 	fillElement(
 		byId('catalogFound'),
@@ -1519,6 +1653,14 @@ function drawCatalogFound() {
  * Your books a catalog asked doesn't have on your shelves there (or lacks dates listened of), each to tick to send it
  * there when the page saves: unticked at first, as sending changes the other catalog.
  */
+function pruneSends(run: CatalogRun) {
+	const available = run.sendOffers();
+	for (const [source, keys] of SEND_PICKS) {
+		const offers = available.find(x => x.source === source)?.offers ?? [];
+		for (const key of keys) if (!offers.some(o => key === `${o.group}-${o.at}`)) keys.delete(key);
+	}
+}
+
 function sendPicks(run: CatalogRun): HTMLElement[] {
 	return run.sendOffers().map(({source, plan, reads, offers}) =>
 		buildElement(
@@ -1605,7 +1747,8 @@ function missingLine(entry: {title: string; number?: string}, book: Book | null)
 async function pickMissing(n: number, source: number) {
 	const run = RUN;
 	if (!run) return;
-	MISSING_PICKS.set(n, {source, book: null});
+	const pending = {source, book: null};
+	MISSING_PICKS.set(n, pending);
 	dropNew({kind: 'missing', n});
 	drawNewBooks();
 	let book: Book | null = null,
@@ -1618,7 +1761,7 @@ async function pickMissing(n: number, source: number) {
 	}
 	// unticked, or ticked as another catalog's, while it was read
 	const now = MISSING_PICKS.get(n);
-	if (RUN !== run || !now || now.source !== source || now.book) return;
+	if (RUN !== run || now !== pending) return;
 	if (book) {
 		MISSING_PICKS.set(n, {source, book});
 		draftNew({kind: 'missing', n}, book);
@@ -1646,7 +1789,8 @@ function draftNew(added: NewPick, theirs: Book) {
 	const book = theirs.clone();
 	if (added.kind === 'missing' && !book.read.length) book.setListened(false);
 	book.id = undefined;
-	book.editions.forEach((ed, k) => (ed.id = NEW_EDITION + k));
+	for (const ed of book.editions) ed.id = undefined;
+	identifyEditions(book);
 	DRAFTS.push({id: '', before: book.clone(), book, error: '', added});
 }
 
@@ -1660,21 +1804,66 @@ function newDraft(kind: NewPick['kind'], n: number): {d: Draft; i: number} | und
 function dropNew(added: NewPick) {
 	const found = newDraft(added.kind, added.n);
 	if (!found) return;
+	BOOK_LOOKUPS.delete(found.d);
 	DRAFTS.splice(found.i, 1);
 	if (OPEN_PANEL && Number(OPEN_PANEL.split(':')[0]) >= found.i) OPEN_PANEL = null;
 }
 
-/** Drop the drafts of every new book picked (the catalogs are asked again, or none is). */
-function dropAllNew() {
-	if (!DRAFTS.some(d => d.added)) return;
-	DRAFTS = DRAFTS.filter(d => !d.added);
-	OPEN_PANEL = null;
+/** Keep selected books across Ask again by their original source identity, never by row number. */
+function retainAdditions(next: CatalogRun | null): boolean {
+	const prior = RUN;
+	if (!prior || (!FRESH_PICKS.size && !MISSING_PICKS.size)) return true;
+	if (!next) return false;
+	const fresh: typeof FRESH_PICKS = new Map();
+	const missing: typeof MISSING_PICKS = new Map();
+	const moves = new Map<Draft, NewPick>();
+	for (const [n, old] of FRESH_PICKS) {
+		const source = next.keys.indexOf(prior.keys[old]);
+		const draft = newDraft('fresh', n)?.d;
+		if (source < 0 || !draft) return false;
+		const key = next.keys[source];
+		const same = (book: Book) => {
+			const id = draft.before.idOn(key);
+			if (id) return id === book.idOn(key);
+			return draft.before.text() === book.text();
+		};
+		const at = next.review.fresh.findIndex(b =>
+			b.from.some(f => f.source === source && same(next.sources[source].result.incoming[f.at])),
+		);
+		if (at < 0 || fresh.has(at)) return false;
+		fresh.set(at, source);
+		moves.set(draft, {kind: 'fresh', n: at});
+	}
+	for (const [n, pick] of MISSING_PICKS) {
+		const source = next.keys.indexOf(prior.keys[pick.source]);
+		const draft = newDraft('missing', n)?.d;
+		const previous = prior.review.missing[n];
+		const old = previous.from.find(f => f.source === pick.source);
+		if (source < 0 || !draft || !old) return false;
+		const at = next.review.missing.findIndex(b =>
+			b.from.some(
+				f =>
+					f.source === source &&
+					(old.url ? f.url === old.url : b.title === previous.title && b.number === previous.number),
+			),
+		);
+		if (at < 0 || missing.has(at)) return false;
+		missing.set(at, {...pick, source});
+		moves.set(draft, {kind: 'missing', n: at});
+	}
+	const selected = PICKED;
+	for (const [d, added] of moves) {
+		if (selected === `${d.added!.kind}-${d.added!.n}`) PICKED = `${added.kind}-${added.n}`;
+		d.added = added;
+	}
+	FRESH_PICKS = fresh;
+	MISSING_PICKS = missing;
+	return true;
 }
 
-/** A new book's draft as it is added: without the ids its editions have only on the page. */
-function addedBook(d: Draft): Book {
+/** A draft as it is saved: without the ids its editions have only on the page. */
+function savedDraft(d: Draft): Book {
 	const book = d.book.clone();
-	book.id = undefined;
 	for (const ed of book.editions) if (ed.id && ed.id.startsWith(NEW_EDITION)) ed.id = undefined;
 	return book;
 }
@@ -1779,11 +1968,11 @@ function newCards(): {book: Book; card: HTMLElement; entry: RailEntry}[] {
 				kind: 'new',
 				title: (drafted && drafted.d.book.title) || theirs.title,
 				sub: picked === undefined ? on(book.from) : spell('Added when you save'),
-				number: theirs.number || '',
+				number: (drafted?.d.book ?? theirs).number || '',
 				tick: {checked: picked !== undefined, onchange: toggle},
 				...(drafted ? {draft: drafted.i} : {}),
 			};
-			return {book: theirs, card, entry};
+			return {book: drafted?.d.book ?? theirs, card, entry};
 		}),
 		...run.review.missing.map((missing, n) => {
 			const picked = MISSING_PICKS.get(n);
@@ -1821,11 +2010,11 @@ function newCards(): {book: Book; card: HTMLElement; entry: RailEntry}[] {
 				kind: 'new',
 				title: (drafted && drafted.d.book.title) || (picked?.book ? picked.book.title : missing.title),
 				sub: picked ? spell('Added when you save') : on(missing.from),
-				number: missing.number || '',
+				number: (drafted?.d.book ?? book).number || '',
 				tick: {checked: !!picked, onchange: toggle},
 				...(drafted ? {draft: drafted.i} : {}),
 			};
-			return {book, card, entry};
+			return {book: drafted?.d.book ?? book, card, entry};
 		}),
 	];
 }
@@ -1843,6 +2032,7 @@ type RailEntry = {
 	sub: string;
 	number?: string;
 	draft?: number;
+	listing?: Book;
 	tick?: {checked: boolean; onchange: (on: boolean) => void};
 };
 
@@ -1919,7 +2109,9 @@ function entryArt(entry: RailEntry): HTMLElement {
  * many books, each book (yours, and those the catalogs found, dashed with their tick) in series order, + Add a
  * book, and what else the catalogs found.
  */
-function drawRail(books: RailEntry[]) {
+function drawRail(books: RailEntry[], changed?: number) {
+	// Keep other buttons attached to their entries when a field loses focus on the way to a click.
+	const reuse = changed !== undefined;
 	const id = seriesId();
 	const name = id === null ? undefined : CATALOG.nameOf('series', id);
 	const found = byId('catalogFound').hasChildNodes();
@@ -1944,6 +2136,10 @@ function drawRail(books: RailEntry[]) {
 	}
 	const own = DRAFTS.filter(d => !d.added).length;
 	const row = (entry: RailEntry) => {
+		if (reuse && entry.draft !== changed && entry.kind !== 'found') {
+			const old = document.getElementById(`rail-${entry.key}`)?.parentElement;
+			if (old) return old;
+		}
 		const finds = entry.draft === undefined || !RUN ? [] : bookMarks(DRAFTS[entry.draft]).finds;
 		return buildElement(
 			'li',
@@ -2020,7 +2216,7 @@ function foundText(): string {
 	const run = RUN;
 	if (!run) return '';
 	const send = run.sendOffers().reduce((n, x) => n + x.offers.length, 0);
-	const ids = run.review.infoIds.length > 0;
+	const ids = !!document.getElementById('foundIdsHead');
 	if (send && ids) return spell('{count} to send, ids to keep', {count: send});
 	return send ? spell('{count} to send to your shelves', {count: send}) : spell('Ids to keep');
 }
@@ -2142,7 +2338,10 @@ export function askCatalogs(): Promise<void> {
 	button.disabled = true;
 	button.textContent = spell('Asking…');
 	ASKING = (async () => {
-		await Promise.all(BOOK_LOOKUPS.values());
+		await waitForIds();
+		const unread = unreadField();
+		if (unread) return showProblem(unread, spell('Correct the marked fields before asking the catalogs.'));
+		const revision = INPUT_REVISION;
 		const part = comparedPart();
 		if (part === undefined) return;
 		const catalogs = await import('./edit-catalogs.js');
@@ -2162,9 +2361,29 @@ export function askCatalogs(): Promise<void> {
 		const books = [...booksById.values()];
 		const ids = [...booksById.keys()];
 		const still = () => EDITING === editing && DRAFTS === drafts;
+		const snapshot = () =>
+			JSON.stringify([
+				drafts.map(d => [d.book.text(), d.error, d.editionErrors?.size]),
+				id === null ? null : seriesChanges(shownName() ?? ''),
+				id === null ? null : seriesLookupInfo(id),
+			]);
+		const requested = snapshot();
 		try {
-			if (id !== null)
-				await lookupIdFields('sf_ext_', 'series', {clients, onFound: found => foundIds.push(found)});
+			if (id !== null) {
+				const ext = readExternalFields('sf_ext_', 'series');
+				const lookup = await lookupIdFields('sf_ext_', 'series', {
+					clients,
+					onFound: found => foundIds.push(found),
+				});
+				if (!still()) return;
+				if (ext.bad.length || lookup?.error) {
+					const error = byId('seriesFormError');
+					error.textContent =
+						lookup?.error || spell('Not an id or address there: {bad}.', {bad: ext.bad.join('; ')});
+					return showProblem(error);
+				}
+				byId('seriesFormError').textContent = '';
+			}
 			if (!still()) return;
 			const info = id === null ? null : seriesLookupInfo(id);
 			if (info)
@@ -2193,6 +2412,23 @@ export function askCatalogs(): Promise<void> {
 						])
 					: null;
 			if (!still()) return;
+			if (
+				snapshot() !== requested ||
+				revision !== INPUT_REVISION ||
+				(byId('reviewPanel') as HTMLDialogElement).open
+			) {
+				showIoStatus(spell('Your edits changed during the search. Ask again for updated suggestions.'));
+				return;
+			}
+			if (!retainAdditions(run)) {
+				showIoStatus(
+					spell(
+						'A selected new book was missing from the new results. Kept the previous results and your edits. Save or untick that book before asking again.',
+					),
+					true,
+				);
+				return;
+			}
 			for (const found of foundIds) found.apply();
 			drawSeries?.();
 			showCatalogResults(run, choices);
@@ -2214,11 +2450,8 @@ export function askCatalogs(): Promise<void> {
 /** Replace the suggestions and their picks after the catalogs have answered. */
 function showCatalogResults(run: CatalogRun | null, choices: CatalogChoice[]) {
 	RUN = run;
-	FRESH_PICKS = new Map();
-	MISSING_PICKS = new Map();
 	INFO_PICKS = new Set();
 	SEND_PICKS = new Map();
-	dropAllNew();
 	const notes = run?.notes ?? [
 		spell(
 			choices.some(c => !c.cantAsk)
@@ -2228,7 +2461,6 @@ function showCatalogResults(run: CatalogRun | null, choices: CatalogChoice[]) {
 	];
 	fillElement(byId('catalogNotes'), ...notes.map(n => buildElement('li', {}, n)));
 	render();
-	if (EDITING.kind === 'series') drawSeriesChips();
 }
 
 /** The other catalogs' names for the series, under its name. */
@@ -2244,7 +2476,7 @@ function drawSeriesChips() {
 	fillElement(
 		byId('sf_nameChips'),
 		...choiceChips('sf_name', fieldById('sf_name').value, merged, () => {
-			showChangeCount();
+			seriesFieldsChanged();
 			drawSeriesChips();
 		}),
 	);
@@ -2252,31 +2484,50 @@ function drawSeriesChips() {
 
 /** Draw the books again, the rail with them, and how many changes there are. */
 export function render() {
-	// your books (where they were when the page opened, so a panel doesn't move as its number is typed) and the
-	// new ones, in series order
-	// (a new book picked is drawn in its new book's panel)
+	for (const d of DRAFTS) identifyEditions(d.book);
+	if (RUN) {
+		for (const d of DRAFTS) RUN.update(d.book, false, d.invalid);
+		if (seriesId() !== null) drawSeriesChips();
+		pruneSends(RUN);
+	}
+	// Sort the view only. Input names and selection stay bound to the same draft.
 	const items = [
-		...DRAFTS.flatMap((d, i) => (d.added ? [] : [{book: d.before, card: bookCard(d, i), entry: bookEntry(d, i)}])),
+		...DRAFTS.flatMap((d, i) => (d.added ? [] : [{book: d.book, card: bookCard(d, i), entry: bookEntry(d, i)}])),
 		...newCards(),
 	].sort((x, y) => bookOrder(x.book, y.book));
 	// an edition's card opened or closed stays so when the books are drawn again (an id added to it, say)
 	const list = byId('editBooks');
 	const was = new Map(
-		[...list.querySelectorAll('details[id]')].map(el => [el.getAttribute('id'), el.hasAttribute('open')]),
+		[...list.querySelectorAll('details[id]')].map(el => [el.getAttribute('data-edition'), el.hasAttribute('open')]),
 	);
 	fillElement(list, ...items.map(c => c.card));
 	for (const el of list.querySelectorAll('details[id]')) {
-		const open = was.get(el.getAttribute('id'));
+		const open = was.get(el.getAttribute('data-edition'));
 		if (open === undefined) continue;
 		if (open) el.setAttribute('open', '');
 		else el.removeAttribute('open');
 	}
 	DRAFTS.forEach((d, k) => {
 		fillExternalFields(inputId(k, null, 'ext_'), 'book', d.book.external);
+		for (const [key, text] of d.invalid ?? []) {
+			const input = fieldById(inputId(k, null, key));
+			input.value = text;
+			input.setAttribute('aria-invalid', 'true');
+		}
+		d.book.editions.forEach((ed, j) => {
+			const error = d.editionErrors?.get(ed.id ?? ed);
+			if (!error) return;
+			byId(`book-${k}-ed-${j}-error`).textContent = error.message;
+			for (const [key, text] of Object.entries(error.values)) {
+				const input = document.getElementById(inputId(k, j, key)) as FormField | null;
+				if (input) input.value = text;
+			}
+			if (error.values.more) showAnotherId(k, j);
+		});
 		showFilledIds(inputId(k, null, 'ext_'), 'book', idsShown(d));
 	});
 	drawCatalogFound();
-	drawRail(items.map(c => c.entry));
+	drawRail(items.map(({entry, book}) => (entry.draft === undefined ? {...entry, listing: book} : entry)));
 	showChangeCount();
 }
 
@@ -2289,7 +2540,15 @@ function renderBook(_i: number) {
 	render();
 }
 
-/** How many changes there are, in the bar on top (which looks done with none), and the rail's marks. */
+/** The series form can fill an id or a total that was also offered in From the catalogs. */
+function seriesFieldsChanged() {
+	if (RUN) {
+		drawCatalogFound();
+		drawRail(ENTRIES.filter(e => e.kind === 'new' || e.kind === 'book'));
+	}
+	showChangeCount();
+}
+
 function showChangeCount() {
 	const n = changes().length;
 	byId('changeCount').textContent = n ? plural(n, 'change') : spell('No changes yet');
@@ -2298,8 +2557,12 @@ function showChangeCount() {
 }
 
 // ------------------------------------------------------------------ reading what is typed
-/** The books being looked up on a catalog, by the place of the book they are for: Review & save waits for them. */
-const BOOK_LOOKUPS: Map<number, Promise<void>> = new Map();
+/** The books being looked up on a catalog, keyed by draft so removing another row cannot redirect a response. */
+const BOOK_LOOKUPS = new Map<Draft, Promise<void>>();
+
+async function waitForIds() {
+	while (BOOK_LOOKUPS.size) await Promise.all(BOOK_LOOKUPS.values());
+}
 
 /**
  * Read a book's ids: on a catalog that can be asked for a book's id (ExternalCatalog.looksUp: Hardcover), the address
@@ -2315,18 +2578,28 @@ export async function readBookIds(i: number): Promise<void> {
 			ExternalCatalog.looksUp(group.key, 'book') &&
 			ExternalCatalog.siteOf(text) === group.key &&
 			!ExternalCatalog.readId(text, 'book', group.key);
-		return lookedUp ? [{group, input, text}] : [];
+		return lookedUp ? [{group, text}] : [];
 	});
-	if (!asked.length) return readBookFields(i);
-	// declared first, as its own finally compares with it (which runs after an await, once it is assigned)
-	let lookup: Promise<void> | null = null;
-	lookup = (async () => {
-		let failed = '';
-		try {
-			for (const {group, input, text} of asked) {
+	const draft = DRAFTS[i];
+	BOOK_LOOKUPS.delete(draft);
+	// Commit independent fields now, including the text of an unresolved address.
+	readBookFields(i);
+	if (!asked.length) return;
+	const lookup = Promise.resolve()
+		.then(async () => {
+			for (const {group, text} of asked) {
+				const current = () => {
+					const at = DRAFTS.indexOf(draft);
+					if (BOOK_LOOKUPS.get(draft) !== lookup || at < 0) return null;
+					const input = fieldById(inputId(at, null, 'ext_' + group.key));
+					return Text.tidy(input.value) === text ? {input, at} : null;
+				};
 				try {
 					const found = await lookupBookId(group.key, text);
-					if (Text.tidy(input.value) === text) input.value = found.id;
+					const live = current();
+					if (!live) continue;
+					live.input.value = found.id;
+					readBookFields(live.at);
 					if (found.name)
 						showIoStatus(
 							spell('Found on {catalog}: {title} (book {id}).', {
@@ -2336,7 +2609,9 @@ export async function readBookIds(i: number): Promise<void> {
 							}),
 						);
 				} catch (err) {
-					failed = spell(
+					const live = current();
+					if (!live) continue;
+					draft.error = spell(
 						"Couldn't find the {catalog} book: {error}. Paste the address of its page, or of one of its editions, on {site}, or its id there.",
 						{
 							catalog: group.name,
@@ -2344,18 +2619,14 @@ export async function readBookIds(i: number): Promise<void> {
 							site: (ExternalCatalog.home(group.key) || group.name).replace(/^https?:\/\/(www\.)?/, ''),
 						},
 					);
+					byId(`book-${live.at}-error`).textContent = draft.error;
 				}
 			}
-			readBookFields(i);
-			const d = DRAFTS[i];
-			if (!failed || !d) return;
-			d.error = failed;
-			byId(`book-${i}-error`).textContent = d.error;
-		} finally {
-			if (BOOK_LOOKUPS.get(i) === lookup) BOOK_LOOKUPS.delete(i);
-		}
-	})();
-	BOOK_LOOKUPS.set(i, lookup);
+		})
+		.finally(() => {
+			if (BOOK_LOOKUPS.get(draft) === lookup) BOOK_LOOKUPS.delete(draft);
+		});
+	BOOK_LOOKUPS.set(draft, lookup);
 	return lookup;
 }
 
@@ -2372,7 +2643,6 @@ export function readBookFields(i: number) {
 	const authors = Text.splitNames(value('a'));
 	if (!title) problems.push(spell('A book needs a title.'));
 	if (!authors.length) problems.push(spell('A book needs an author.'));
-	const needs = problems.length;
 	const coverUrl = value('coverUrl').trim();
 	const badCoverUrl = !!coverUrl && !Cover.isUrl(coverUrl);
 	if (badCoverUrl) problems.push(spell('Enter an HTTP or HTTPS URL for the cover image.'));
@@ -2395,9 +2665,12 @@ export function readBookFields(i: number) {
 	// the fields that can't be read are marked, so Review & save can take you to the first
 	const invalid = (k: string, bad: boolean) => {
 		const input = fieldById(inputId(i, null, k));
-		if (bad) input.setAttribute('aria-invalid', 'true');
-		else input.removeAttribute('aria-invalid');
+		if (bad) {
+			input.setAttribute('aria-invalid', 'true');
+			d.invalid?.set(k, input.value);
+		} else input.removeAttribute('aria-invalid');
 	};
+	d.invalid = new Map();
 	invalid('t', !title);
 	invalid('a', !authors.length);
 	invalid('r', bad.length > 0);
@@ -2407,9 +2680,16 @@ export function readBookFields(i: number) {
 	for (const g of ExternalCatalog.groupsFor('book')) {
 		const input = document.getElementById(inputId(i, null, 'ext_' + g.key)) as HTMLInputElement | null;
 		const text = input ? Text.tidy(input.value) : '';
-		if (input) invalid('ext_' + g.key, !!text && !ExternalCatalog.readId(text, 'book', g.key));
+		if (!input) continue;
+		const key = 'ext_' + g.key;
+		const failed = !!text && !ExternalCatalog.readId(text, 'book', g.key);
+		invalid(key, failed);
+		if (text || ExternalCatalog.fieldText(d.book.external, 'book', g.key)) idsShown(d).add(g.key);
+		if (failed) {
+			for (const site of ExternalCatalog.keysOf(g.key))
+				if (d.book.external[site]) external.ids[site] = d.book.external[site];
+		}
 	}
-	if (problems.length > needs) return showChangeCount();
 	const b = d.book;
 	b.title = title;
 	b.authors = authors;
@@ -2421,18 +2701,17 @@ export function readBookFields(i: number) {
 		.map(x => x.trim())
 		.filter(Boolean);
 	b.places = splitPlaces(value('pl'));
-	b.read = dates;
-	b.reading =
-		since || at !== undefined
-			? Book.readingCopy({since: since || undefined, at: at === null ? undefined : at})
-			: undefined;
+	if (!bad.length) b.read = dates;
+	const start = since === null ? b.reading?.since : since;
+	const position = at === null ? b.reading?.at : at;
+	b.reading = start || position !== undefined ? Book.readingCopy({since: start, at: position}) : undefined;
 	const status = fieldById(inputId(i, null, 'ls'));
-	b.setListened(dates.length > 0 || status.value === 'listened');
+	if (!bad.length) b.setListened(dates.length > 0 || status.value === 'listened');
 	status.value = bookFieldText(b, 'ls');
-	status.disabled = dates.length > 0;
+	status.disabled = b.read.length > 0;
 	b.external = external.ids;
 	b.links = Text.parseLinks(value('links'));
-	b.coverUrl = coverUrl || undefined;
+	if (!badCoverUrl) b.coverUrl = coverUrl || undefined;
 	markFields(i);
 }
 
@@ -2466,6 +2745,12 @@ function editionLinksToIds(i: number, j: number) {
 	if (!moved) return;
 	links.value = kept.join('\n').trim();
 	readEditionFields(i, j);
+}
+
+function showAnotherId(i: number, j: number) {
+	const box = fieldById(inputId(i, j, 'more')).closest('.editAnotherId') as HTMLElement | null;
+	if (box) box.hidden = false;
+	byId(`book-${i}-ed-${j}-add-id`).hidden = true;
 }
 
 /**
@@ -2514,15 +2799,17 @@ export function readEditionFields(i: number, j: number) {
 		);
 	const error = byId(`book-${i}-ed-${j}-error`);
 	error.textContent = problems.join(' ');
-	// an id typed in Another id (or moved there from the links) shows, with what is wrong with it
-	const another = card.querySelector('[data-key="more"]') as HTMLInputElement | null;
-	if (another && Text.tidy(another.value)) {
-		const box = another.closest('.editAnotherId') as HTMLElement | null;
-		if (box) box.hidden = false;
-		const add = document.getElementById(`book-${i}-ed-${j}-add-id`);
-		if (add) add.hidden = true;
+	if (Text.tidy(fieldById(inputId(i, j, 'more')).value)) showAnotherId(i, j);
+	const identity = ed.id ?? ed;
+	if (problems.length) {
+		const values: Record<string, string> = {};
+		for (const input of card.querySelectorAll('[data-key]') as unknown as HTMLInputElement[])
+			values[input.getAttribute('data-key')!] = input.value;
+		values['more-catalog'] = fieldById(inputId(i, j, 'more-catalog')).value;
+		(d.editionErrors ??= new Map()).set(identity, {values, message: problems.join(' ')});
+		return markFields(i);
 	}
-	if (problems.length) return;
+	d.editionErrors?.delete(identity);
 	const [first, ...more] = read.editions;
 	first.id = ed.id;
 	first.narratorExternal = ed.narratorExternal;
@@ -2557,6 +2844,19 @@ export function readEditionFields(i: number, j: number) {
 function markFields(i: number) {
 	const d = DRAFTS[i];
 	const card = byId(`book-${i}`);
+	if (RUN) {
+		if (RUN.update(d.book, false, d.invalid)) {
+			pruneSends(RUN);
+			for (const box of card.querySelectorAll('.editField')) {
+				const input = box.querySelector('input') ?? box.querySelector('textarea');
+				if (input) redrawChoices.get(input)?.();
+			}
+			fillElement(byId(`book-${i}-excluded`), ...excludedEditions(d));
+			if (seriesId() !== null) drawSeriesChips();
+		}
+		drawCatalogFound();
+		refreshOffers(d, i);
+	}
 	card.classList.toggle('changed', d.book.text() !== d.before.text());
 	byId(`book-${i}-title`).textContent = d.book.title || spell('A new book');
 	byId(`book-${i}-sub`).textContent = bookLine(d.book);
@@ -2567,6 +2867,21 @@ function markFields(i: number) {
 	}
 	const links = fieldById(inputId(i, null, 'links')).closest('.linksField');
 	if (links) links.classList.toggle('changed', d.book.links.join(' ') !== d.before.links.join(' '));
+	if (ENTRIES.length) {
+		const books = ENTRIES.filter(e => e.kind === 'book' || e.kind === 'new');
+		const bookOf = (e: RailEntry) => (e.draft === undefined ? e.listing! : DRAFTS[e.draft].book);
+		const entries = books.map(e =>
+			e.draft !== i
+				? e
+				: e.kind === 'new'
+					? {...e, title: d.book.title, number: d.book.number || ''}
+					: bookEntry(d, i),
+		);
+		drawRail(
+			entries.sort((x, y) => bookOrder(bookOf(x), bookOf(y))),
+			i,
+		);
+	}
 	showChangeCount();
 }
 
@@ -2610,6 +2925,7 @@ export function splitEdition(i: number, j: number) {
 export function removeEdition(i: number, j: number) {
 	const box = document.getElementById(`book-${i}-ed-${j}-exclude`) as HTMLInputElement | null;
 	const ed = DRAFTS[i].book.removeEdition(j);
+	DRAFTS[i].editionErrors?.delete(ed.id ?? ed);
 	if (box && box.checked) EXCLUDE = [...new Set([...EXCLUDE, ...Exclusions.editionEntries(ed)])];
 	OPEN_PANEL = null;
 	renderBook(i);
@@ -2664,7 +2980,8 @@ export function bookChanges(before: Book, after: Book, excluded: string[] = []):
 			);
 	}
 	const ids = (b: Book) =>
-		Object.entries(b.external)
+		Object.entries(ExternalCatalog.order(b.external) ?? {})
+			.filter(([k]) => before.external[k] !== after.external[k])
 			.map(([k, v]) => `${ExternalCatalog.name(k)} ${v}`)
 			.join(', ');
 	if (ids(before) !== ids(after)) out.push(fieldChange('Ids', changedFrom(ids(before), ids(after))));
@@ -2748,8 +3065,8 @@ export function changes(): [string, string][] {
 						catalog: run.labels[source],
 					}),
 				);
-		for (const source of INFO_PICKS)
-			out.push([run.labels[source], spell('Keep the ids it found for the series and people')]);
+		if (INFO_PICKS.size)
+			for (const {key, label, line} of infoOffers(run)) if (INFO_PICKS.has(key)) out.push([label, line]);
 		for (const {source, offers} of run.sendOffers()) {
 			const keys = SEND_PICKS.get(source);
 			for (const {group, at, line} of offers)
@@ -2820,8 +3137,12 @@ function seriesChanges(name: string): string[] {
 	if (note !== (info ? info.note || '' : '')) out.push(fieldChange('Note', note || spell('(empty)')));
 	const ext = readExternalFields('sf_ext_', 'series', info ? info.external : {});
 	const shown = (ids: Record<string, string>) => JSON.stringify(ExternalCatalog.order(ids) || {});
-	if (ext.bad.length || shown(ext.ids) !== shown(info ? info.external : {}))
-		out.push(spell('Its ids in other catalogs'));
+	const before = info?.external ?? {};
+	if (ext.bad.length) out.push(spell('Check the series ids'));
+	if (shown(ext.ids) !== shown(before))
+		for (const key of new Set([...Object.keys(before), ...Object.keys(ext.ids)]))
+			if (before[key] !== ext.ids[key])
+				out.push(fieldChange(ExternalCatalog.name(key), changedFrom(before[key] || '', ext.ids[key] || '')));
 	const links = Text.parseLinks(fieldById('sf_links').value).join(' ');
 	if (links !== (info ? info.links.join(' ') : '')) out.push(fieldChange('Links', links || spell('(empty)')));
 	return out;
@@ -2898,7 +3219,7 @@ function bookProblems(b: Book): string[] {
 /** Review & save: every change, listed, with Save; nothing when something can't be saved. */
 export async function review() {
 	setReviewing(false);
-	await Promise.all(BOOK_LOOKUPS.values());
+	await waitForIds();
 	const unread = unreadField();
 	if (unread) return showProblem(unread, spell('Some fields are not understood: they are marked on their books.'));
 	for (const [i, d] of DRAFTS.entries()) {
@@ -2910,6 +3231,8 @@ export async function review() {
 				spell('{title}: {problems}', {title: d.book.title, problems: problems.join('; ')}),
 			);
 	}
+	if ([...MISSING_PICKS.values()].some(p => !p.book))
+		return showIoStatus(spell('A selected book is still loading. Review once it has arrived.'), true);
 	const series = EDITING.kind === 'series' ? await readSeriesPanel() : null;
 	if (EDITING.kind === 'series' && !series) return showProblem(byId('seriesFormError'));
 	const name = shownName();
@@ -2957,8 +3280,8 @@ function unreadField(): HTMLElement | null {
 	for (const [i, d] of DRAFTS.entries()) {
 		if (d.error) return byId(`book-${i}-error`);
 		for (const j of d.book.editions.keys()) {
-			const error = document.getElementById(`book-${i}-ed-${j}-error`);
-			if (error && error.textContent) return error;
+			const ed = d.book.editions[j];
+			if (d.editionErrors?.has(ed.id ?? ed)) return byId(`book-${i}-ed-${j}-error`);
 		}
 	}
 	return null;
@@ -3005,7 +3328,7 @@ async function syncPositions(books: Book[]) {
 /** Save: the books, the exclusions, then the series' rename and info. */
 export async function save() {
 	setReviewing(false);
-	await Promise.all(BOOK_LOOKUPS.values());
+	await waitForIds();
 	if (EDITING.kind === 'add') return saveNew();
 	const series = EDITING.kind === 'series' ? await readSeriesPanel() : null;
 	const name = shownName();
@@ -3020,11 +3343,12 @@ export async function save() {
 	const news = [
 		...new Set(DRAFTS.filter(d => d.added || d.book.text() !== d.before.text()).flatMap(d => newEntries(d.book))),
 	];
+	const selectedInfo = RUN && INFO_PICKS.size ? infoOffers(RUN).filter(o => INFO_PICKS.has(o.key)) : [];
 	const positions: Book[] = [];
 	for (const d of DRAFTS) {
 		if (d.added || d.book.text() === d.before.text()) continue;
 		if (!CATALOG.book(d.id)) continue; // removed in another tab meanwhile
-		const book = d.book.clone();
+		const book = savedDraft(d);
 		others += CATALOG.saveBook(d.id, book);
 		if (book.reading?.at !== d.before.reading?.at) positions.push(book);
 		saved++;
@@ -3037,12 +3361,12 @@ export async function save() {
 	if (run)
 		for (const [n, source] of FRESH_PICKS) {
 			const d = newDraft('fresh', n)?.d;
-			addedBooks.push(...(run.addFresh(n, source, d && addedBook(d))?.added || []));
+			addedBooks.push(...(run.addFresh(n, source, d && savedDraft(d))?.added || []));
 		}
 	if (run)
 		for (const [n, {book}] of MISSING_PICKS) {
 			const d = newDraft('missing', n)?.d;
-			if (book) addedBooks.push(...run.addMissing(d ? addedBook(d) : book).added);
+			if (book) addedBooks.push(...run.addMissing(d ? savedDraft(d) : book).added);
 		}
 	const parts: string[] = [];
 	let newId: string | null = null;
@@ -3065,10 +3389,15 @@ export async function save() {
 	}
 	// after the series' own info, which the panel replaces: these fill in only what it lacks
 	let infoIds = 0;
-	if (run) for (const source of INFO_PICKS) infoIds += run.keepInfoIds(source);
+	if (run)
+		for (const source of run.keys.keys()) {
+			const picked = selectedInfo.filter(o => o.source === source).map(o => o.entry);
+			if (picked.length) infoIds += run.keepInfoIds(source, picked);
+		}
 	// not saved: the status line says why, and the page stays, so neither that nor the changes are lost
 	if (!(await persist())) return;
 	// sent only once the catalog is kept, so what was saved stays even if a catalog stops answering
+	if (run) pruneSends(run);
 	const sent = run && [...SEND_PICKS.values()].some(keys => keys.size) ? await run.send(SEND_PICKS) : null;
 	const progress = await syncPositions([...positions, ...addedBooks.filter(book => book.reading?.at !== undefined)]);
 	const added = addedBooks.length;
@@ -3122,7 +3451,7 @@ export async function save() {
 async function saveNew() {
 	const d = DRAFTS[0];
 	if (EDITING.kind !== 'add' || !d) return;
-	const book = d.book.clone();
+	const book = savedDraft(d);
 	book.id = undefined;
 	const keys = [...new Set(book.editions.flatMap(ed => ed.idAndIsbnKeys()))];
 	if (keys.length) await loadRecords({editionKeys: keys});
@@ -3263,7 +3592,7 @@ async function prepareSeriesFill(
 				fillExternalFields('sf_ext_', 'series', info.external);
 				showFilledIds('sf_ext_', 'series', SERIES_IDS_SHOWN);
 				fieldById('sf_links').value = info.links.join('\n');
-				showChangeCount();
+				seriesFieldsChanged();
 				showIoStatus(addedText(added));
 			},
 		},
@@ -3323,6 +3652,7 @@ async function loadCreditMatches(book: Book) {
 
 /** Fill in: look up what is typed in its field, and fill the book's gaps from it. */
 export async function fillFromCatalog() {
+	const revision = INPUT_REVISION;
 	const field = fieldById('fillFrom'),
 		text = field.value.trim();
 	const d = DRAFTS[0];
@@ -3343,7 +3673,9 @@ export async function fillFromCatalog() {
 		).find(text, d.book.authors);
 		await loadCreditMatches(found.book);
 		// the page started again meanwhile (another tab's save)
-		if (DRAFTS[0] !== d) return;
+		if (DRAFTS[0] !== d || FILLING !== text || field.value.trim() !== text) return;
+		if (revision !== INPUT_REVISION || (byId('reviewPanel') as HTMLDialogElement).open)
+			return showIoStatus(spell('Your edits changed during the search. Press Fill in again.'));
 		Merger.creditResolver(CATALOG)(found.book);
 		const b = d.book.clone();
 		const filled = CatalogLookup.fill(b, found.book, {publishers: knownPublishers()}).map(what =>
@@ -3370,6 +3702,8 @@ export async function fillFromCatalog() {
 		);
 		if (field.value.trim() === text) field.value = '';
 		if (!filled.length) return;
+		d.invalid?.delete('t');
+		d.invalid?.delete('a');
 		renderBook(0);
 		// read again as drawn, so what it said the book lacked goes
 		readBookFields(0);
@@ -3404,6 +3738,9 @@ function bookOrder(x: Book, y: Book): number {
 
 /** Start the drafts from the books as they are now, nothing picked from the other catalogs. */
 function startDrafts(books: Book[]) {
+	BOOK_LOOKUPS.clear();
+	RUN = null;
+	SEND_PICKS = new Map();
 	EXCLUDE = [];
 	OPEN_PANEL = null;
 	FRESH_PICKS = new Map();
@@ -3516,12 +3853,15 @@ export async function loadNew() {
 	render();
 }
 
+// An input event precedes change. Do not redraw over text still being typed during a request.
+let INPUT_REVISION = 0;
+byId('workbench').addEventListener('input', () => INPUT_REVISION++);
 fillElement(byId('sf_status'), seriesStatusOptions());
 for (const field of ['sf_name', 'sf_total', 'sf_status', 'sf_note'])
-	byId(field).addEventListener('change', showChangeCount);
+	byId(field).addEventListener('change', seriesFieldsChanged);
 byId('sf_name').addEventListener('change', drawSeriesChips);
 fillElement(byId('sf_ext'), ...externalFields('sf_ext_', 'series', [], {marks: true}));
-byId('sf_ext').addEventListener('change', showChangeCount);
+byId('sf_ext').addEventListener('change', seriesFieldsChanged);
 // an address left in another catalog's field moves to that one's, which then shows
 byId('sf_ext').addEventListener('focusout', () => showFilledIds('sf_ext_', 'series', SERIES_IDS_SHOWN));
 fillElement(byId('sf_extMore'), idMenu('sf_ext_', 'series', SERIES_IDS_SHOWN, byId('sf_ext')));
@@ -3530,7 +3870,7 @@ fillElement(
 	linksField('sf_links', 'series', group => document.getElementById('sf_ext_' + group) as FormField | null, {
 		onMoved: () => {
 			showFilledIds('sf_ext_', 'series', SERIES_IDS_SHOWN);
-			showChangeCount();
+			seriesFieldsChanged();
 		},
 		attrs: {onchange: showChangeCount},
 	}),
@@ -3578,7 +3918,7 @@ function nothingToEdit(text: string) {
 
 /** After a save took in what another tab changed (store.ts): the page shows the books as stored now. */
 function refresh() {
-	if (!changes().length) void loadShown();
+	if (!changes().length && !unreadField()) void loadShown();
 }
 
 export const READY = startPage(
@@ -3625,5 +3965,5 @@ export const READY = startPage(
 		void loadFormNames();
 		ASKING = showCatalogPicks();
 	},
-	{refresh, canRefresh: () => !changes().length},
+	{refresh, canRefresh: () => !changes().length && !unreadField()},
 );

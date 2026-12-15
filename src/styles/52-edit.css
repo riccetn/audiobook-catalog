@@ -796,6 +796,15 @@
 		gap: 10px;
 		font-size: var(--text-ui);
 	}
+	.editSuggestions {
+		display: contents;
+	}
+	.editInfo {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		overflow-wrap: anywhere;
+	}
 	.editCheck {
 		flex-basis: 100%;
 		font-size: var(--text-ui);

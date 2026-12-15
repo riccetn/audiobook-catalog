@@ -13,11 +13,12 @@ import {CATALOG, showCatalogJob, type CatalogJob} from './store.js';
 import {spell, plural} from './dom.js';
 import {savedKey, savedServer, catalogClient} from './connections.js';
 import {Book} from './modules/book.js';
+import {ExternalCatalog} from './modules/external-catalog.js';
 import type {Catalog} from './modules/catalog.js';
 import type {MergeReport} from './modules/merger.js';
 import type {ShelfSync, ShelfComparison, ShelfPart, EditionFix, SyncPlan, PlanGroup} from './modules/shelf-sync.js';
 import type {Phrase} from './modules/text.js';
-import type {CatalogEntry, ReviewResult} from './modules/book-review.js';
+import type {CatalogEntry, ReviewedBook, ReviewResult} from './modules/book-review.js';
 import type {CatalogClient} from './modules/catalog-client.js';
 
 type SyncClass = typeof ShelfSync;
@@ -115,6 +116,31 @@ addEventListener('beforeunload', e => {
 	}
 });
 
+/** A single proposed merge, bound to the book and editions as they were when asked. */
+export type Offer = {key: string; source: number; after: Book};
+
+type BookSuggestions = {
+	base: Book;
+	proposals: Offer[];
+	expected: string[];
+	paused: Set<number>;
+	visible: ReviewedBook;
+	cached?: {text: string; offers: Offer[]};
+};
+
+/** Only changes to identifiers this connector uses invalidate its results. */
+function identity(book: Book, key: string): string {
+	return JSON.stringify([
+		book.idOn(key),
+		book.editions.map(ed => [
+			ed.id,
+			ed.idOn(key),
+			ed.externalList().filter(([site]) => ExternalCatalog.family(site) === 'asin'),
+			...(key === 'hardcover' ? [ed.isbn, ed.idOn('goodreads')] : []),
+		]),
+	]);
+}
+
 /** The catalogs compared with a series' or an author's books, and what the page takes from them. */
 export class CatalogRun {
 	/** each catalog compared, in the order asked */
@@ -128,6 +154,7 @@ export class CatalogRun {
 	review: ReviewResult;
 	/** the series or author compared */
 	part: ShelfPart;
+	private suggestions = new Map<string, BookSuggestions>();
 
 	constructor(catalog: Catalog, sources: Compared[], notes: string[], ids: string[], part: ShelfPart) {
 		this.sources = sources;
@@ -140,6 +167,83 @@ export class CatalogRun {
 			sources.map(({sync, result}) => ({label: sync.label, catalog: sync.kind.CLIENT.CATALOG, result})),
 			ids,
 		);
+		for (const book of catalog.books) {
+			const id = book.id;
+			const reviewed = id && this.review.books.get(id);
+			if (!id || !reviewed) continue;
+			const offers: Offer[] = [];
+			const add = (source: number, key: string, after: Book | null) => {
+				if (after && after.text() !== book.text()) offers.push({key, source, after});
+			};
+			for (const entry of reviewed.entries)
+				add(entry.source, `${entry.source}-${entry.at}`, this.take(book, entry, true));
+			for (const source of this.keys.keys())
+				if (!offers.some(o => o.source === source)) add(source, `${source}-ids`, this.idsFor(book, source));
+			this.suggestions.set(id, {
+				base: book,
+				proposals: offers,
+				expected: this.keys.map(key => identity(book, key)),
+				paused: new Set(),
+				visible: reviewed,
+			});
+		}
+	}
+
+	/** Reconcile the live identity with the search. Accepting a proposal is an expected change. */
+	update(book: Book, accepted = false, invalid?: Map<string, string>): boolean {
+		const id = book.id;
+		if (!id) return false;
+		const state = this.suggestions.get(id);
+		const reviewed = this.review.books.get(id);
+		if (!state || !reviewed) return false;
+		const {expected, paused: before} = state;
+		const paused = new Set<number>();
+		this.keys.forEach((key, source) => {
+			const current = identity(book, key);
+			if (accepted && !before.has(source)) expected[source] = current;
+			if (expected[source] !== current || invalid?.has('ext_' + key)) paused.add(source);
+		});
+		if (before.size === paused.size && [...before].every(s => paused.has(s))) return false;
+		state.paused = paused;
+		state.cached = undefined;
+		const active = ({source}: {source: number}) => !paused.has(source);
+		state.visible = {
+			fields: reviewed.fields.map(f => ({
+				...f,
+				choices: f.choices
+					.map(c => ({...c, labels: c.labels.filter(label => !paused.has(this.labels.indexOf(label)))}))
+					.filter(c => c.labels.length),
+			})),
+			entries: reviewed.entries.filter(active),
+			conflicts: reviewed.conflicts.filter(active),
+			notFound: reviewed.notFound.filter(s => !paused.has(s)),
+			notAudio: reviewed.notAudio.filter(active),
+		};
+		return true;
+	}
+
+	forBook(id: string) {
+		return this.suggestions.get(id)?.visible;
+	}
+
+	stale(id: string, source: number): boolean {
+		return !!this.suggestions.get(id)?.paused.has(source);
+	}
+
+	/** What each proposal can still add to this draft, without reassigning it. */
+	offersFor(book: Book): Offer[] {
+		const id = book.id ?? '';
+		const state = this.suggestions.get(id);
+		if (!state) return [];
+		const current = book.text();
+		if (state.cached?.text === current) return state.cached.offers;
+		const offers = state.proposals.flatMap(o => {
+			if (this.stale(id, o.source)) return [];
+			const after = BookReview.gains(state.base, o.after, book);
+			return after.text() === current ? [] : [{...o, after}];
+		});
+		state.cached = {text: current, offers};
+		return offers;
 	}
 
 	/** A source book's credits as they appear in this catalog. */
@@ -188,6 +292,7 @@ export class CatalogRun {
 		const {addable, withEditions, ...opts} = result.opts || {};
 		return Merger.into(CATALOG, [book], {
 			...opts,
+			expandBoxSets: false,
 			completed: undefined, // The edited draft supplies its own listening status.
 			...(addable ? {addable: () => addable(theirs)} : {}),
 			...(withEditions ? {withEditions: () => withEditions(theirs)} : {}),
@@ -208,7 +313,7 @@ export class CatalogRun {
 
 	/** Add a missing book (as missingBook() gave it) to the catalog, as an import would. */
 	addMissing(book: Book): MergeReport {
-		return Merger.into(CATALOG, [book], {});
+		return Merger.into(CATALOG, [book], {expandBoxSets: false});
 	}
 
 	/**
@@ -259,7 +364,10 @@ export class CatalogRun {
 					}),
 				})),
 			];
-			out.push({source, plan, reads, offers});
+			const active = offers.filter(
+				({group, at}) => !plan[group][at].books.some(b => b.id && this.stale(b.id, source)),
+			);
+			if (active.length) out.push({source, plan, reads, offers: active});
 		}
 		return out;
 	}
@@ -323,9 +431,8 @@ export class CatalogRun {
 	}
 
 	/** Keep the ids a catalog found for the series and people, where they have none; how many gained one. */
-	keepInfoIds(source: number): number {
-		const {sync, result} = this.sources[source];
-		return sync.kind.setInfoIds(CATALOG, result.infoIds);
+	keepInfoIds(source: number, ids: ShelfComparison['infoIds']): number {
+		return this.sources[source].sync.kind.setInfoIds(CATALOG, ids);
 	}
 }
 

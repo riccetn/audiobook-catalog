@@ -1630,6 +1630,30 @@ test("the Edit series page edits each book's fields and editions in place, and s
 	assert.equal(listed.els.exclusionsBtn.getAttribute('aria-expanded'), 'true');
 	assert.equal(listed.els.excluded.scrolledTo, true);
 });
+test('Edit follows draft positions in the rail and picker and preserves invalid inputs across redraws', async () => {
+	const {els, get} = await bootEdit('The Lantern Coast');
+	const key = 'book-' + get('DRAFTS[0].id');
+	els['rail-' + key].listeners.click[0]();
+	typeIn(els, 'b0_sn', '3.5');
+	assert.equal(els.railPicker.value, key);
+	assert.equal(els.railPicker.children[3].textContent, '3.5. The Salt Road, changed');
+	assert.equal(els.railList.querySelectorAll('.railTitle')[3].textContent, 'The Salt Road');
+	assert.equal(els['rail-' + key].querySelector('small')!.textContent, 'Book 3.5');
+	assert.equal(els['book-0'].hidden, false);
+	typeIn(els, 'b0e0_more', 'not an address');
+	typeIn(els, 'b0_r', 'not a date');
+	typeIn(els, 'b0_sn', '1-3');
+	typeIn(els, 'b2e0_more', 'https://www.goodreads.com/book/show/4242');
+	assert.equal(els.railPicker.children[4].textContent, "1-3. The Salt Road, a field can't be read");
+	assert.equal(els.b0_r.value, 'not a date');
+	assert.equal(els.b0e0_more.value, 'not an address');
+	assert.match(els['book-0-ed-0-error'].textContent, /Not an edition/);
+	typeIn(els, 'b0_r', '');
+	typeIn(els, 'b0e0_more', '');
+	typeIn(els, 'b0_sn', '');
+	assert.equal(els['rail-' + key].querySelector('small')!.textContent, 'No number');
+	assert.equal(els.railPicker.value, key);
+});
 test("the Edit page's rail picks the panel shown, marks the books changed, and Review & save picks the book whose field can't be read", async () => {
 	// one book: no rail, its panel shown
 	const one = await bootEditBook('The Drowned Chart');

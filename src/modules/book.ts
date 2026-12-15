@@ -58,7 +58,7 @@ const TRAILING_BOOK_N = new RegExp(',?\\s*' + Text.WORD_START + 'book\\s*\\d+\\s
 // A part after a colon that says the book holds several ("Books 1-3", "The Complete Trilogy"), so it is no
 // mere subtitle: a title without it would be the first book's, or the series'.
 const SEVERAL = new RegExp(
-	Text.WORD_START + '(?:books|volumes|vols|collection|box(?:ed)?\\s*set|omnibus|trilogy|series|complete|\\d)',
+	Text.WORD_START + '(?:books|volumes|vols|collection|box(?:ed)?[\\s-]*set|omnibus|trilogy|series|complete|\\d)',
 	'iu',
 );
 // The stored keys that hold a text that may be missing, and the field each is kept in (a title is always there).

@@ -5,6 +5,7 @@
 // author's ASIN on the sites its links name.
 import {Text, PhraseError} from './text.js';
 import {Isbn} from './isbn.js';
+import {Series} from './series.js';
 import {Book} from './book.js';
 import {ExternalCatalog} from './external-catalog.js';
 import {commonsFilename, commonsPortrait} from './portrait.js';
@@ -105,6 +106,28 @@ export class AudiobookdbSource extends BookSource {
 	}
 
 	/**
+	 * AudiobookDB sometimes numbers a collection like its first book. Prefer an explicit range.
+	 * With only a collection label there is no reliable position to match an individual title by.
+	 */
+	static seriesNumber(title: string, ordinal: string, label = ''): string {
+		const range = (text: string) => {
+			const bounds = Series.wholeRange(text.replace(/\s*[-–—]\s*/, '-'));
+			return bounds && bounds[0] > 0 && bounds[1] - bounds[0] < Series.BOX_MAX ? bounds.join('-') : '';
+		};
+		const listed = range(ordinal) || range(label);
+		if (listed) return listed;
+		const set =
+			/\b(?:box(?:ed)?[\s-]*set|omnibus|complete (?:series|collection|trilogy|saga)|(?:\d+|three|four|five)[ -]book collection)\b/i.test(
+				title,
+			);
+		const numbers =
+			/(?:\b(?:books?|volumes?|vols?)\.?\s*|#)\s*#?(\d+)\s*(?:[-–—]|to|through)\s*#?(\d+)\b/i.exec(title) ||
+			((set || /\b(?:trilogy|collection)\b/i.test(title)) && /\b(\d+)\s*[-–—]\s*(\d+)\b/.exec(title));
+		if (numbers) return range(numbers[1] + '-' + numbers[2]);
+		return !set && /^\d+(?:\.\d+)?$/.test(ordinal) && Number(ordinal) > 0 ? ordinal : '';
+	}
+
+	/**
 	 * A book made of an AudiobookDB book and one of its releases: title, authors, its numbered series (not an
 	 * umbrella one numbered 0), genres, and the edition: its release id, ISBN, narrators, publisher, release date,
 	 * length, cover (the release's, else the book's), and its ASINs, each under the site its link names.
@@ -119,13 +142,19 @@ export class AudiobookdbSource extends BookSource {
 		const series = (Array.isArray(book.series) ? book.series : []).filter(
 			(s: unknown) => Text.isObject(s) && Text.isObject(s.series) && tidyText(s.series.title),
 		);
-		const numbered = series.find(
-			(s: Unchecked) => /^\d+(?:\.\d+)?$/.test(tidyText(s.ordinal)) && Number(tidyText(s.ordinal)) > 0,
-		);
+		const numbered = series.find((s: Unchecked) => {
+			const bounds = Series.bounds(tidyText(s.ordinal).replace(/\s*[-–—]\s*/, '-'));
+			return bounds && bounds[0] > 0 && bounds[1] >= bounds[0];
+		});
 		const inSeries = numbered || (series.length === 1 ? series[0] : null);
 		if (inSeries) {
 			rec.s = tidyText(inSeries.series.title);
-			if (inSeries === numbered) rec.sn = tidyText(inSeries.ordinal);
+			const number = AudiobookdbSource.seriesNumber(
+				rec.t,
+				inSeries === numbered ? tidyText(inSeries.ordinal) : '',
+				tidyText(inSeries.position?.label),
+			);
+			if (number) rec.sn = number;
 		}
 		const genres = Array.isArray(book.genres)
 			? book.genres.map((g: unknown) => (Text.isObject(g) ? tidyText(g.title) : '')).filter(Boolean)

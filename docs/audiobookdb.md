@@ -56,6 +56,11 @@ aren't in the catalog are named too, to look through. With your API key, its boo
 offered under _From the catalogs_ (at the end of the page's list) to tick, and put on your _Listened_ shelf when you save
 ([Your shelves there](editing-series.md#your-shelves-there)).
 
+When AudiobookDB lists a box set as a single number, the catalog looks for an explicit range in the listing
+or title, such as _Books 1–3_. A box set or omnibus without a clear range stays unnumbered so it won’t match
+the first book by position alone. Selecting a set on the Edit page adds the set itself. It leaves the
+individual titles for you to select separately.
+
 ## Apply
 
 **Apply** first takes what you ticked into the catalog and saves it, then puts the books you ticked on your
