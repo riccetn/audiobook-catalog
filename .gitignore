@@ -10,7 +10,7 @@ node_modules/
 # Windows
 desktop.ini
 
-# written by make pages: the pages from templates/, the scripts compiled from src/ with their source maps, and the
+# written by npm run pages: the pages from templates/, the scripts compiled from src/ with their source maps, and the
 # stylesheet joined from src/styles/
 public/*.html
 public/*.js
@@ -18,12 +18,13 @@ public/*.js.map
 public/modules/
 public/sw-app.js
 public/styles.css
-# copied by make pages: the library from node_modules, and the fonts from fonts/
+# copied by npm run pages: the library from node_modules, and the fonts from fonts/
 public/vendor/
 public/fonts/
 
-# written by make docs
+# written by npm run docs
 api-docs/out/
+public/api/
 
 # Cloudflare build output and local credentials
 /.cloudflare/
@@ -36,6 +37,6 @@ api-docs/out/
 server/wrangler.deploy.toml
 server/.wrangler/
 
-# make serve's key and synced copies
+# npm run serve's key and synced copies
 server/.dev.vars
 server/.local/

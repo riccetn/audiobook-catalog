@@ -102,7 +102,7 @@ the drawn cover instead.
 - _AudiobookDB is asked through your server's catalog proxy_: save [your server](server.md) first.
 - _AudiobookDB refused your API key_: make a new key on audiobookdb.org and save it again.
 - _your server refused it (400)_ or _(405)_: your server was deployed before AudiobookDB's shelves were
-  added. Deploy it again with `make deploy-server`.
+  added. Deploy it again with `npm run deploy:server`.
 - _AudiobookDB asks to slow down_: it allows a daily budget of requests (about 10,500 a day without a key, and about 20,000 with yours).
   The page waits a little and asks again when AudiobookDB says it will take more soon, and stops when the day's budget
   is spent; try again the next day.

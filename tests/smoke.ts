@@ -106,7 +106,7 @@ type CachingModule = vm.SourceTextModule & {createCachedData(): Buffer};
 /** Run the page's module and the modules it imports in `context`; returns their namespaces by file. */
 export async function runModules(entry: string, context: vm.Context): Promise<Map<string, any>> {
 	if (!vm.SourceTextModule)
-		throw new Error('the smoke test needs node --experimental-vm-modules (make test passes it)');
+		throw new Error('the smoke test needs node --experimental-vm-modules (npm run test passes it)');
 	const modules = new Map<string, vm.SourceTextModule>();
 	// a specifier is relative to the module that imports it (modules/book.js imports './edition.js')
 	const linker = (specifier: string, from: {identifier: string}): vm.SourceTextModule =>

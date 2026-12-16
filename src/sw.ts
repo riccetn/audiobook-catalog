@@ -1,11 +1,11 @@
 // The service worker that makes the catalog installable as an app (on a phone, say) and usable offline.
-// The app's files are answered from the cache, without asking the network. sw-app.js, which make pages
+// The app's files are answered from the cache, without asking the network. sw-app.js, which npm run pages
 // writes, lists them (every file in public/) with a hash of them all, so a deploy changes it; the browser checks it at each start,
 // and a new version is fetched whole into a cache of its own in the background and shown from the next page
 // opened when no other page of the app is open (one version at a time, so a page never mixes an old module with a
-// new one). On this computer (make serve)
+// new one). On this computer (npm run serve)
 // the network goes first instead, so an edit shows at once. The catalog itself lives in IndexedDB (store.ts), not in files.
-// make pages adds the version to this address (?v=), so this file changes with every deploy: a browser that
+// npm run pages adds the version to this address (?v=), so this file changes with every deploy: a browser that
 // compares only the worker's own script, not those it imports, sees the new version too, and the old sw-app.js
 // in its HTTP cache is never used for it.
 importScripts('sw-app.js');
@@ -22,7 +22,7 @@ const APP = sw.APP_FILES;
 const SERVER_PATHS = ['ping', 'sync'].map(route => new URL(route, location.href).pathname);
 const PROXY_PATH = new URL('proxy/', location.href).pathname;
 
-// Served from this computer (make serve), where the files change without a deploy.
+// Served from this computer (npm run serve), where the files change without a deploy.
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 
 sw.addEventListener('install', e => {

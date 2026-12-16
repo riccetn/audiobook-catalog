@@ -1,4 +1,4 @@
-/* Archivo and Inter, served with the app from fonts/ (make pages copies them from the repository's fonts/, whose
+/* Archivo and Inter, served with the app from fonts/ (npm run pages copies them from the repository's fonts/, whose
    README says where they come from), so they look the same on every device and work offline. Each is variable: one
    file per subset holds every weight (and Archivo every width), and a browser fetches a subset only when a page has
    a character in its unicode-range. */

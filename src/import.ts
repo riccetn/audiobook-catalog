@@ -1736,7 +1736,7 @@ function showSetupPicks() {
 
 /**
  * The Import & sync page's address on the other device: this one, unless this page is on this computer only
- * (make serve), when it is your server's, which serves the app too; '' when there is neither.
+ * (npm run serve), when it is your server's, which serves the app too; '' when there is neither.
  */
 function setupPageAddress(): string {
 	if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return location.origin + location.pathname;

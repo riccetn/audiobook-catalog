@@ -1,6 +1,6 @@
 // Browser smoke tests: authors, narrators and publishers (and their names in the Edit page's fields), spelling,
 // pages that hold only what they show, Insights, links, Fill in from other catalogs, places and Search. The pages run in Node against a fake DOM (boot() in smoke.ts).
-// Run with:  make test
+// Run with:  npm run test
 import test from 'node:test';
 import {catalogFixture} from './catalog-fixture.ts';
 import assert from 'node:assert/strict';

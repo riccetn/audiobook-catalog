@@ -37,7 +37,7 @@ saving it by hand does.
   them, like a password shown on screen: show it only to your own phone. It hides itself after two minutes, or
   press **Hide**.
 - The link opens the app at the address the PC has it (GitHub Pages, say), so the phone should use the app at
-  that address too: each address keeps its own settings and catalog. On `make serve` (an address on the PC only),
+  that address too: each address keeps its own settings and catalog. On `npm run serve` (an address on the PC only),
   the link opens your server's address instead, as it serves the app too.
 - With everything ticked the code is dense (the Hardcover token is long); a phone reads it fine off a monitor.
 
@@ -46,7 +46,7 @@ and icons), without downloading them again.
 At each start the browser checks only whether a new version was published; if one was, it is downloaded whole
 in the background and takes over at the next page you open while no other page of the app is open: following a
 link loads that page again from the new version. With other tabs of the app open it waits until they are closed (an
-installed app: closed, not only in the background), so a page never mixes the two versions. Served from your own computer (`make serve`), the network
+installed app: closed, not only in the background), so a page never mixes the two versions. Served from your own computer (`npm run serve`), the network
 goes first instead, so an edit shows at once.
 
 On a phone's narrow screen the sidebar gives way to a tab bar at the bottom: _Home_, _Library_, **Search**, _People_

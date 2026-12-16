@@ -6,8 +6,7 @@
 # apart, so what stays unstaged is just the unstaged edits. File names with a line break in them aren't handled.
 prettier=node_modules/prettier/bin/prettier.cjs
 eslint=node_modules/eslint/bin/eslint.js
-tsc=node_modules/typescript/bin/tsc
-if [ ! -f "$prettier" ] || [ ! -f "$eslint" ] || [ ! -f "$tsc" ]; then
+if [ ! -f "$prettier" ] || [ ! -f "$eslint" ] || [ ! -f node_modules/typescript/bin/tsc ]; then
 	echo 'Prettier, ESLint or TypeScript is not installed: run npm install first'
 	exit 1
 fi
@@ -53,7 +52,7 @@ done <<EOF
 $partial
 EOF
 
-# Warnings are shown but let the commit through, as make lint does.
+# Warnings are shown but let the commit through, as npm run lint does.
 js=$(printf '%s' "$whole" | grep -E '\.(js|mjs|cjs|ts|mts)$')
 if [ -n "$js" ]; then
 	printf '%s\n' "$js" | tr '\n' '\0' | xargs -0 node "$eslint" --no-warn-ignored || failed=1
@@ -63,10 +62,9 @@ if [ "$failed" = 1 ]; then
 	exit 1
 fi
 
-# Types cross files, so this checks the whole project as it is on disk, as make typecheck does.
+# Types cross files, so this checks the whole project as it is on disk.
 if printf '%s\n' "$staged" | grep -Eq '\.(js|mjs|cjs|ts|mts)$'; then
-	{ node "$tsc" -p tsconfig.json --noEmit && node "$tsc" -p tsconfig.sw.json --noEmit && node "$tsc" -p tsconfig.server.json &&
-		node "$tsc" -p tsconfig.tests.json; } || {
+	npm run typecheck || {
 		echo 'TypeScript found errors: fix them, or commit with --no-verify to skip the hook'
 		exit 1
 	}

@@ -90,7 +90,7 @@ export class AudiobookdbClient extends CatalogClient {
 					(res.status === 405 && said === 'Only GET is allowed here.'))
 			)
 				throw new PhraseError(
-					'your server refused it ({status}): deploy it again (make deploy-server) to bring it up to date',
+					'your server refused it ({status}): deploy it again (npm run deploy:server) to bring it up to date',
 					{status: res.status},
 				);
 			if (!res.ok || json === null)

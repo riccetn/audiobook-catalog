@@ -1,5 +1,5 @@
 name: Server
-# Deploys the app's server to Cloudflare on every push to main (make deploy-server): the Worker with the catalog proxy
+# Deploys the app's server to Cloudflare on every push to main (npm run deploy:server): the Worker with the catalog proxy
 # and sync, serving the app's pages from public/ (with the API documentation at /api/) beside them, as GitHub Pages
 # does. Skipped until the repository has the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets (docs/server.md).
 on:
@@ -32,8 +32,6 @@ jobs:
       - if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: npm ci # Installs cf, the Worker bundler, Liquid, and TypeDoc.
       - if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
-        run: make pages
+        run: npm run docs -- --out public/api # served at <server>/api/
       - if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
-        run: make docs API_DOCS=public/api # served at <server>/api/
-      - if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
-        run: make deploy-server # finds or makes the sync database by name, so its id is never in git
+        run: npm run deploy:server # finds or makes the sync database by name, so its id is never in git

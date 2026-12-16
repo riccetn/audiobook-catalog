@@ -5,7 +5,7 @@ and searchable by title, author, series and genre. The app is plain pages (_Home
 _People_, _Places_, _Insights_, _Tidy up_ and _Import & sync_) with a script each and one stylesheet, served from `public/` with its
 fonts and icons. Everything runs in the browser,
 and the catalog is kept in the browser's IndexedDB. The app needs no server (an optional one of your own, `server/`, asks the
-catalogs that don't answer web pages and syncs your devices). The build (`make pages`) compiles the TypeScript in `src/`
+catalogs that don't answer web pages and syncs your devices). The build (`npm run pages`) compiles the TypeScript in `src/`
 into `public/`, writes the pages' HTML from [Liquid](https://liquidjs.com/) templates, so they share their head and sidebar,
 and joins the stylesheet from its partials in `src/styles/`.
 
@@ -15,19 +15,19 @@ and joins the stylesheet from its partials in `src/styles/`.
 
 ```sh
 git clone <this repo> && cd audiobook-catalog
-npm install   # once: Liquid, TypeScript, ESLint and TypeDoc
-make pages    # compile src/ and write the pages into public/ (test and serve do it first)
-make test     # all tests, including a browser smoke test
-make typecheck   # check the types (TypeScript) without compiling
-make lint     # look for likely mistakes (ESLint, typescript-eslint)
-make check    # everything CI runs: test, typecheck, lint and the format check
-make docs     # the API documentation (TypeDoc) in api-docs/out/; published at <site>/api/ beside the app
-make clean    # delete what make pages and make docs wrote
-make serve    # the app at http://localhost:8000/, with your server (catalog proxy and sync) beside it
-make help
+npm install           # once: Liquid, TypeScript, ESLint and TypeDoc
+npm run pages         # compile src/ and write the pages into public/ (test and serve do it first)
+npm run test          # all tests, including a browser smoke test
+npm run typecheck     # check the types (TypeScript) without compiling
+npm run lint          # look for likely mistakes (ESLint, typescript-eslint)
+npm run format        # format files with Prettier
+npm run format-check  # check formatting without changing files
+npm run check         # test, typecheck, lint and the format check
+npm run docs          # the API documentation (TypeDoc) in api-docs/out/; published at <site>/api/ beside the app
+npm run clean         # delete what npm run pages and npm run docs wrote
+npm run serve         # the app at http://localhost:8000/, with your server (catalog proxy and sync) beside it
+npm run               # list all scripts
 ```
-
-On Windows without make, `.\make.ps1 test` (or `check`, `pages`, `typecheck`, `lint`, `docs`, `clean`, `serve`, `help`) runs the same commands in PowerShell.
 
 ![Home: the book you are listening to, with where you are in it, the next book of a series, a missing one, and what you finished last](docs/images/home.png)
 
@@ -99,7 +99,7 @@ page on Open Library, Wikidata or Hardcover, or its ISBN.
 - [Goodreads](docs/goodreads.md): importing from and exporting to Goodreads
 - [Hardcover](docs/hardcover.md): comparing with your Hardcover shelves, and putting books and dates listened on them
 - [AudiobookDB](docs/audiobookdb.md): finding your books on AudiobookDB, comparing with your shelves there, and putting books on them
-- [Your server](docs/server.md): an optional Cloudflare Worker of your own (or `make serve`) for the catalogs that don't answer web pages,
+- [Your server](docs/server.md): an optional Cloudflare Worker of your own (or `npm run serve`) for the catalogs that don't answer web pages,
   which can also sync your devices
 - [Merge a backup from another device](docs/backups.md): combining two catalogs that both changed
 - [How imports avoid clobbering your edits](docs/imports.md): the comparison an import shows, comparing a series or an author with several catalogs at once, and how imported books are matched and merged

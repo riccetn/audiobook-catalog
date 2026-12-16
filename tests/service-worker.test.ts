@@ -217,7 +217,7 @@ test('on this computer the network goes first, and the cache answers offline', a
 	assert.equal(await sw.get('store.js'), 'fresh /app/store.js');
 });
 
-test('make pages clears what it built before (the scripts, the stylesheet and the fonts), never the vendored library or the API docs beside them', () => {
+test('npm run pages clears what it built before (the scripts, the stylesheet and the fonts), never the vendored library or the API docs beside them', () => {
 	for (const file of ['store.js', 'store.js.map', 'modules/book.js', 'modules/book.js.map', 'sw.js', 'sw-app.js'])
 		assert.equal(builtBefore(file), true, file);
 	// the stylesheet joined from src/styles/, and the fonts copied from fonts/, so a partial or font taken out goes too
@@ -237,7 +237,7 @@ test('make pages clears what it built before (the scripts, the stylesheet and th
 		assert.equal(builtBefore(file), false, file);
 });
 
-test('make pages writes the files to cache, every file served but the source maps and the API docs, and the version, a hash of them', () => {
+test('npm run pages writes the files to cache, every file served but the source maps and the API docs, and the version, a hash of them', () => {
 	const written = fs.readFileSync(path.join(site, 'sw-app.js'), 'utf8');
 	const files = fs
 		.readdirSync(site, {recursive: true, encoding: 'utf8'})

@@ -1,6 +1,6 @@
 // Browser smoke tests: the pages themselves (the shell, the theme, the addresses), browsing the series and books, and
 // a book and its editions on its page and its Edit page. The pages run in Node against a fake DOM (boot() in smoke.ts).
-// Run with:  make test
+// Run with:  npm run test
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -112,7 +112,7 @@ test('the stylesheet is written from the partials in src/styles/, in name order,
 		.sort();
 	assert.equal(partials[0], '00-layers.css');
 	const css = read('styles.css');
-	assert.equal(css, stylesheet(), 'public/styles.css is what make pages writes from the partials now');
+	assert.equal(css, stylesheet(), 'public/styles.css is what npm run pages writes from the partials now');
 	let at = 0;
 	for (const partial of partials) {
 		const text = fs.readFileSync(path.join(styles, partial), 'utf8').trim();

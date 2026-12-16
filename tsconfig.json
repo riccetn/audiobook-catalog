@@ -1,5 +1,5 @@
 {
-	"//": "The app: src/ compiled into public/ (make pages), where the browser loads it, with a source map beside each file that holds the TypeScript, so DevTools shows and steps through src/.",
+	"//": "The app: src/ compiled into public/ (npm run pages), where the browser loads it, with a source map beside each file that holds the TypeScript, so DevTools shows and steps through src/.",
 	"compilerOptions": {
 		"strict": true,
 		"target": "es2022",

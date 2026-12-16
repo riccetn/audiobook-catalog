@@ -1,6 +1,6 @@
 // Browser smoke tests: keeping the catalog in this browser, imports, backups, removing books, ids, the Edit
 // series page and duplicates. The pages run in Node against a fake DOM (boot() in smoke.ts).
-// Run with:  make test
+// Run with:  npm run test
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Book} from '#app/modules/book.js';

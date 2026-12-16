@@ -1,6 +1,6 @@
 # Fonts
 
-The app's two typefaces, served with it from `public/fonts/` (`make pages` copies the `.woff2` files there, and the
+The app's two typefaces, served with it from `public/fonts/` (`npm run pages` copies the `.woff2` files there, and the
 service worker caches them with the rest of the app, so they work offline). `src/styles/20-fonts.css` declares them
 with `@font-face`.
 

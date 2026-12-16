@@ -1,4 +1,4 @@
-// Builds public/ (make pages): it compiles the app's TypeScript in src/ into public/ with tsc (tsconfig.json, and
+// Builds public/ (npm run pages): it compiles the app's TypeScript in src/ into public/ with tsc (tsconfig.json, and
 // tsconfig.sw.json for the service worker), each .js with a source map beside it, and writes the pages from the Liquid
 // templates in templates/ (with what the compiled catalog classes say of the external catalogs): each page in templates/pages/ fills in templates/layout.liquid, which holds what every page
 // shares (the <head>, the title, and the app's shell: the sidebar with the nav, which is NAV below, and the phone's
@@ -98,7 +98,7 @@ export function stylesheet() {
 		.filter(f => f.endsWith('.css'))
 		.sort();
 	return [
-		'/* Written by make pages (build.mjs) from the partials in src/styles/, joined in name order: edit those. */',
+		'/* Written by npm run pages (build.mjs) from the partials in src/styles/, joined in name order: edit those. */',
 		...partials.map(f => `\n/* src/styles/${f} */\n${fs.readFileSync(path.join(styles, f), 'utf8').trimEnd()}\n`),
 	].join('\n');
 }
@@ -154,7 +154,7 @@ async function build() {
 		const text = fs.readFileSync(file, 'utf8');
 		fs.writeFileSync(
 			path.join(site, 'vendor', to),
-			`// Copied from node_modules/${from} by make pages (build.mjs).\n${text}`,
+			`// Copied from node_modules/${from} by npm run pages (build.mjs).\n${text}`,
 		);
 	}
 
@@ -165,7 +165,7 @@ async function build() {
 		fs.copyFileSync(path.join(fonts, font), path.join(site, 'fonts', font));
 
 	// What the service worker caches: every file served but itself, what this writes, hidden files, the source maps
-	// (DevTools asks for them only while it is open) and the API docs make docs may have put in api/, so a file added
+	// (DevTools asks for them only while it is open) and the API docs npm run docs may have put in api/, so a file added
 	// to public/ or taken out of it needs nothing more. The version is a
 	// hash of them all, so a deploy that changes any of them changes sw-app.js, which tells the browser to fetch the app again.
 	const APP_FILE = 'sw-app.js';
@@ -187,7 +187,7 @@ async function build() {
 	fs.writeFileSync(
 		path.join(site, APP_FILE),
 		[
-			"// Written by make pages (build.mjs): the app's files, which sw.js caches, and their hash, which it names its cache by.",
+			"// Written by npm run pages (build.mjs): the app's files, which sw.js caches, and their hash, which it names its cache by.",
 			`self.APP_VERSION = '${version}';`,
 			`self.APP_FILES = ${JSON.stringify(['./', ...files])};`,
 			'',
