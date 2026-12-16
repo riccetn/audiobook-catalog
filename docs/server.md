@@ -18,7 +18,7 @@ pages, only with the key) and hands it to one of them. It runs in two places, wi
 - **On Cloudflare**, as a Worker on the free plan (100,000 requests a day), for your phone and every other browser.
   The synced copy is kept in a D1 database. It serves the app too, at its own address, beside GitHub Pages.
   [Setting it up](#on-cloudflare).
-- **On your computer**, with `make serve`, which serves the app's pages too. The synced copy is kept in a SQLite
+- **On your computer**, with `npm run serve`, which serves the app's pages too. The synced copy is kept in a SQLite
   file. [Running it](#on-your-computer).
 
 It is optional: everything else works without it, and catalogs that need the proxy are just not asked.
@@ -26,7 +26,7 @@ It is optional: everything else works without it, and catalogs that need the pro
 ## On your computer
 
 ```sh
-make serve       # .\make.ps1 serve on Windows; node server/serve.mjs after make pages
+npm run serve
 ```
 
 This serves the app at `http://127.0.0.1:8000/` and the server at the same address (`server/serve.mjs`, Node
@@ -36,11 +36,11 @@ and prints it. In the app, open _Import & sync_, and under **Your server** paste
 key, then press **Save server**.
 
 - **The key and origins** are read from `server/.dev.vars` (`SERVER_KEY=...`, and `ALLOWED_ORIGINS` if you want
-  other pages than `make serve`'s), or from environment variables of those names. Git ignores this file.
+  other pages than `npm run serve`'s), or from environment variables of those names. Git ignores this file.
 - **Synced copies** are kept in `server/.local/sync.sqlite`, which git ignores. It runs the same SQL as D1, so
   everything under [Syncing devices](#syncing-devices) works here too. Delete the file to start over.
-- **Another port or your network:** `make serve PORT=8080`, or `HOST=0.0.0.0` to listen on your network
-  (`.\make.ps1 serve -Port 8080 -Bind 0.0.0.0`). The app saves a server only with https, but for this computer, so
+- **Another port or your network:** `PORT=8080 npm run serve`, or `HOST=0.0.0.0` to listen on your network
+  (PowerShell: `$env:PORT=8080; $env:HOST="0.0.0.0"; npm run serve`). The app saves a server only with https, but for this computer, so
   a phone needs it served over https, for example with `tailscale serve`.
 
 ## On Cloudflare
@@ -54,7 +54,7 @@ You need a free Cloudflare account and a [supported Node version](../README.md).
    ```sh
    npm install
    npx cf auth login       # sign in once, including if you've signed in with Wrangler before
-   make deploy-server      # .\make.ps1 deploy-server on Windows
+   npm run deploy:server
    ```
 
    It prints the address: `https://audiobook-catalog-proxy.<subdomain>.workers.dev` (the Worker keeps the name
@@ -81,8 +81,8 @@ Do step 4 in each browser you use, for example your phone. Like the Hardcover to
 kept in that browser only and never put in a backup. Any other page on the same site can read them too, so
 the same advice applies as for the [Hardcover token](hardcover.md).
 
-`make deploy-server` rebuilds the pages before calling `cf deploy`. To validate the deployment locally, run
-`make pages` (or `.\make.ps1 pages`) and then `npm run deploy:server -- --dry-run`.
+`npm run deploy:server` rebuilds the pages before calling `cf deploy`. To validate the deployment locally, run
+`npm run deploy:server -- --dry-run`.
 
 For a proxy-only Worker set up in the Cloudflare dashboard, use _Workers & Pages → Create → Worker_, paste the files
 of `server/` into its editor and deploy. Under _Settings → Variables and Secrets_ add `SERVER_KEY` as a secret and
@@ -102,7 +102,7 @@ Each address keeps its own catalog, as each browser does: the app at the Worker'
 catalog over with **Sync now**, or with Export there and Restore here. GitHub Pages keeps publishing the app as
 before, and its pages use the same server.
 
-`make deploy-server` deploys the pages `make pages` last wrote into `public/`. To deploy on every push to `main`
+`npm run deploy:server` deploys the pages `npm run pages` last wrote into `public/`. To deploy on every push to `main`
 instead, as GitHub Pages does, give the repository two secrets (_Settings → Secrets and variables → Actions_), and
 `.github/workflows/server.yml` deploys with them; without them it does nothing:
 
@@ -124,7 +124,7 @@ curl -H "X-Server-Key: <your key>" https://audiobook-catalog-proxy.<subdomain>.w
 ## What it will and won't do
 
 - **Only your pages.** It answers only the app it serves itself and the origins in `ALLOWED_ORIGINS` (in
-  `cloudflare.config.ts`): the app on GitHub Pages and `make serve`.
+  `cloudflare.config.ts`): the app on GitHub Pages and `npm run serve`.
 - **Only with the key.** Every request needs the server's key (the `SERVER_KEY` secret on Cloudflare), so a
   copy of the address alone is no use to anyone. The key is never in the repository.
 - **The proxy reaches only these catalogs.** A request names a catalog and a path in its API
@@ -146,7 +146,7 @@ curl -H "X-Server-Key: <your key>" https://audiobook-catalog-proxy.<subdomain>.w
 
 The server keeps one copy of your catalog, so your devices can sync through it: in a D1 database on Cloudflare
 (its SQLite, free on the same plan: 5 GB, and far more reads and writes a day than syncing needs), or in a SQLite file
-with `make serve`. Once you save the server and passphrase, each device automatically uploads saved edits and
+with `npm run serve`. Once you save the server and passphrase, each device automatically uploads saved edits and
 checks for updates about every 15 seconds while the app is running. It also checks when the app opens, regains
 focus or reconnects. **Sync now** under **Sync between devices** on _Import & sync_ checks immediately.
 
@@ -164,7 +164,7 @@ focus or reconnects. **Sync now** under **Sync between devices** on _Import & sy
 
 ### Setting it up
 
-1. Deploy the server with `make deploy-server` ([On Cloudflare](#on-cloudflare)), or run `make serve`.
+1. Deploy the server with `npm run deploy:server` ([On Cloudflare](#on-cloudflare)), or run `npm run serve`.
 2. On each device, open _Import & sync_, save the server (above) if it isn't yet, and under **Sync between
    devices** type the same passphrase and press **Save passphrase**. (A phone can take both from the PC's
    **Set up another device** QR code, [On your phone](phone.md#settings-by-qr-code).) A long one is best: anyone with the copy
@@ -185,18 +185,18 @@ npx cf d1 list --name audiobook-catalog-sync
 npx cf d1 query <database-id> --sql "DELETE FROM sync"
 ```
 
-With `make serve`, stop it and delete `server/.local/sync.sqlite`.
+With `npm run serve`, stop it and delete `server/.local/sync.sqlite`.
 
 The copy can be up to about 1.9 MB as sent (a row of D1 holds 2 MB), which, compressed, is a catalog of many
 thousands of books; past that, the sync says the catalog is too big.
 
 ## Changing it
 
-- **A new key:** repeat the `cf workers secrets update` command above (or edit `server/.dev.vars` for `make serve`),
+- **A new key:** repeat the `cf workers secrets update` command above (or edit `server/.dev.vars` for `npm run serve`),
   then save the new key in the app.
 - **The app served from somewhere else:** add its origin (`https://name.example`, no path) to
-  `ALLOWED_ORIGINS` in `cloudflare.config.ts` and deploy again with `make deploy-server`.
-- **After `git pull`:** if anything in `server/` or the app changed, deploy it again with `make deploy-server` (the
+  `ALLOWED_ORIGINS` in `cloudflare.config.ts` and deploy again with `npm run deploy:server`.
+- **After `git pull`:** if anything in `server/` or the app changed, deploy it again with `npm run deploy:server` (the
   workflow does this on every push to `main` once it has its secrets). A server
   deployed before the proxy moved under `/proxy/` makes **Check** say it's _from before this version_, and the
   catalogs that need the proxy fail, until you do. One deployed before AudiobookDB's shelves were added refuses
@@ -211,13 +211,13 @@ _Import & sync_ says it in a word (_Refused the key_, _Not answering_, _Out of d
 - _your server refused the key_: the key saved in the app isn't the server's `SERVER_KEY`.
 - _could not reach your server_: the address is wrong, the server isn't deployed or running, or it doesn't allow
   this page. A browser can't tell those apart, so check `ALLOWED_ORIGINS` too.
-- _your server is from before this version_: deploy it again with `make deploy-server`.
+- _your server is from before this version_: deploy it again with `npm run deploy:server`.
 - _your server answered 500_: the server has no `SERVER_KEY` yet.
 
 And after **Sync now**:
 
 - _sync is not set up on your server_: the Worker has no D1 database bound as `SYNC_DB`: deploy it with
-  `make deploy-server`.
-- _your server is from before sync_: deploy it again with `make deploy-server`.
+  `npm run deploy:server`.
+- _your server is from before sync_: deploy it again with `npm run deploy:server`.
 - _the passphrase does not open the synced copy_: this browser's passphrase isn't the one the copy was sent with.
 - _another device changed these too_: pick whose version to keep, with the buttons below it.

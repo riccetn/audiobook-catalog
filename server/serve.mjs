@@ -1,4 +1,4 @@
-// The app's server on this computer (make serve, or node server/serve.mjs): the pages from public/, and the same
+// The app's server on this computer (npm run serve, or node server/serve.mjs): the pages from public/, and the same
 // routes the Cloudflare Worker answers (worker.js's `handle`): the catalog proxy under /proxy/ and sync at /sync,
 // with the synced copy in a SQLite file (server/.local/sync.sqlite) in place of D1. A request for a file in public/
 // gets the file, as Cloudflare answers its static assets first; anything else goes to `handle`.

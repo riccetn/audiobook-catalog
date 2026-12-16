@@ -1,6 +1,6 @@
 // Browser smoke tests: installing the app, the other catalogs (Hardcover, AudiobookDB, Audible, Open Library: their
 // ids on a book's page, Fill in, imports and comparisons), your server and syncing devices. The pages run in Node against a fake DOM (boot() in smoke.ts).
-// Run with:  make test
+// Run with:  npm run test
 import test from 'node:test';
 import {Backup} from '#app/modules/backup.js';
 import {CatalogSync} from '#app/modules/catalog-sync.js';
@@ -64,7 +64,7 @@ test("the app can be installed: the manifest's icons exist, and the service work
 		new RegExp(`<meta name="theme-color" content="${ground}" media="\\(prefers-color-scheme: light\\)">`),
 	);
 	assert.match(read('icons/icon.svg'), /<rect width="512" height="512" rx="116" fill="#141414"\/>/);
-	// make pages writes the list sw.js caches (sw-app.js) from what public/ holds.
+	// npm run pages writes the list sw.js caches (sw-app.js) from what public/ holds.
 	const cached = JSON.parse(read('sw-app.js').match(/self\.APP_FILES = (\[.*\]);/)![1]);
 	for (const file of cached.filter((f: any) => f !== './')) assert.ok(fs.existsSync(path.join(site, file)), file);
 	/** What the pages use: themselves, the modules they import, what their <head> and the manifest name, and what
@@ -92,11 +92,11 @@ test("the app can be installed: the manifest's icons exist, and the service work
 		assert.ok(used.has(file), `public/${file} is served and cached, but no page uses it`);
 });
 test('every page is written from its template, with the shared nav marking where it is', () => {
-	// The pages in public/ are written by make pages (build.mjs), so a missing one means it wasn't run.
+	// The pages in public/ are written by npm run pages (build.mjs), so a missing one means it wasn't run.
 	const templates = fs.readdirSync(path.join(root, 'templates', 'pages')).map(f => f.replace(/\.liquid$/, '.html'));
 	assert.deepEqual(templates.sort(), [...ALL_PAGES, ...MOVED_PAGES].sort());
 	for (const page of ALL_PAGES) {
-		assert.ok(fs.existsSync(path.join(site, page)), `public/${page} is missing: run make pages`);
+		assert.ok(fs.existsSync(path.join(site, page)), `public/${page} is missing: run npm run pages`);
 		const html = read(page);
 		for (const link of PAGES) assert.ok(html.includes(`<a href="${link}"`), `${page} links to ${link}`);
 		assert.equal(html.match(/class="current"/g)?.length, 1, `${page} marks one link of its sidebar current`);
@@ -557,7 +557,7 @@ test('another device is set up from a QR code of the settings saved here, and as
 	assert.equal(other.storage.get('audiobook-catalog-sync-passphrase'), undefined);
 	assert.equal(other.ctx.location.hash, '');
 
-	// a page on this computer only (make serve) links to the server, which serves the app too; without one it can't
+	// a page on this computer only (npm run serve) links to the server, which serves the app too; without one it can't
 	const local = await boot({
 		page: 'import.html',
 		storage: new Map(saved),
@@ -2371,7 +2371,7 @@ test('AudiobookDB needs the proxy, says when the proxy is out of date, and says 
 	await idle();
 	assert.match(
 		stale.els.importPreviewBody.innerHTML,
-		/Couldn't compare: your server refused it \(400\): deploy it again \(make deploy-server\) to bring it up to date/,
+		/Couldn't compare: your server refused it \(400\): deploy it again \(npm run deploy:server\) to bring it up to date/,
 	);
 });
 test("a book's details link an edition's ASIN to Audible and its Goodreads id to Goodreads; its card leaves editions out", async () => {

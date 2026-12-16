@@ -23,7 +23,7 @@ export class FileExporter {
 	static VIA = 'CSV file';
 	/** The Download button's title on Import & sync. */
 	static PANEL_TITLE = '';
-	/** What the Export row says below its button, as the page's HTML (make pages writes it). */
+	/** What the Export row says below its button, as the page's HTML (npm run pages writes it). */
 	static PANEL_NOTE = '';
 
 	/** @returns the exporter's class, with what it says of its file */

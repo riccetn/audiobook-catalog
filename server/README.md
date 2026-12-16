@@ -7,14 +7,14 @@ that Node runs directly and `cf` bundles for Cloudflare (`tsconfig.server.json` 
   answer web pages (AudiobookDB, Audible, BookBrainz, ISFDB). It only reaches those APIs, and your AudiobookDB API
   key, when the app sends one, goes only to the AudiobookDB paths that need it (`keyed`) and is never stored.
 - `sync.ts`: sync (`/sync`), one encrypted copy of the catalog that devices sync with, in a D1 database (`SYNC_DB`)
-  or, with `make serve`, a SQLite file (`sqlite-d1.ts`). It runs the same SQL in both.
+  or, with `npm run serve`, a SQLite file (`sqlite-d1.ts`). It runs the same SQL in both.
 
 The rest:
 
 - `worker.ts`: the Cloudflare Worker. `handle` answers only the app's origins (`ALLOWED_ORIGINS`), only with the key
   (the `SERVER_KEY` secret, `X-Server-Key`), and routes the request to the proxy or sync; it is what the tests run
   (`tests/server.test.ts`) and what `serve.mjs` runs.
-- `serve.mjs`: `make serve`, the app's pages from `public/` and the server beside them on this computer, with the
+- `serve.mjs`: `npm run serve`, the app's pages from `public/` and the server beside them on this computer, with the
   key in `.dev.vars` and the synced copy in `.local/sync.sqlite` (both git-ignored). Node 22.18 or later.
 - `../cloudflare.config.ts` sets the Worker's name, `ALLOWED_ORIGINS`, and the D1 binding by database name.
   `../vite.config.ts` enables Cloudflare's Vite plugin, which packages the Worker and the generated pages from `public/`.
@@ -24,6 +24,6 @@ Run these commands from the repository root. See [docs/server.md](../docs/server
 ```sh
 npm install
 npx cf auth login
-make deploy-server
+npm run deploy:server
 npx cf workers secrets update SERVER_KEY --worker audiobook-catalog-proxy --type secret_text
 ```

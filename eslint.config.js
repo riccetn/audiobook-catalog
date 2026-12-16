@@ -1,4 +1,4 @@
-// ESLint's recommended rules, and typescript-eslint's for the TypeScript (make lint). Formatting is left to Prettier;
+// ESLint's recommended rules, and typescript-eslint's for the TypeScript (npm run lint). Formatting is left to Prettier;
 // these catch mistakes.
 import js from '@eslint/js';
 import globals from 'globals';
@@ -8,7 +8,7 @@ import tseslint from 'typescript-eslint';
 const UNUSED = ['error', {argsIgnorePattern: '^_'}];
 
 export default [
-	// What make pages compiles from src/ and make docs writes, and the library make pages copies from node_modules.
+	// What npm run pages compiles from src/ and npm run docs writes, and the library npm run pages copies from node_modules.
 	{ignores: ['public/', 'api-docs/out/', '.cloudflare/', '.wrangler/']},
 	js.configs.recommended,
 	{rules: {'no-unused-vars': UNUSED}},
@@ -27,7 +27,7 @@ export default [
 	// The app's server runs as a Cloudflare Worker, whose globals are a service worker's; its .mjs files run in Node.
 	{files: ['server/**/*.ts'], languageOptions: {globals: globals.serviceworker}},
 	{
-		files: ['tests/**/*.ts', 'build.mjs', 'server/**/*.mjs', 'eslint.config.js'],
+		files: ['tests/**/*.ts', 'build.mjs', 'clean.mjs', 'server/**/*.mjs', 'eslint.config.js'],
 		languageOptions: {globals: globals.node},
 	},
 ];

@@ -80,7 +80,7 @@ export class CatalogConnectors {
 
 	/**
 	 * The catalogs with a card on Import & sync, each once, in the order they are listed above, with what its
-	 * card holds: its importer, exporter and shelf sync (null for none). make pages writes the cards from this.
+	 * card holds: its importer, exporter and shelf sync (null for none). npm run pages writes the cards from this.
 	 */
 	static panels(): CatalogPanel[] {
 		const keys = [

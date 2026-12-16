@@ -7,17 +7,17 @@ read them for workflows and the data format. This file covers what you need to c
 
 A personal audiobook catalog: static pages (`index.html` (Home), `library.html`, `series.html`, `book.html`, `edit.html`, `tidy.html` (Tidy up), `import.html` (Import & sync), `people.html`,
 `author.html`, `narrator.html`, `publisher.html`, `places.html`, `place.html`, `insights.html`, sharing `styles.css`; and `books.html`, `authors.html`, `narrators.html`, `publishers.html`, `duplicates.html` and `stats.html`, pages that moved, which send their address on) that run entirely in the browser and keep the catalog in IndexedDB. There is
-no server code in the app and no command line: any static server (`make serve`, GitHub Pages) serves the pages, and
-Node is only used to write the pages, run the tests and run `make serve`.
+no server code in the app and no command line: any static server (`npm run serve`, GitHub Pages) serves the pages, and
+Node is only used to write the pages, run the tests and run `npm run serve`.
 
-Everything that is served lives in `public/` (pages, modules, `styles.css`, the PWA files, `icons/` (with `icons/ui/`, the UI's icons), `fonts/` and `vendor/`, the fonts and the QR code library `make pages` copies; the published site adds the API docs at `api/`),
+Everything that is served lives in `public/` (pages, modules, `styles.css`, the PWA files, `icons/` (with `icons/ui/`, the UI's icons), `fonts/` and `vendor/`, the fonts and the QR code library `npm run pages` copies; the published site adds the API docs at `api/`),
 and nothing else goes there: `src/`, `docs/`, `templates/`, `tests/`, `api-docs/`, `server/` and the root's `fonts/` stay outside it, so they are never served.
 The one piece that runs elsewhere is the optional server (`server/`, below: the catalog proxy and sync), a Cloudflare Worker the user deploys
-themselves, or `make serve` on their computer; the app never needs it.
+themselves, or `npm run serve` on their computer; the app never needs it.
 The app is TypeScript in `src/`, compiled into `public/`; the module names below are the names they are served and
 imported under (`store.js` is `src/store.ts`, `modules/book.js` is `src/modules/book.ts`).
 
-`make pages` (`build.mjs`) builds `public/`: it compiles `src/` with `tsc` (`tsconfig.json`, and `tsconfig.sw.json` for `sw.ts`
+`npm run pages` (`build.mjs`) builds `public/`: it compiles `src/` with `tsc` (`tsconfig.json`, and `tsconfig.sw.json` for `sw.ts`
 with the worker's globals) into `public/*.js` and `public/modules/*.js`, each with a source map (`.js.map`, the TypeScript inside
 it, so DevTools shows `src/`; not in `sw-app.js`, so not cached when the app installs, though `sw.js` keeps a copy of any file of its origin it fetches, a map DevTools asked for too), after clearing out what it built before (`builtBefore`: the scripts, `styles.css` and `fonts/`; not `vendor/` or the API docs' own in `api/`); a type error stops it.
 Then it renders `templates/pages/<name>.liquid` with
@@ -35,19 +35,19 @@ layout as `nav_groups`/`tab_bar`; a link in the tab bar is `li.inTabs`), Tidy up
 `.themeSwitch` with a button per `data-pick` `system`/`light`/`dark`, `aria-pressed`) beside `<main id="main">`; an icon rail from 721 to 1080px (the labels said,
 not shown, each link's `title` its tooltip); at 720px and less `nav.tabBar` (fixed, safe-area padded; `--tabbar` is what it covers, which the Edit page's
 change pill and Import's sticky buttons stay above) whose `#moreBtn` opens the sidebar as a sheet (`.side.open`, `#sheetShade`, `main` `inert`). Cross-page view
-transitions (`@view-transition`, only under `prefers-reduced-motion: no-preference`; the sidebar and tab bar named so they stay still). `make test` and `make serve` build first, and so do both workflows.
+transitions (`@view-transition`, only under `prefers-reduced-motion: no-preference`; the sidebar and tab bar named so they stay still). `npm run test` and `npm run serve` build first, and so do both workflows.
 
 - TypeScript (strict), compiled by `tsc` alone: no framework, no bundler, no minifying, **no npm packages in the app or the tests** but one: the QR code
   library `qrcode-generator` (a dependency, which the user allowed for _Set up another device_), which `build.mjs` copies from `node_modules/`
   into `public/vendor/qrcode.mjs` (git-ignored, not linted; its types are `src/vendor/qrcode.d.mts`, from the package's) and `import.js` loads with `import()` when a code is shown.
   `package.json` says `"type": "module"` and its devDependencies are tools only, never served or imported by the app or tests:
-  Liquid (`liquidjs`, `make pages`), TypeScript with Node's types (`@types/node`, for the tests) (`make pages`, `make typecheck`), ESLint with `@eslint/js`, `globals` and `typescript-eslint` (`make lint`), Prettier (`make format`)
-  and TypeDoc (`make docs`); don't add others, use Node built-ins in tests. TypeScript is 6, not 7: typescript-eslint and TypeDoc need its JS API, which 7 lacks.
+  Liquid (`liquidjs`, `npm run pages`), TypeScript with Node's types (`@types/node`, for the tests) (`npm run pages`, `npm run typecheck`), ESLint with `@eslint/js`, `globals` and `typescript-eslint` (`npm run lint`), Prettier (`npm run format`)
+  and TypeDoc (`npm run docs`); don't add others, use Node built-ins in tests. TypeScript is 6, not 7: typescript-eslint and TypeDoc need its JS API, which 7 lacks.
 - `tsconfig.json`: `strict`, `verbatimModuleSyntax` (a type alone comes in with `import type`, which the compiled file leaves out), `rootDir` `src`, `outDir` `public`,
   `sourceMap` with `inlineSources`. Modules import each other by their served names (`'./book.js'`), which TypeScript finds as `.ts`.
-- The tests are TypeScript (`tests/*.ts`), run as they are, as the server's are (Node strips the types: `erasableSyntaxOnly`), and checked by `make typecheck`
+- The tests are TypeScript (`tests/*.ts`), run as they are, as the server's are (Node strips the types: `erasableSyntaxOnly`), and checked by `npm run typecheck`
   (`tsconfig.tests.json`, strict, with `@types/node`); they import each other by their `.ts` names (`./smoke.ts`). They import the app as `#app/modules/book.js`
-  (package.json's `imports`): Node loads what `make pages` compiled into `public/`, and the checker reads the types from `src/modules/book.ts`. `any` is fine for a
+  (package.json's `imports`): Node loads what `npm run pages` compiled into `public/`, and the checker reads the types from `src/modules/book.ts`. `any` is fine for a
   record or a catalog's answer as stored (and a fake's state), `!` where a test reads what it expects to be there (an element, a book it saved).
   `build.mjs` stays JavaScript (`.mjs`).
 - ES modules everywhere (`import`/`export`, never `require`/`module.exports`). Each page loads only
@@ -61,31 +61,28 @@ transitions (`@view-transition`, only under `prefers-reduced-motion: no-preferen
 ## Commands
 
 ```sh
-make pages      # node build.mjs: compile src/ into public/ with tsc, write public/*.html from templates/ and public/styles.css from src/styles/, copy fonts/ (needs `npm install` once)
-make test       # make pages, then node --experimental-vm-modules --enable-source-maps --test tests/*.test.ts  (all suites, incl. the browser smoke test)
-make typecheck  # tsc --noEmit -p tsconfig.json and -p tsconfig.sw.json, and tsc -p tsconfig.server.json and -p tsconfig.tests.json; needs `npm install` once
-make lint       # eslint . with the recommended rules and typescript-eslint's (eslint.config.js; public/ is ignored); needs `npm install` once
-make format     # prettier --write . (.prettierrc.json, .prettierignore); needs `npm install` once
-make format-check  # prettier --check ., what make check runs
-make check      # test, typecheck, lint and format-check, what CI runs; run it before a PR
-make docs       # TypeDoc: the API documentation from the doc comments, into api-docs/out/ (git-ignored; API_DOCS=<folder> for another)
-make clean      # delete what make pages and make docs wrote (the git-ignored pages, scripts, styles.css, public/vendor/, public/fonts/, public/api/ and api-docs/out/)
-make deploy-server  # build the pages and run cf deploy with the sync D1 database bound by name
-make serve      # make pages, then node server/serve.mjs: public/ and the server on http://127.0.0.1:8000/ (PORT=, HOST=; key in server/.dev.vars, sync in server/.local/sync.sqlite)
-node --test tests/catalog.test.ts             # one suite (it runs the compiled public/, so make pages after editing src/ or a template) (the smoke test needs --experimental-vm-modules too)
+npm run pages      # node build.mjs: compile src/ into public/ with tsc, write public/*.html from templates/ and public/styles.css from src/styles/, copy fonts/ (needs `npm install` once)
+npm run test       # npm run pages, then node --experimental-vm-modules --enable-source-maps --test tests/*.test.ts  (all suites, incl. the browser smoke test)
+npm run typecheck  # tsc --noEmit -p tsconfig.json and -p tsconfig.sw.json, and tsc -p tsconfig.server.json and -p tsconfig.tests.json; needs `npm install` once
+npm run lint       # eslint . with the recommended rules and typescript-eslint's (eslint.config.js; public/ is ignored); needs `npm install` once
+npm run format     # prettier --write . (.prettierrc.json, .prettierignore); needs `npm install` once
+npm run format-check  # prettier --check ., what npm run check runs
+npm run check      # test, typecheck, lint and format-check, what CI runs; run it before a PR
+npm run docs       # TypeDoc: the API documentation from the doc comments, into api-docs/out/ (git-ignored; -- --out <folder> for another)
+npm run clean      # delete what npm run pages and npm run docs wrote (the git-ignored pages, scripts, styles.css, public/vendor/, public/fonts/, public/api/ and api-docs/out/)
+npm run deploy:server  # build the pages and run cf deploy with the sync D1 database bound by name
+npm run serve      # npm run pages, then node server/serve.mjs: public/ and the server on http://127.0.0.1:8000/ (PORT=, HOST=; key in server/.dev.vars, sync in server/.local/sync.sqlite)
+node --test tests/catalog.test.ts             # one suite (it runs the compiled public/, so npm run pages after editing src/ or a template) (the smoke test needs --experimental-vm-modules too)
 node --test --test-name-pattern='merge' tests/catalog.test.ts    # one test
 ```
-
-On Windows, where make is usually missing, `.\make.ps1 test` (`check`, `pages`, `typecheck`, `lint`, `docs` (`-Out`), `clean`, `serve` (`-Port`, `-Bind`), `deploy-server`, `help`) runs the same commands;
-keep `make.ps1` in step with the `Makefile` when a command changes.
 
 ESLint looks for mistakes, not formatting, with its recommended rules as they are: a catch that doesn't use the error is
 `catch{`, an empty one holds a comment saying why failing is fine, and an unused parameter starts with `_`; `any` is allowed (`no-explicit-any` off) where the code means whatever a stored record or a catalog's answer holds; where a rule is wrong for one line, `// eslint-disable-next-line <rule> -- <why>`. Prettier formats (`.prettierrc.json`: tabs, single quotes, 120 columns, no spaces inside braces, the CSS partials included; Markdown and YAML
 with two spaces, as `.editorconfig` says; `sample/` and `package-lock.json` are left alone, `.prettierignore`). `npm install` points git at
-`.githooks/` (the `prepare` script), whose `pre-commit` formats and restages the staged files, then runs ESLint on the staged code and, when there is any, the type check, and stops the commit on an error; `make format-check` fails on anything unformatted.
-CI (`.github/workflows/ci.yml`) runs `npm ci`, `make check` and `make docs` on pull requests and on pushes to `main`; `.github/workflows/pages.yml`
-publishes `public/` to GitHub Pages on pushes to `main`, with `make docs API_DOCS=public/api` first, so the API documentation is served at `/api/`;
-`.github/workflows/server.yml` does the same and deploys the server with them (`make deploy-server`), once the repository has its Cloudflare secrets.
+`.githooks/` (the `prepare` script), whose `pre-commit` formats and restages the staged files, then runs ESLint on the staged code and, when there is any, the type check, and stops the commit on an error; `npm run format-check` fails on anything unformatted.
+CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run check` and `npm run docs` on pull requests and on pushes to `main`; `.github/workflows/pages.yml`
+publishes `public/` to GitHub Pages on pushes to `main`, with `npm run docs -- --out public/api` first, so the API documentation is served at `/api/`;
+`.github/workflows/server.yml` does the same and deploys the server with them (`npm run deploy:server`), once the repository has its Cloudflare secrets.
 The docs are written into `public/` only in those workflows: locally they stay in `api-docs/out/` (`sw-app.js` would list them, and the smoke test fails on files in `public/` no page uses).
 
 TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`, with `tsconfig.json`). The doc comments on exports are the API docs.
@@ -221,7 +218,7 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   Hardcover; AudiobookDB's API key, `audiobook-catalog-audiobookdb-key`, sent only through the proxy, with the requests that need it): `savedKey(Client)`,
   `saveKey(Client, key)`, `catalogClient(Client, key)` (asking directly, or through the proxy for `VIA_PROXY`), `keyedClients(Clients)`, your server (localStorage `audiobook-catalog-proxy`, its name from when it was only the proxy, `{url, key}`: `savedServer`, `saveServer` (writes what `savedServer` reads, the address tidied; null removes it),
   `serverAddress` (https, or http on this computer), `fetchFromServer(path, server, {key, body})` with the `X-Server-Key` header (and `X-Catalog-Key` for a catalog key, a POST for a body), and `fetchViaProxy(route, ...)`, the same under `proxy/`; set on Import & sync's _Your server_, `showServer`/`saveServerTyped`/`checkServer`, which asks `ping` and says a server from before `/proxy/` is out of date), `lookupBookId(group, text)` and `lookupIdField`/`lookupIdFields` (for a catalog that `ExternalCatalog.looksUp`, Hardcover: a book's id from its page's address, a series' or person's id from the name in its address, asked through `CatalogConnectors.client(group)`'s `lookupId`, loaded with `import()`; the name is kept when the catalog can't be asked).
-- `src/styles/`: the stylesheet, as partials that `make pages` joins in name order into `public/styles.css` (`build.mjs`'s `stylesheet()`, each after a comment naming it).
+- `src/styles/`: the stylesheet, as partials that `npm run pages` joins in name order into `public/styles.css` (`build.mjs`'s `stylesheet()`, each after a comment naming it).
   `00-layers.css` declares the cascade layers `@layer tokens, base, layout, components, pages, utilities;` and **every rule sits in one of them**
   (a later layer wins whatever the selectors, so a page's rule needs no extra specificity; the smoke test checks it): `10-tokens.css` (the custom properties below),
   `20-fonts.css` (`@font-face` for Archivo and Inter, `public/fonts/`), `30-base.css` (elements: the ground, type, links, form controls and the default `<button>`),
@@ -316,7 +313,7 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   _Last backup_ (`#backupTile`, `showBackupTile`, amber `.due` when `needsBackup`, `#tileExportBtn`), _Synced_ (`#syncTile`, `showSyncTile`: when this browser last synced in `agoText`, `#tileSyncBtn` Sync now,
   else `#tileSyncSetup`, Set up sync, a link to `#syncPanel`, without a server or passphrase) and _Your server_ (`#serverTile`, `showServerTile`: `SERVER_STATE`, a `ServerState`, _Not checked_ until
   `checkServer` asks it, as the page asks nothing on open; a link to `#serverPanel`). Then _Catalogs_: it knows the catalogs only through `CatalogConnectors` and
-  their cards by prefix (`section.catalogCard#<CATALOG>Panel`, `<CATALOG>ImportBtn`, `<CATALOG>ExportBtn`; the cards are written by `make pages` from `CatalogConnectors.panels()`, the classes' `PANEL_TITLE`/`PANEL_NOTE`/`SITES` and a `summary` line, which `build.mjs` hands `templates/pages/import.liquid`: `<CATALOG>CompareBtn` (only for `EVERY_BOOK` syncs),
+  their cards by prefix (`section.catalogCard#<CATALOG>Panel`, `<CATALOG>ImportBtn`, `<CATALOG>ExportBtn`; the cards are written by `npm run pages` from `CatalogConnectors.panels()`, the classes' `PANEL_TITLE`/`PANEL_NOTE`/`SITES` and a `summary` line, which `build.mjs` hands `templates/pages/import.liquid`: `<CATALOG>CompareBtn` (only for `EVERY_BOOK` syncs),
   `<CATALOG>Mark` (`catalogIcon`), `<CATALOG>State` (`showCatalogState`: needs your server, needs your key, or the key saved, `.ok`/`.due`, in place of the summary),
   `<CATALOG>Key`/`KeySave`/`KeyRemove`/`KeyState` in `<CATALOG>KeyRow`, shown while the key is needed or behind `<CATALOG>KeyEdit` (Add key, Change token; `showKeyField`), `showKey`/`saveKeyOf`; every note behind `details.more`).
   Then _Backups and devices_: `#backupPanel`, `#serverPanel`, `#syncPanel`, `#setupPanel` (`.panel.ioPanel`). The comparison an export file's import (`compareExport`), or a shelf sync's Compare
@@ -326,7 +323,7 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   full screen (`showPreview`, `compare-sheet.js`; `forgetPending` when it closes, `closeImportPreview`),
   file exports (`exportFile`), Export / Restore (`Backup.read`) / Merge of backups (previewed in the sheet, `#mergePrefer`),
   and _Sync between devices_ (`runSync(prefer)`, `showSync`, `saveSyncPassphrase`, `showSyncChoice` for what both changed or a catalog made apart),
-  and _Set up another device_ (`showSetupPicks`, the saved settings ticked; `setupLink` (this page's address, or the server's on `make serve`); `showSetupCode`,
+  and _Set up another device_ (`showSetupPicks`, the saved settings ticked; `setupLink` (this page's address, or the server's on `npm run serve`); `showSetupCode`,
   hidden after `SETUP_SHOWN_MS`; the device that opens the link: `takeSettingsFromAddress` clears the address at once and shows `#setupReceived`,
   `saveReceivedSettings` only on its Save).
   Audible's catalog doesn't allow browser requests, so imports don't look series up on Audible (only the Edit page does, through the catalog proxy).
@@ -373,19 +370,19 @@ TypeDoc (`api-docs/typedoc.json`: `src/*.ts` but `sw.ts`, and `src/modules/*.ts`
   cached, and are the only POSTs; the key sent elsewhere is refused (400), never stored. Hardcover never goes through it. `sync.ts` (`handleSync`): the
   one copy of the catalog the pages sync, encrypted by them, in a D1 database (`D1Database`, bound as `SYNC_DB`; `SYNC_SQL`, plain SQLite: one row,
   replaced only over the revision the page read, else 409; at most `MAX_SYNC`; 501 without one). `responses.ts`: `jsonResponse`, `corsHeaders`.
-  `serve.mjs` (`make serve`, Node built-ins only): `public/`'s files first, as Cloudflare's static assets, then `handle` (`startServer`, `publicFile`,
+  `serve.mjs` (`npm run serve`, Node built-ins only): `public/`'s files first, as Cloudflare's static assets, then `handle` (`startServer`, `publicFile`,
   `memoryCache` for the proxy's cache), with `SYNC_DB` a SQLite file through `sqliteD1` (`sqlite-d1.ts`, node:sqlite seen as D1) and the key in
-  `.dev.vars` (`readDevVars`, made and printed when missing). `make deploy-server` runs `cf deploy`, which binds D1 by name.
+  `.dev.vars` (`readDevVars`, made and printed when missing). `npm run deploy:server` runs `cf deploy`, which binds D1 by name.
   `.github/workflows/server.yml` runs it on pushes to `main` with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
   The Worker serves `public/` before invoking `worker.ts`. With `htmlHandling: 'none'`, asset URLs ending in `.html` work in the
   service worker without redirects. `handle` answers `/` with `ASSETS`' `index.html` and allows its own origin alongside
   `ALLOWED_ORIGINS`. It accepts a fetch and cache so the tests can run it in Node. The `.ts` files use erasable TypeScript
-  and import each other by their `.ts` names. `make typecheck` checks them via
+  and import each other by their `.ts` names. `npm run typecheck` checks them via
   `tsconfig.server.json`, and `cf deploy` uses Cloudflare's Vite plugin to bundle them via `vite.config.ts`.
-- `tests/`: `node:test` suites (`*.test.ts`, ESM, TypeScript run as it is). They read the pages and run the modules as written and compiled in `public/`, so they run after `make pages` (`--enable-source-maps` makes a stack trace name the line in `src/`).
+- `tests/`: `node:test` suites (`*.test.ts`, ESM, TypeScript run as it is). They read the pages and run the modules as written and compiled in `public/`, so they run after `npm run pages` (`--enable-source-maps` makes a stack trace name the line in `src/`).
   - `catalog.test.ts`: unit tests of the classes in `modules/` (`Book.fromJSON` in, `JSON.stringify` out, so they compare stored shapes).
   - `service-worker.test.ts`: `sw.js` in a `vm` context with a fake network and `caches` (cache-first, versions, localhost), and `sw-app.js`'s files and hash.
-  - `server.test.ts`: the Worker's `handle` with a fake catalog and cache (what it lets through and refuses), its sync on an in-memory SQLite (`sqliteD1`), and `make serve`'s server on a free port.
+  - `server.test.ts`: the Worker's `handle` with a fake catalog and cache (what it lets through and refuses), its sync on an in-memory SQLite (`sqliteD1`), and `npm run serve`'s server on a free port.
   - `app.smoke.*.test.ts` (`pages`: the shell, Search, the addresses, the Library, series and books; `storage`: keeping the catalog, imports, backups, the Edit page's series and Tidy up's duplicates; `catalogs`: installing, the other catalogs, your server and sync; `people`: People, Insights, places, spelling and what a page reads: files of their own so `node --test` runs them side by side; put a new test in the one its topic is in, and keep them about even, by how long they take), with what they share in `smoke.ts`
     (`boot`, the fake DOM and the helpers, exported; it keeps each module's text and V8 code cache across boots, and `idle()` waits only on the current test's pages): runs a page's real HTML and its modules (`boot({page})`) as `vm.SourceTextModule`s
     (hence `--experimental-vm-modules`) with a hand-rolled fake DOM (the page's `<head>` and `<body>` parsed into elements (`parseBody(html, 'head')`; a `<script>`'s text kept as it is), `document.documentElement` holding both; tests read
@@ -499,7 +496,7 @@ The repo is public; the user's library is not.
   with no data in it (`KEY_HELP`, `FOUND`, a field's label) stays a string, spelled whole.
 - The catalog is stored as compact `JSON.stringify` output (backups are indented for reading).
 - Every function has its parameters' types (and its return type where it isn't plain), a variable that starts empty its type
-  (`const out: string[] = []`), and `make typecheck` passes; a cast (`value as X`) only where the code knows more than the checker, with
+  (`const out: string[] = []`), and `npm run typecheck` passes; a cast (`value as X`) only where the code knows more than the checker, with
   the reason when it isn't plain. No `@ts-ignore`. `catch` gets `unknown`: `errorText(exc)` gives its message.
 - Behavior changes need a test in the matching suite, and a docs update when user-visible
   (`docs/` documents every workflow; keep the README to the essentials).

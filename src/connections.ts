@@ -279,7 +279,7 @@ export function lookupIdFields(
 }
 
 // ------------------------------------------------------------ your server
-// The app's optional server (server/worker.ts: a Cloudflare Worker, or make serve on this computer), when its
+// The app's optional server (server/worker.ts: a Cloudflare Worker, or npm run serve on this computer), when its
 // address and key are saved on Import & sync, does two things: its catalog proxy asks the catalogs whose APIs
 // don't answer web pages (AudiobookDB, Audible, BookBrainz, ISFDB), and it keeps the copy devices sync with.
 // Like the Hardcover token they are kept in this browser only (never in a backup); without them those catalogs
@@ -323,7 +323,7 @@ export function saveServer(server: ServerSettings | null): boolean {
 
 /**
  * The server address typed, tidied (no slash at the end), or '' when it isn't one: https, or http only on this
- * computer (make serve), with no query or password in it.
+ * computer (npm run serve), with no query or password in it.
  */
 export function serverAddress(text: string): string {
 	let url;

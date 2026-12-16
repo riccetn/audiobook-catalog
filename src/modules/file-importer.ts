@@ -29,7 +29,7 @@ export class FileImporter {
 	static SITES: readonly string[] = [];
 	/** The Import button's title on Import & sync. */
 	static PANEL_TITLE = '';
-	/** What the Import row says below its button, as the page's HTML (make pages writes it). */
+	/** What the Import row says below its button, as the page's HTML (npm run pages writes it). */
 	static PANEL_NOTE = '';
 
 	site: string;

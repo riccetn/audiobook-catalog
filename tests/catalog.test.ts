@@ -1,6 +1,6 @@
 // Tests for the catalog's classes (public/modules): tidying, validation, the Audible and Goodreads readers,
 // the merge, comparisons, duplicates, backups and Hardcover.
-// Run with:  make test
+// Run with:  npm run test
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -3730,7 +3730,7 @@ test('AudiobookdbClient sends your key only with what acts for your account, wai
 	const old = audiobookdbClient('abdb-key-1', (route: string, init: any) =>
 		init.key ? new Response('{"error":"This path takes no catalog key."}', {status: 400}) : null,
 	);
-	await assert.rejects(old.client.shelves(), /deploy it again \(make deploy-server\) to bring it up to date/);
+	await assert.rejects(old.client.shelves(), /deploy it again \(npm run deploy:server\) to bring it up to date/);
 });
 
 test("AudiobookDB's release links name each ASIN's site, and an edition gains its ASIN there when it has none", () => {

@@ -1,5 +1,5 @@
 // The app's server (server/worker.js: the catalog proxy and sync), run in Node with a fake catalog behind it and
-// the sync copy in SQLite: what it lets through, and what it refuses; and make serve's local server around it.
+// the sync copy in SQLite: what it lets through, and what it refuses; and npm run serve's local server around it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -340,7 +340,7 @@ test('server: pages and servers from before still work: catalogs at the root, th
 	assert.equal((await handle(ask('/ping', {key: 'old-key'}), {...ENV, PROXY_KEY: 'old-key'}, deps)).status, 401);
 });
 
-test('make serve: the pages from public/, everything else the server, with sync in SQLite', async t => {
+test('npm run serve: the pages from public/, everything else the server, with sync in SQLite', async t => {
 	const {startServer, publicFile, readDevVars, devEnv, memoryCache} = await import('../server/serve.mjs');
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'serve-'));
 	fs.mkdirSync(path.join(root, 'modules'));

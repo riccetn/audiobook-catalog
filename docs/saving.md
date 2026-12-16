@@ -1,9 +1,9 @@
 # Running the app and keeping your catalog
 
 The pages are ES modules, which browsers won't load from a page opened straight from disk (`file://`),
-so serve the `public/` folder, which holds the whole app and nothing else: `make serve` (on http://localhost:8000/,
+so serve the `public/` folder, which holds the whole app and nothing else: `npm run serve` (on http://localhost:8000/,
 listening on 127.0.0.1 only, with [your server](server.md) beside the pages), any other static web server pointed at
-`public/` once `make pages` has written its pages from `templates/`, or GitHub Pages ([On your phone](phone.md)). Apart
+`public/` once `npm run pages` has written its pages from `templates/`, or GitHub Pages ([On your phone](phone.md)). Apart
 from your server's catalog proxy and sync, which are optional, nothing on the server takes part: the pages never ask it
 for anything but themselves, and the rest of the repository (`data/`, `docs/`, `templates/`, `tests/`) is never
 served.

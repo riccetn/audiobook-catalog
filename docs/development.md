@@ -3,12 +3,12 @@
 ## Layout
 
 ```
-templates/            the pages' HTML as Liquid templates, which make pages (build.mjs) writes into public/
+templates/            the pages' HTML as Liquid templates, which npm run pages (build.mjs) writes into public/
   layout.liquid, nav-link.liquid    what every page shares: the <head>, the title, and the app's shell (the sidebar
                         with the nav, the phone's tab bar), whose links build.mjs's NAV lists
   pages/              one template per page (library.liquid becomes public/library.html); a page that moved
                         (books, authors, narrators, publishers) is moved-page.liquid, sending its address on (moved.ts)
-src/                  the app's TypeScript, which make pages compiles into public/ (series.ts becomes public/series.js)
+src/                  the app's TypeScript, which npm run pages compiles into public/ (series.ts becomes public/series.js)
   home.ts             Home (index.html): the book you are listening to, the next books of your series, the books
                         missing from them, what you finished last and this year's listens; it reads only what it
                         shows; an empty catalog's Start your catalog
@@ -55,24 +55,24 @@ src/                  the app's TypeScript, which make pages compiles into publi
   id-fields.ts        the forms' fields for external ids and links, and a catalog's icon (its mark, or its favicon)
   connections.ts      your keys for the catalogs and their clients, and your server
   sw.ts               the service worker, which makes the app installable (on a phone) and usable offline
-  styles/             the stylesheet as partials in cascade layers, which make pages joins into public/styles.css (see Styles)
+  styles/             the stylesheet as partials in cascade layers, which npm run pages joins into public/styles.css (see Styles)
   modules/            the pipeline as classes, one per module: Catalog, Book, Edition, Series, Contributor, the external
                         catalogs (see below), merge, validation (no browser APIs, so the tests run them in Node)
-  vendor/qrcode.d.mts the types of the QR code library make pages copies into public/vendor/
-public/               the app, and all that a static server serves (make serve, GitHub Pages): the pages, scripts, styles.css
-                        and fonts/ make pages writes (not committed), manifest.webmanifest and icons/ (icons/ui/: the
+  vendor/qrcode.d.mts the types of the QR code library npm run pages copies into public/vendor/
+public/               the app, and all that a static server serves (npm run serve, GitHub Pages): the pages, scripts, styles.css
+                        and fonts/ npm run pages writes (not committed), manifest.webmanifest and icons/ (icons/ui/: the
                         UI's icons)
-fonts/                the app's fonts (Archivo and Inter, woff2) with their licenses, which make pages copies into public/fonts/
+fonts/                the app's fonts (Archivo and Inter, woff2) with their licenses, which npm run pages copies into public/fonts/
 package.json          "type": "module" (every .js and .mjs file is an ES module), the tests' #app/ imports, Liquid
                         (the pages), TypeScript with Node's types (@types/node, for the tests), ESLint with
                         typescript-eslint, Prettier and TypeDoc
 tsconfig.json, tsconfig.sw.json, tsconfig.server.json, tsconfig.tests.json    how TypeScript compiles the pages'
                         modules, the service worker on its own, and checks the server and the tests
-api-docs/             TypeDoc's settings (typedoc.json); make docs writes the API documentation into api-docs/out/
+api-docs/             TypeDoc's settings (typedoc.json); npm run docs writes the API documentation into api-docs/out/
 cloudflare.config.ts  the Worker configuration for cf deploy (vite.config.ts enables Cloudflare's Vite plugin)
 server/               the optional server, never served from public/: worker.ts lets a request in and routes it to the
                         catalog proxy (proxy.ts, /proxy/...) or sync (sync.ts, /sync); a Cloudflare Worker or a local server
-                        started with make serve (serve.mjs, with sync in SQLite: sqlite-d1.ts)
+                        started with npm run serve (serve.mjs, with sync in SQLite: sqlite-d1.ts)
 sample/               fictional demo data, used by the tests: the only data committed to git
 tests/                node:test suites (*.test.ts), including the browser smoke test
 ```
@@ -80,9 +80,9 @@ tests/                node:test suites (*.test.ts), including the browser smoke 
 ## Pages
 
 The pages' HTML is written from Liquid templates (`liquidjs`, a development dependency with one dependency of its
-own), so the `<head>` and the app's shell are written once. `make pages` (`node build.mjs`) first compiles `src/`
+own), so the `<head>` and the app's shell are written once. `npm run pages` (`node build.mjs`) first compiles `src/`
 into `public/` (see [Types](#types)), then renders each `templates/pages/<name>.liquid` into `public/<name>.html`;
-`make test` and `make serve` run it first, and so do both workflows. It also joins the stylesheet's partials into
+`npm run test` and `npm run serve` run it first, and so do both workflows. It also joins the stylesheet's partials into
 `public/styles.css` and copies the fonts into `public/fonts/` (see [Styles](#styles)). The written pages, scripts and
 stylesheet are in `.gitignore`: edit the template, the TypeScript or the partial, never what is in `public/`. Last it writes
 `public/sw-app.js` (git-ignored too): every file in `public/` (but `sw.js`, the source maps and the API docs), which the service worker
@@ -124,7 +124,7 @@ The build is strict, so a misspelled variable fails it. Nothing is rendered in t
 
 ## Styles
 
-The stylesheet is written in partials, `src/styles/*.css`, which `make pages` joins in name order into
+The stylesheet is written in partials, `src/styles/*.css`, which `npm run pages` joins in name order into
 `public/styles.css` (`stylesheet()` in `build.mjs`, each after a comment naming it), clearing the one it wrote before.
 The first, `00-layers.css`, names the cascade layers in their order, and every rule of every partial is inside one of
 them (a smoke test checks both):
@@ -157,7 +157,7 @@ Archivo, narrowed, sets titles; Inter everything read, nothing below 12px. The c
 their names and take this look; the design's own (`.btn`, `.pill`, `.chip`, `.seg`, `.icon`) share their rules.
 
 The fonts are served with the app: `fonts/` holds the woff2 files (latin and latin-ext, each a variable font) with
-their OFL licenses and a README naming where they come from, and `make pages` copies the woff2 files into
+their OFL licenses and a README naming where they come from, and `npm run pages` copies the woff2 files into
 `public/fonts/`. The icons are SVG files in `public/icons/ui/` (24×24, a 1.8 stroke with round ends), drawn as a mask
 over the text's color: `<span class="icon i-search" aria-hidden="true"></span>` takes the size and color of the text
 it sits in. Both are app files the service worker caches; the smoke test counts a file the stylesheet names with
@@ -197,7 +197,7 @@ and whether it is asked through the catalog proxy (`VIA_PROXY`); `connections.ts
 
 - its ids and addresses go in `ExternalCatalog` (`external-catalog.ts`), with what its ids can do (below), and a
   proxied API's route in `server/proxy.ts`;
-- its card on Import & sync is written by `make pages` from the classes themselves (`CatalogConnectors.panels()`,
+- its card on Import & sync is written by `npm run pages` from the classes themselves (`CatalogConnectors.panels()`,
   which `build.mjs` hands `templates/pages/import.liquid`): an importer's `SITES`, `VIA`, `PANEL_TITLE` and
   `PANEL_NOTE`, an exporter's `FORMAT`, `PANEL_TITLE` and `PANEL_NOTE`, a shelf sync's `PANEL_NOTE`, its client's
   `KEY_NAME` and `KEY_WORD` (the notes go behind the card's _How this works_; its one line, `summary`, is worked out
@@ -237,17 +237,17 @@ The server's proxy routes (`server/proxy.ts`) are its own list, as it is deploye
 
 ## Tests
 
-- `make test` runs `node --experimental-vm-modules --enable-source-maps --test tests/*.test.ts` on what `make pages`
-  compiled into `public/` (so run that first when you run one suite by hand): the classes (`catalog.test.ts`), the server (`server.test.ts`: the catalog proxy, sync and `make serve`), the service worker (`service-worker.test.ts`),
+- `npm run test` runs `node --experimental-vm-modules --enable-source-maps --test tests/*.test.ts` on what `npm run pages`
+  compiled into `public/` (so run that first when you run one suite by hand): the classes (`catalog.test.ts`), the server (`server.test.ts`: the catalog proxy, sync and `npm run serve`), the service worker (`service-worker.test.ts`),
   and the browser smoke test (`app.smoke.*.test.ts`, split by topic so they run side by side, sharing `smoke.ts`), which executes each page's real modules against a small fake DOM built from
   its HTML and a fake IndexedDB seeded with demo records in the current schema
   (`tests/fake-indexeddb.ts`) (running ES modules in `node:vm` is what needs the flag;
   Node prints an ExperimentalWarning for it, and for `node:sqlite`, which the server's tests use). With the source
   maps, a failure's stack trace names the line in `src/`. They need Node 22.18 or later, which runs the tests' and
   the server's TypeScript as it is.
-- The tests are TypeScript, run as they are (like the server, below) and checked by `make typecheck`
+- The tests are TypeScript, run as they are (like the server, below) and checked by `npm run typecheck`
   (`tsconfig.tests.json`, with Node's types from `@types/node`). They import the app as `#app/modules/book.js`
-  (package.json's `imports`): Node loads what `make pages` compiled into `public/`, and the checker reads the types
+  (package.json's `imports`): Node loads what `npm run pages` compiled into `public/`, and the checker reads the types
   of `src/modules/book.ts`, so the tests run what the browser runs and are checked against the code as written.
   They import each other by their `.ts` names (`./smoke.ts`). `any` is fine for a record or a catalog's answer
   as stored, and `!` where a test reads what it expects to be there (an element on the page, a book it saved): if it
@@ -256,20 +256,20 @@ The server's proxy routes (`server/proxy.ts`) are its own list, as it is deploye
   holds a file no page uses (a page, a module one imports, or what their `<head>`, their stylesheet's `url()`s or the manifest names), as the
   service worker caches all of it, so nothing ends up served by accident.
 - `.github/workflows/pages.yml` publishes `public/` to GitHub Pages on pushes to `main`, and `.github/workflows/server.yml`
-  deploys the server with `public/` as its static assets (`make deploy-server`), once the repository has its Cloudflare secrets.
+  deploys the server with `public/` as its static assets (`npm run deploy:server`), once the repository has its Cloudflare secrets.
 
 ## Types
 
-The app is written in TypeScript, in `src/`, and `make pages` compiles it with `tsc` into `public/`, where the
+The app is written in TypeScript, in `src/`, and `npm run pages` compiles it with `tsc` into `public/`, where the
 browser loads it: each `src/<name>.ts` becomes `public/<name>.js` (and `src/modules/` becomes `public/modules/`),
 with a source map beside it, `<name>.js.map`, which holds the TypeScript itself. Nothing is bundled or minified, and
-a type error stops the build. The compiled files are in `.gitignore`, and `make pages` clears them out before it
+a type error stops the build. The compiled files are in `.gitignore`, and `npm run pages` clears them out before it
 compiles, so a module taken out of `src/` isn't still served.
 
 ```sh
 npm install       # once: installs TypeScript, ESLint and typescript-eslint into node_modules/
-make pages        # compile src/ into public/ (tsconfig.json, and tsconfig.sw.json for the service worker), then the pages
-make typecheck    # check src/, server/ and tests/ without writing anything (tsconfig.server.json, tsconfig.tests.json)
+npm run pages        # compile src/ into public/ (tsconfig.json, and tsconfig.sw.json for the service worker), then the pages
+npm run typecheck    # check src/, server/ and tests/ without writing anything (tsconfig.server.json, tsconfig.tests.json)
 ```
 
 - **Debugging.** DevTools (Chrome, Edge, Firefox, and a phone through `chrome://inspect`) reads the source maps, so
@@ -291,22 +291,22 @@ make typecheck    # check src/, server/ and tests/ without writing anything (tsc
   `Validator.validate()` checks the name-keyed catalog JSON used by Check.
 - `byId(id)` and `fieldById(id)` in `dom.ts` get the page's elements; they throw when the page lacks
   one, so a typo in an id fails at once with its name.
-- CI runs `make typecheck` as part of `make check` (below), and `make pages` checks the app again as it compiles it.
+- CI runs `npm run typecheck` as part of `npm run check` (below), and `npm run pages` checks the app again as it compiles it.
 
 ## API documentation
 
-`make docs` writes the code's API documentation with [TypeDoc](https://typedoc.org/), from the code's doc comments
+`npm run docs` writes the code's API documentation with [TypeDoc](https://typedoc.org/), from the code's doc comments
 and its types: every page's module (`store.ts`, `book-list.ts`, `series.ts`, ...) and every class
 in `modules/`, with what each exports. Open `api-docs/out/index.html` in a browser; the folder is in `.gitignore`.
 
 ```sh
 npm install   # once: also installs TypeDoc
-make docs     # write api-docs/out/ (make docs API_DOCS=<folder> for another one; .\make.ps1 docs -Out <folder>)
+npm run docs     # write api-docs/out/ (npm run docs -- --out <folder> for another one)
 ```
 
-`make clean` (`.\make.ps1 clean`) deletes what `make pages` and `make docs` wrote: the pages, the compiled scripts and
+`npm run clean` deletes what `npm run pages` and `npm run docs` wrote: the pages, the compiled scripts and
 their source maps, `public/sw-app.js`, `public/vendor/`, `api-docs/out/` and `public/api/`. The files committed in
-`public/` stay. A folder you gave `make docs` with `API_DOCS=` is yours to delete.
+`public/` stay. A folder you gave `npm run docs` with `-- --out` is yours to delete.
 
 - The settings are `api-docs/typedoc.json`: the entry points are `src/*.ts` (but `sw.ts`) and `src/modules/*.ts`,
   read with `tsconfig.json`. A comment shows up there as it is written, so the doc comments on exported functions and
@@ -315,12 +315,12 @@ their source maps, `public/sw-app.js`, `public/vendor/`, `api-docs/out/` and `pu
   repository stays on TypeScript 6 until both support 7.
 - `.github/workflows/pages.yml` writes the documentation into `public/api/` before publishing, so it is served at
   `<site>/api/` beside the app (on GitHub Pages, `https://<user>.github.io/audiobook-catalog/api/`). It is written
-  only there: locally it stays in `api-docs/out/`, outside `public/`, so `make serve` and the tests never see it.
-  CI runs `make docs` on every pull request too, so a change that breaks it fails there first.
+  only there: locally it stays in `api-docs/out/`, outside `public/`, so `npm run serve` and the tests never see it.
+  CI runs `npm run docs` on every pull request too, so a change that breaks it fails there first.
 
 ## Lint
 
-`make lint` runs ESLint with its recommended rules, and typescript-eslint's for the TypeScript (`eslint.config.js`),
+`npm run lint` runs ESLint with its recommended rules, and typescript-eslint's for the TypeScript (`eslint.config.js`),
 over `src/`, `server/` and `tests/` (not `public/`, which is compiled). It looks
 for likely mistakes, such as unused variables, needless escapes and invisible characters typed into the
 source; it doesn't format, which is Prettier's job (below). The rules are ESLint's own, so:
@@ -342,9 +342,9 @@ except Markdown and YAML, which take two spaces. `sample/` (kept in the old data
 result (of a file only partly staged, just the staged version is formatted and linted, and the working copy is
 formatted apart, so what stays unstaged is only your unstaged edits), then lints the code you commit with ESLint and type
 checks the project with TypeScript, stopping the commit on an error (a warning is shown but lets it through; `git commit --no-verify` skips the hook).
-`make format` formats everything, and `make format-check` fails on a file that isn't formatted.
+`npm run format` formats everything, and `npm run format-check` fails on a file that isn't formatted.
 
-`make check` runs test, typecheck, lint and format-check, and stops at the first that fails; CI runs it on
+`npm run check` runs test, typecheck, lint and format-check, and stops at the first that fails; CI runs it on
 every pull request, so running it first catches what CI would.
 
 ## Spelling

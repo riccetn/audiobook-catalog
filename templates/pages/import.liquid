@@ -47,7 +47,7 @@
 
 	{%- comment -%}
 		A card per external catalog the app imports from, exports to or compares shelves with: `panels` is
-		CatalogConnectors.panels(), which make pages (build.mjs) reads from the catalogs' classes, so no catalog is
+		CatalogConnectors.panels(), which npm run pages (build.mjs) reads from the catalogs' classes, so no catalog is
 		named here. A card's ids start with its catalog (import.js finds them by it, and fills in its mark and the
 		state of your key or server in place of its summary). Its key's field shows while the key is needed or
 		being changed.
@@ -160,7 +160,7 @@
 		<details class="more">
 			<summary>How this works</summary>
 			<p>A server of your own does two things for this app: its catalog proxy asks the catalogs that don't answer web pages,
-				and it keeps the copy your devices sync with. It is a small Cloudflare Worker, free, or <code>make serve</code> on
+				and it keeps the copy your devices sync with. It is a small Cloudflare Worker, free, or <code>npm run serve</code> on
 				your computer; the app's docs (<em>Your server</em>) show how to set it up. Everything else works without it.</p>
 		</details>
 	</section>

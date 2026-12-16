@@ -213,7 +213,7 @@ export class ShelfSync {
 	/** Whether it compares every book of the catalog (Import & sync's Compare), not only a series' or an author's. */
 	static EVERY_BOOK = true;
 	/**
-	 * What its panel on Import & sync says, as the page's HTML (make pages writes it): below Compare what it
+	 * What its panel on Import & sync says, as the page's HTML (npm run pages writes it): below Compare what it
 	 * does, or for a catalog compared only on the Edit page (not EVERY_BOOK) where that is.
 	 */
 	static PANEL_NOTE = '';
