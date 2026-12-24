@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import {stylesheet as sharedStyles} from '@riccetn/shared-ui';
 import {stylesheet, NAV, TABS} from '../build.mjs';
 import {
 	addEditionOn,
@@ -104,16 +105,16 @@ for (const page of ALL_PAGES) {
 		);
 	}
 }
-test('the stylesheet is written from the partials in src/styles/, in name order, with every rule in a cascade layer', () => {
+test('the shared UI precedes the catalog partials in name order, with every rule in a cascade layer', () => {
 	const styles = path.join(root, 'src', 'styles');
 	const partials = fs
 		.readdirSync(styles)
 		.filter(f => f.endsWith('.css'))
 		.sort();
-	assert.equal(partials[0], '00-layers.css');
 	const css = read('styles.css');
 	assert.equal(css, stylesheet(), 'public/styles.css is what npm run pages writes from the partials now');
-	let at = 0;
+	assert.ok(css.startsWith(sharedStyles));
+	let at = sharedStyles.length;
 	for (const partial of partials) {
 		const text = fs.readFileSync(path.join(styles, partial), 'utf8').trim();
 		const found = css.indexOf(text, at);

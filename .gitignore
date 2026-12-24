@@ -18,7 +18,7 @@ public/*.js.map
 public/modules/
 public/sw-app.js
 public/styles.css
-# copied by npm run pages: the library from node_modules, and the fonts from fonts/
+# copied by npm run pages: the QR library and shared fonts from node_modules
 public/vendor/
 public/fonts/
 

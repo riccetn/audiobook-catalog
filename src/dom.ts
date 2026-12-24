@@ -1,6 +1,7 @@
 // What every page draws with: its own text in the spelling the browser prefers, elements built with the DOM API
 // (never HTML strings), the page's elements by id, and the status line; and the app's shell (layout.liquid): Skip to
 // content, the nav's current link, the theme switch, the phone's More sheet, and opening Search (search.ts).
+import {installTheme} from './shared-ui.js';
 import {Text} from './modules/text.js';
 import type {Phrase, PhraseValue} from './modules/text.js';
 
@@ -148,60 +149,10 @@ export function markNav(href: string) {
 	document.getElementById('moreBtn')?.classList.toggle('current', !inTabs);
 }
 
-/** The theme the switch picks: the system's (light or dark, as it is set), or always light or dark. */
-export type Theme = 'system' | 'light' | 'dark';
-/** The localStorage key of the theme picked in this browser (none: the system's); layout.liquid reads it too. */
+export type {Theme} from './shared-ui.js';
+/** The build passes the same key to the pre-paint script. */
 export const THEME_KEY = 'audiobook-catalog-theme';
-/** The browser's bar in each theme: the page's ground (the token --bg), as the theme-color metas say. */
-const THEME_COLORS = {light: '#ffffff', dark: '#0f0f11'};
-
-/** @returns the theme picked in this browser */
-export function savedTheme(): Theme {
-	try {
-		const theme = localStorage.getItem(THEME_KEY);
-		return theme === 'light' || theme === 'dark' ? theme : 'system';
-	} catch {
-		return 'system';
-	}
-}
-
-/**
- * Show the page in `theme`: `data-theme` on <html> (which the tokens' color-scheme follows; none for the system's),
- * the browser's bar in its color, and the switch's button for it pressed. (layout.liquid's script in <head> does the
- * first two before the page is first drawn.)
- */
-export function applyTheme(theme: Theme) {
-	const root = document.documentElement;
-	if (theme === 'system') root.removeAttribute('data-theme');
-	else root.setAttribute('data-theme', theme);
-	for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
-		const scheme = /dark/.test(meta.getAttribute('media') || '') ? 'dark' : 'light';
-		meta.setAttribute('content', THEME_COLORS[theme === 'system' ? scheme : theme]);
-	}
-	for (const button of document.querySelectorAll<HTMLElement>('.themeSwitch button'))
-		button.setAttribute('aria-pressed', String(button.dataset.pick === theme));
-}
-
-/**
- * Pick the theme this browser shows the app in, and keep it (the system's is kept as no choice at all).
- */
-export function setTheme(theme: Theme) {
-	try {
-		if (theme === 'system') localStorage.removeItem(THEME_KEY);
-		else localStorage.setItem(THEME_KEY, theme);
-	} catch {
-		/* this page still shows it */
-	}
-	applyTheme(theme);
-}
-
-applyTheme(savedTheme());
-for (const button of document.querySelectorAll<HTMLElement>('.themeSwitch button'))
-	button.addEventListener('click', () => setTheme((button.dataset.pick || 'system') as Theme));
-// a theme picked in another tab is this one's too
-addEventListener('storage', (event: StorageEvent) => {
-	if (event.key === THEME_KEY || event.key === null) applyTheme(savedTheme());
-});
+export const {savedTheme, applyTheme, setTheme} = installTheme(THEME_KEY);
 
 const SIDE = document.getElementById('side');
 const MORE = document.getElementById('moreBtn');

@@ -30,6 +30,7 @@
 	"devDependencies": {
 		"@cloudflare/vite-plugin": "2.0.3",
 		"@eslint/js": "10.0.1",
+		"@riccetn/shared-ui": "file:vendor/riccetn-shared-ui-1.0.0.tgz",
 		"@types/node": "26.6.11",
 		"cf": "1.1.0",
 		"eslint": "10.16.0",

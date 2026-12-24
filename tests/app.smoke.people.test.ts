@@ -2317,7 +2317,7 @@ test("a place's page shows what it is within, who made it, the places within it 
 		html,
 		/<a href="#place=Port\+Wren">Port Wren<\/a> <span class="n">1 book<\/span><\/p><div class="tiles"><div class="tile" data-id="[^"]+"><a class="coverLink" href="book\.html#book=The\+Tidewright"/,
 	);
-	assert.match(html, /<a class="sedit" href="#new=id-\d+">\+ Add a place within it<\/a>/);
+	assert.match(html, /<a class="btn sedit" href="#new=id-\d+">\+ Add a place within it<\/a>/);
 
 	// a place: what it is part of, and what that is within; no tree when nothing is within it
 	const wren = await boot({page: 'place.html', hash: '#place=Port+Wren', storage});

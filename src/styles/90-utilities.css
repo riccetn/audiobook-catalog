@@ -38,10 +38,6 @@
 			height: 20px;
 		}
 	}
-	/* hidden means hidden, whatever display a class gives the element */
-	[hidden] {
-		display: none !important;
-	}
 	.visuallyHidden {
 		position: absolute;
 		width: 1px;
@@ -51,12 +47,6 @@
 		white-space: nowrap;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		*,
-		*::before,
-		*::after {
-			transition-duration: 0s !important;
-			animation-iteration-count: 1 !important;
-		}
 		/* the on-air dots stay still; the spinner still turns, slowly, as it says something is going on */
 		.live,
 		.status.mine-reading::before,

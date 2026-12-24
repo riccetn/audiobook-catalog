@@ -54,9 +54,7 @@ test("the app can be installed: the manifest's icons exist, and the service work
 	);
 	// one for a phone's own shape, and the app's colors the page's ground, as its theme-color meta has it in light
 	assert.ok(manifest.icons.some((i: any) => i.purpose === 'maskable'));
-	const ground = /--bg: light-dark\((#[0-9a-f]{6}),/.exec(
-		fs.readFileSync(path.join(root, 'src', 'styles', '10-tokens.css'), 'utf8'),
-	)![1];
+	const ground = /--bg: light-dark\((#[0-9a-f]{6}),/.exec(read('styles.css'))![1];
 	assert.equal(manifest.background_color, ground);
 	assert.equal(manifest.theme_color, ground);
 	assert.match(
@@ -69,7 +67,12 @@ test("the app can be installed: the manifest's icons exist, and the service work
 	for (const file of cached.filter((f: any) => f !== './')) assert.ok(fs.existsSync(path.join(site, file)), file);
 	/** What the pages use: themselves, the modules they import, what their <head> and the manifest name, and what
 	 * their stylesheet names with url() (the fonts, and the icons it draws as masks). */
-	const used = new Set(['manifest.webmanifest', ...manifest.icons.map((i: any) => i.src)]);
+	const used = new Set([
+		'manifest.webmanifest',
+		'fonts/Archivo-OFL.txt',
+		'fonts/Inter-OFL.txt',
+		...manifest.icons.map((i: any) => i.src),
+	]);
 	for (const page of [...ALL_PAGES, ...MOVED_PAGES]) {
 		const html = read(page);
 		assert.ok(html.includes('<link rel="manifest" href="manifest.webmanifest">'), page);

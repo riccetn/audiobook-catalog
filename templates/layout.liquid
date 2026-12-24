@@ -8,23 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f0f11" media="(prefers-color-scheme: dark)">
-{%- comment -%}
-	The theme picked with the sidebar's switch (dom.ts keeps it under the same key), put on the page before it is first
-	drawn, so it never flashes in the system's: data-theme on <html>, and the browser's bar in its color.
-{%- endcomment %}
-<script>
-	try {
-		var theme = localStorage.getItem('audiobook-catalog-theme');
-		if (theme === 'light' || theme === 'dark') {
-			document.documentElement.setAttribute('data-theme', theme);
-			document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
-				meta.setAttribute('content', theme === 'dark' ? '#0f0f11' : '#ffffff');
-			});
-		}
-	} catch (e) {}
-</script>
+{{ themeHead }}
 </head>
 <body>
 <a class="skipLink" href="#main">Skip to content</a>
@@ -48,14 +32,7 @@
 		</nav>
 		<div class="sideFoot">
 			<a class="backupAge" id="backupAge" href="import.html#backupPanel"><span class="dot" aria-hidden="true"></span><span class="backupText" id="backupAgeText">Backups</span></a>
-			<div class="themeRow">
-				<span class="themeLabel" id="themeLabel">Theme</span>
-				<div class="themeSwitch" role="group" aria-labelledby="themeLabel">
-					<button type="button" data-pick="system" aria-pressed="true" title="System: as the device is set"><span class="icon i-monitor" aria-hidden="true"></span><span class="themeName">System</span></button>
-					<button type="button" data-pick="light" aria-pressed="false" title="Light"><span class="icon i-sun" aria-hidden="true"></span><span class="themeName">Light</span></button>
-					<button type="button" data-pick="dark" aria-pressed="false" title="Dark"><span class="icon i-moon" aria-hidden="true"></span><span class="themeName">Dark</span></button>
-				</div>
-			</div>
+			{{ themeSwitch }}
 		</div>
 	</aside>
 	<main id="main" tabindex="-1">{% block %}{% endblock %}</main>
