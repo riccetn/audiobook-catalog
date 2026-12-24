@@ -68,15 +68,6 @@
 	.i-gear {
 		--icon: url('icons/ui/gear.svg');
 	}
-	.i-sun {
-		--icon: url('icons/ui/sun.svg');
-	}
-	.i-moon {
-		--icon: url('icons/ui/moon.svg');
-	}
-	.i-monitor {
-		--icon: url('icons/ui/monitor.svg');
-	}
 	.i-external {
 		--icon: url('icons/ui/external.svg');
 	}

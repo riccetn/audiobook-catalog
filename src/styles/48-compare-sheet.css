@@ -24,9 +24,6 @@
 		display: flex;
 		flex-direction: column;
 	}
-	.compareSheet::backdrop {
-		background: rgb(0 0 0 / 0.38);
-	}
 	/* a laptop's: a sheet as tall as what it compares, centered, up to the window's height (then its body scrolls),
 	   rather than a window of mostly empty ground; a phone's fills the screen */
 	@media (min-width: 721px) {

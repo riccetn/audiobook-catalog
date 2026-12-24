@@ -7,10 +7,10 @@ fonts and icons. Everything runs in the browser,
 and the catalog is kept in the browser's IndexedDB. The app needs no server (an optional one of your own, `server/`, asks the
 catalogs that don't answer web pages and syncs your devices). The build (`npm run pages`) compiles the TypeScript in `src/`
 into `public/`, writes the pages' HTML from [Liquid](https://liquidjs.com/) templates, so they share their head and sidebar,
-and joins the stylesheet from its partials in `src/styles/`.
+and combines the [shared UI](docs/development.md#styles) with the catalog styles in `src/styles/`.
 
-- TypeScript compiled with `tsc`, with source maps: no framework, no bundler, nothing the app loads from npm but the
-  QR code library (Liquid only writes the pages)
+- TypeScript compiled with `tsc` and source maps. The fonts, theme switch and controls come from the same
+  `@riccetn/shared-ui` package as Calendar. Both the UI and the QR code library are served locally.
 - Supported Node releases are 22.23+, 24.22+, and 26.12+ within those major versions. CI uses Node 24.
 
 ```sh

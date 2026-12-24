@@ -62,7 +62,7 @@ src/                  the app's TypeScript, which npm run pages compiles into pu
 public/               the app, and all that a static server serves (npm run serve, GitHub Pages): the pages, scripts, styles.css
                         and fonts/ npm run pages writes (not committed), manifest.webmanifest and icons/ (icons/ui/: the
                         UI's icons)
-fonts/                the app's fonts (Archivo and Inter, woff2) with their licenses, which npm run pages copies into public/fonts/
+vendor/               pinned npm archive of @riccetn/shared-ui, shared with Calendar
 package.json          "type": "module" (every .js and .mjs file is an ES module), the tests' #app/ imports, Liquid
                         (the pages), TypeScript with Node's types (@types/node, for the tests), ESLint with
                         typescript-eslint, Prettier and TypeDoc
@@ -113,7 +113,7 @@ says what a page shows). Between 721 and 1080px wide the sidebar is an icon rail
 at 720px and less it is hidden, and a tab bar at the bottom (`nav.tabBar`: Home, Library, Search, People, More)
 takes its place, whose More opens the sidebar as a sheet with the pages the tab bar has no tab for. The nav is one
 list, `NAV` in `build.mjs` (groups of links, each with its icon; `TABS` the tab bar's), which `navData()` hands the
-layout: a page added to the nav is a line there, and a template in `pages/`. `dom.js` keeps the theme switch
+layout: a page added to the nav is a line there, and a template in `pages/`. `dom.js` initializes the shared theme switch
 (System, Light or Dark, localStorage `audiobook-catalog-theme`, which a small script in the `<head>` puts on `<html
 data-theme>` before the page is first drawn), the More sheet (`showSheet`), the current link (`markNav`, which the
 Edit page calls) and Search's keys (`/` outside a field, Ctrl K or ⌘K), which load `search.js` with `import()`.
@@ -124,10 +124,9 @@ The build is strict, so a misspelled variable fails it. Nothing is rendered in t
 
 ## Styles
 
-The stylesheet is written in partials, `src/styles/*.css`, which `npm run pages` joins in name order into
-`public/styles.css` (`stylesheet()` in `build.mjs`, each after a comment naming it), clearing the one it wrote before.
-The first, `00-layers.css`, names the cascade layers in their order, and every rule of every partial is inside one of
-them (a smoke test checks both):
+Audiobook Catalog and Calendar share `@riccetn/shared-ui`. It supplies the palette, typography, sidebar, buttons, form controls, dialogs, segmented controls and theme switch. The archive in `vendor/` lets the catalog build independently. Make shared edits in the `shared-ui` repository. To preview changes from a sibling checkout, run `npm install --no-save --ignore-scripts ../shared-ui` and rebuild. Run `npm ci` to restore the pinned version.
+
+`npm run pages` writes the shared CSS first, then the catalog partials in `src/styles/` in name order. The shared stylesheet defines the layer order in `public/styles.css`. The smoke test checks that each rule belongs to a layer.
 
 ```css
 @layer tokens, base, layout, components, pages, utilities;
@@ -138,9 +137,6 @@ a component's without longer selectors, and the utilities (`[hidden]`, reduced m
 
 | Partial                            | Layer      | What it holds                                                                          |
 | ---------------------------------- | ---------- | -------------------------------------------------------------------------------------- |
-| `10-tokens.css`                    | tokens     | the colors, type, radii and shadows as custom properties                               |
-| `20-fonts.css`                     | tokens     | `@font-face` for Archivo and Inter                                                     |
-| `30-base.css`                      | base       | elements: the page's ground and type, links, headings, form controls, `<button>`       |
 | `35-layout.css`                    | layout     | the shell: sidebar, icon rail, tab bar and More sheet; the column, the page's heading  |
 | `40-components.css`                | components | buttons, pills, chips, panels, notes, the search box and filters, fields, drawn covers |
 | `42-lists.css`                     | components | the cards of series, people and places, series headings, books' cards, the place tree  |
@@ -156,9 +152,7 @@ accent (vermilion) is for the main action and the book you are listening to; eve
 Archivo, narrowed, sets titles; Inter everything read, nothing below 12px. The classes the pages have drawn with keep
 their names and take this look; the design's own (`.btn`, `.pill`, `.chip`, `.seg`, `.icon`) share their rules.
 
-The fonts are served with the app: `fonts/` holds the woff2 files (latin and latin-ext, each a variable font) with
-their OFL licenses and a README naming where they come from, and `npm run pages` copies the woff2 files into
-`public/fonts/`. The icons are SVG files in `public/icons/ui/` (24×24, a 1.8 stroke with round ends), drawn as a mask
+The shared package supplies local variable fonts (latin and latin-ext) and their OFL licenses. The build copies them to `public/fonts/` and the theme module to `public/shared-ui.js`. The switch includes its own SVG icons. Catalog icons are SVG files in `public/icons/ui/` (24×24, a 1.8 stroke with round ends), drawn as a mask
 over the text's color: `<span class="icon i-search" aria-hidden="true"></span>` takes the size and color of the text
 it sits in. Both are app files the service worker caches; the smoke test counts a file the stylesheet names with
 `url()` as used, so one no rule names any more fails it.

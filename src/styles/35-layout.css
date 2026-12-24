@@ -4,8 +4,7 @@
    page's own column beside it, with the page's heading; Skip to content; the transitions between pages. */
 @layer layout {
 	:root {
-		/* the sidebar's width on a computer, and the icon rail's */
-		--side: 232px;
+		/* The shared sidebar collapses to an icon rail. */
 		--rail: 72px;
 		/* how much of the bottom of the window the phone's tab bar covers (none without it), so what sticks to the
 		   bottom of the page (the Edit page's save bar) stays above it */
@@ -23,33 +22,10 @@
 	.side {
 		position: sticky;
 		top: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-		height: 100vh;
-		height: 100dvh;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		scrollbar-width: thin;
-		padding: calc(18px + env(safe-area-inset-top, 0px)) 12px calc(14px + env(safe-area-inset-bottom, 0px))
-			max(12px, env(safe-area-inset-left, 0px));
-		border-right: 1px solid var(--line);
-		background: var(--surface);
 		/* it stays put while the page beside it changes (the transitions between pages) */
 		view-transition-name: side;
 	}
 	/* the app's mark (an ink square holding the accent's circle) and name */
-	.brand {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 2px 8px 14px;
-		color: var(--ink);
-		font: 800 17px / 1.1 var(--font-display);
-		font-stretch: 92%;
-		letter-spacing: -0.01em;
-		text-decoration: none;
-	}
 	.mark {
 		position: relative;
 		flex: none;
@@ -193,59 +169,6 @@
 		color: var(--ink-2);
 		font-size: var(--text-small);
 	}
-	/* the theme switch: three icons, the picked one raised (their names are said; the sheet on a phone shows them) */
-	.themeRow {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-		padding-left: 10px;
-	}
-	.themeLabel {
-		color: var(--ink-2);
-		font-size: var(--text-small);
-	}
-	.themeSwitch {
-		display: flex;
-		gap: 2px;
-		padding: 3px;
-		border-radius: 9px;
-		background: var(--surface-2);
-	}
-	.themeSwitch button {
-		flex: 1;
-		gap: 6px;
-		min-width: 34px;
-		min-height: 28px;
-		padding: 3px 8px;
-		border: 0;
-		border-radius: 7px;
-		background: none;
-		color: var(--ink-2);
-		font-size: var(--text-meta);
-	}
-	.themeSwitch button:hover {
-		background: color-mix(in oklab, var(--card) 50%, transparent);
-		color: var(--ink);
-	}
-	.themeSwitch [aria-pressed='true'],
-	.themeSwitch [aria-pressed='true']:hover {
-		background: var(--card);
-		color: var(--ink);
-		box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
-	}
-	.themeSwitch .icon {
-		width: 16px;
-		height: 16px;
-	}
-	.themeName {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-	}
 
 	/* ---------------------------------------------------------------- the page beside it */
 	main {
@@ -258,15 +181,6 @@
 	/* the content takes the focus from Skip to content; it is no control, so it shows no ring */
 	main:focus {
 		outline: none;
-	}
-	/* the page's own heading: its name, or what it shows (a series', a person's) */
-	.pageTitle {
-		margin: 0 0 6px;
-		font-size: clamp(28px, 3.4vw, 32px);
-		font-weight: 800;
-		font-stretch: 86%;
-		letter-spacing: -0.02em;
-		line-height: 1.05;
 	}
 	/* the heading in a row with what the page does: a view's switch after it, its main action at the end */
 	.pageHead {
@@ -391,7 +305,7 @@
 		}
 		.themeSwitch button {
 			width: 38px;
-			min-height: 32px;
+			--segment-height: 32px;
 			padding: 0;
 		}
 	}
@@ -526,7 +440,7 @@
 			max-width: 330px;
 		}
 		.side.open .themeSwitch button {
-			min-height: 40px;
+			--segment-height: 40px;
 		}
 		.side.open .themeName {
 			position: static;

@@ -3,9 +3,10 @@
 // templates in templates/ (with what the compiled catalog classes say of the external catalogs): each page in templates/pages/ fills in templates/layout.liquid, which holds what every page
 // shares (the <head>, the title, and the app's shell: the sidebar with the nav, which is NAV below, and the phone's
 // tab bar). What it writes is not committed (.gitignore), so build before serving
-// or testing. It copies the one library the app loads (the QR code's) into public/vendor/, joins the stylesheet's
-// partials in src/styles/ into public/styles.css, copies the fonts in fonts/ into public/fonts/, and then it writes
+// or testing. It copies the QR library into public/vendor/, joins the shared UI and src/styles/ into
+// public/styles.css, copies the UI assets and then writes
 // public/sw-app.js, the files the service worker caches and the version it names its cache by (sw.js).
+import {copyAssets, stylesheet as sharedStyles, themeHead, themeSwitch} from '@riccetn/shared-ui';
 import {spawnSync} from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -19,8 +20,6 @@ const site = path.join(root, 'public');
 /** The stylesheet's partials, joined in name order into public/styles.css. */
 const styles = path.join(root, 'src', 'styles');
 const STYLESHEET = 'styles.css';
-/** The fonts the stylesheet's @font-face rules name, copied into public/fonts/. */
-const fonts = path.join(root, 'fonts');
 
 /**
  * The app's nav, the one list layout.liquid draws the sidebar, the icon rail, the phone's tab bar and its More sheet
@@ -75,7 +74,7 @@ export function navData() {
 
 /**
  * Whether a file of public/ is one an earlier build wrote from the sources, which the next build clears: a script
- * (or its source map) compiled from src/, the stylesheet joined from src/styles/, or a font copied from fonts/. Not
+ * (or its source map) compiled from src/, the stylesheet joined from src/styles/, or a shared font or license. Not
  * the library copied into vendor/, and not the API docs' own scripts in api/, which the workflows write there before
  * the server's deploy builds again.
  * @param {string} file its path in public/, with `/` between its parts
@@ -87,18 +86,14 @@ export function builtBefore(file) {
 	return /\.js(\.map)?$/.test(file) && parts[0] !== 'api' && !parts.includes('vendor');
 }
 
-/**
- * The stylesheet: the partials in src/styles/, in name order (00-layers.css first, which declares the order of the
- * cascade layers every other partial puts its rules in), each after a comment naming it.
- * @returns {string}
- */
+/** The shared layers followed by the catalog partials in name order. */
 export function stylesheet() {
 	const partials = fs
 		.readdirSync(styles)
 		.filter(f => f.endsWith('.css'))
 		.sort();
 	return [
-		'/* Written by npm run pages (build.mjs) from the partials in src/styles/, joined in name order: edit those. */',
+		sharedStyles,
 		...partials.map(f => `\n/* src/styles/${f} */\n${fs.readFileSync(path.join(styles, f), 'utf8').trimEnd()}\n`),
 	].join('\n');
 }
@@ -116,7 +111,6 @@ async function build() {
 	}
 
 	// Strict, so a misspelled variable or filter fails the build rather than leaving a hole in a page.
-	// (Loaded here, so the tests, which import this file for builtBefore() and stylesheet(), load no package.)
 	const {Liquid} = await import('liquidjs');
 	const engine = new Liquid({root: templates, extname: '.liquid', strictVariables: true, strictFilters: true});
 
@@ -133,7 +127,7 @@ async function build() {
 		),
 	};
 
-	const shell = navData();
+	const shell = {...navData(), themeHead: themeHead('audiobook-catalog-theme'), themeSwitch};
 	for (const file of fs
 		.readdirSync(pages)
 		.filter(f => f.endsWith('.liquid'))
@@ -160,9 +154,7 @@ async function build() {
 
 	// The stylesheet, and the fonts it names (served with the app, so they are cached for offline use like the rest).
 	fs.writeFileSync(path.join(site, STYLESHEET), stylesheet());
-	fs.mkdirSync(path.join(site, 'fonts'), {recursive: true});
-	for (const font of fs.readdirSync(fonts).filter(f => f.endsWith('.woff2')))
-		fs.copyFileSync(path.join(fonts, font), path.join(site, 'fonts', font));
+	copyAssets(site);
 
 	// What the service worker caches: every file served but itself, what this writes, hidden files, the source maps
 	// (DevTools asks for them only while it is open) and the API docs npm run docs may have put in api/, so a file added

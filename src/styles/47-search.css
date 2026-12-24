@@ -12,13 +12,11 @@
 		background: none;
 		color: var(--ink);
 		overflow: visible;
+		box-shadow: none;
 	}
 	.searchDialog[open] {
 		display: flex;
 		flex-direction: column;
-	}
-	.searchDialog::backdrop {
-		background: rgb(0 0 0 / 0.38);
 	}
 	.pal {
 		display: flex;

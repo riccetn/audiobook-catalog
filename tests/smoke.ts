@@ -485,7 +485,11 @@ export function parseBody(html: string, tag: 'body' | 'head' = 'body'): FakeElem
 				if (end < 0) throw new Error('<script> is never closed');
 				if (end > parts.lastIndex) el.append(source.slice(parts.lastIndex, end));
 				parts.lastIndex = end + '</script>'.length;
-			} else if (!VOID.has(el.localName)) open.push(el);
+			} else if (!VOID.has(el.localName)) {
+				// Inline SVG icons can use self-closing paths and shapes.
+				if (found[0].endsWith('/>') && open.some(parent => parent.localName === 'svg')) continue;
+				open.push(el);
+			}
 		}
 	}
 	if (open.length !== 1) throw new Error(`<${at().localName}> is never closed`);

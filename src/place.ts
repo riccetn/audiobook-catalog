@@ -212,7 +212,7 @@ function renderPlacePage(id: string) {
 				buildElement('span', {class: 'icon i-edit', 'aria-hidden': 'true'}),
 				spell('Edit'),
 			),
-			buildElement('a', {class: 'sedit', href: '#new=' + hashValue(id)}, spell('+ Add a place within it')),
+			buildElement('a', {class: 'btn sedit', href: '#new=' + hashValue(id)}, spell('+ Add a place within it')),
 		),
 		kids.length > 0 &&
 			buildElement(
