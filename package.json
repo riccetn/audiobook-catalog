@@ -28,7 +28,7 @@
 		"prepare": "git config core.hooksPath .githooks"
 	},
 	"devDependencies": {
-		"@cloudflare/vite-plugin": "2.0.3",
+		"@cloudflare/vite-plugin": "2.2.2",
 		"@eslint/js": "10.0.1",
 		"@riccetn/shared-ui": "file:vendor/riccetn-shared-ui-1.0.0.tgz",
 		"@types/node": "26.6.11",
